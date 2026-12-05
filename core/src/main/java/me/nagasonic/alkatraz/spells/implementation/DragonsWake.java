@@ -3,11 +3,13 @@ package me.nagasonic.alkatraz.spells.implementation;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
+import me.nagasonic.alkatraz.events.SpellPrepareEvent;
 import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
 import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.types.AttackSpell;
 import me.nagasonic.alkatraz.spells.types.BarrierSpell;
+import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.ParticleCaster;
@@ -67,6 +69,11 @@ public class DragonsWake extends AttackSpell {
     }
 
     @Override
+    public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
+        return CastCircle.start(this, caster, e);
+    }
+
+    @Override
     public void castAction(Player p, ItemStack wand) {
         if (p.isDead()) {
             cancelCast(p);
@@ -121,8 +128,17 @@ public class DragonsWake extends AttackSpell {
             if (Math.abs(delta.getY()) > 3.5) continue;
             damageArea(caster, target, getBasePower(), pvpTotal / PULSES, wand);
         }
-        SpellVfx.ring(PALETTE.accent(), caster,
-                origin.clone().add(direction.clone().multiply(length * 0.5)), width * 0.5, 24, 0, 0.0);
+        double yaw = yaw(direction);
+        double arc = Math.toDegrees(2.0 * Math.atan((width * 0.5) / Math.max(1.0, length)));
+        Location start = origin.clone().add(0, 0.25, 0);
+        Location middle = origin.clone().add(direction.clone().multiply(length * 0.5)).add(0, 0.25, 0);
+        Location far = origin.clone().add(direction.clone().multiply(length)).add(0, 0.25, 0);
+
+        SpellVfx.cone(PALETTE.accent(), caster, start, length, arc, yaw - arc * 0.5, 18, 6);
+        SpellVfx.ring(PALETTE.core(), caster, start, width * 0.5, 20, 0, 0.1);
+        SpellVfx.ring(PALETTE.accent(), caster, middle, width * 0.45, 20, 0.6, 0.1);
+        SpellVfx.ring(PALETTE.accent(), caster, far, width * 0.6, 24, 0, 0.1);
+        SpellVfx.nova(PALETTE.core(), caster, far, width * 0.5, 28);
     }
 
     private void draw(World world, Player caster, double length, double width, Vector direction, int tick) {
@@ -149,9 +165,29 @@ public class DragonsWake extends AttackSpell {
     public void drawCastMotif(LivingEntity caster, Location origin, int frame, double scale,
                               ElementPalette.Palette palette) {
         double phase = (frame % 20) / 20.0;
+        Vector direction = Utils.safeNormalize(caster.getLocation().getDirection());
+        SpellVfx.ground(palette.deep(), caster, origin, scale * 30, scale * 6, 20, 5,
+                yaw(direction), 0.35 + phase * 0.65);
         SpellVfx.column(palette.accent(), caster, origin.clone().add(0, 0.6, 0),
                 scale * (1.2 + phase * 1.2), scale * 0.45, 3, 8, 1.2);
         SpellVfx.ring(palette.core(), caster, origin.clone().add(0, 0.2, 0), scale * 1.1, 20, frame * 5, 0.1);
+    }
+
+    @Override
+    public void drawAftermath(LivingEntity caster, Location origin, int tick, int totalTicks,
+                              ElementPalette.Palette palette) {
+        double phase = totalTicks <= 1 ? 1.0 : (double) tick / totalTicks;
+        Vector direction = Utils.safeNormalize(caster.getLocation().getDirection());
+        SpellVfx.ground(palette.deep(), caster, origin, 14, 6, 12, 4, yaw(direction), 1.0 - phase);
+        SpellVfx.ring(palette.accent(), caster, origin, 1.5 + phase * 3.0, 20, tick * 0.3, 0.1);
+        for (double along = 2.0; along <= 14.0; along += 4.0) {
+            Location point = origin.clone().add(direction.clone().multiply(along)).add(0, 0.2, 0);
+            ParticleCaster.spawn(caster, origin.getWorld(), Utils.FLAME, point, 1);
+        }
+    }
+
+    private static double yaw(Vector direction) {
+        return Math.toDegrees(Math.atan2(direction.getZ(), direction.getX()));
     }
 
     @Override

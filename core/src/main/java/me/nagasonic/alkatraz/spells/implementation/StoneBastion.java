@@ -3,11 +3,13 @@ package me.nagasonic.alkatraz.spells.implementation;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
+import me.nagasonic.alkatraz.events.SpellPrepareEvent;
 import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
 import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.util.TemporaryTerrain;
+import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.Utils;
@@ -43,7 +45,7 @@ public class StoneBastion extends Spell {
     private final List<Bastion> live = new ArrayList<>();
     private BukkitTask sweep;
 
-    private record Bastion(TemporaryTerrain terrain, UUID owner, World world, long expiresAt) {}
+    private record Bastion(TemporaryTerrain terrain, UUID owner, World world, long expiresAt, Location center) {}
 
     private static LangManager lang() {
         return Alkatraz.getLangManager();
@@ -60,6 +62,11 @@ public class StoneBastion extends Spell {
         YamlConfiguration spellConfig = ConfigManager.getConfig("spells/stone_bastion.yml").get();
         loadCommonConfig(spellConfig);
         loadOptions();
+    }
+
+    @Override
+    public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
+        return CastCircle.start(this, caster, e);
     }
 
     @Override
@@ -81,7 +88,7 @@ public class StoneBastion extends Spell {
         int edge = Math.max(5, size | 1);
         int half = edge / 2;
         Location centre = p.getLocation();
-        TemporaryTerrain terrain = new TemporaryTerrain(p, edge * edge);
+        TemporaryTerrain terrain = new TemporaryTerrain(p, 4 * edge * HEIGHT + edge * edge);
 
         for (int offset = -half; offset <= half; offset++) {
             for (int h = 0; h < HEIGHT; h++) {
@@ -101,8 +108,15 @@ public class StoneBastion extends Spell {
         }
 
         long expiresAt = System.currentTimeMillis() + seconds * 1000L;
-        live.add(new Bastion(terrain, p.getUniqueId(), p.getWorld(), expiresAt));
+        live.add(new Bastion(terrain, p.getUniqueId(), p.getWorld(), expiresAt, centre.clone()));
+        for (int x = -half; x <= half; x += edge - 1) {
+            for (int z = -half; z <= half; z += edge - 1) {
+                SpellVfx.column(PALETTE.deep(), p, centre.clone().add(x, 0, z),
+                        HEIGHT, 0.6, 3, 8, 0.5);
+            }
+        }
         SpellVfx.ring(PALETTE.accent(), p, centre, half, 40, 0, 0.2);
+        SpellVfx.field(PALETTE.core(), p, centre, half, HEIGHT, 40, 20, 0.4);
         Utils.sendActionBar(p, lang().get("spells.stonebastion.raised")
                 .replace("{seconds}", String.valueOf(seconds)));
         startSweep();
@@ -124,13 +138,26 @@ public class StoneBastion extends Spell {
                 for (Bastion bastion : new ArrayList<>(live)) {
                     Player owner = Alkatraz.getInstance().getServer().getPlayer(bastion.owner());
                     boolean gone = owner == null || owner.isDead() || owner.getWorld() != bastion.world();
-                    if (!gone && now < bastion.expiresAt()) continue;
+                    if (!gone) {
+                        long remaining = bastion.expiresAt() - now;
+                        if (remaining > 0) {
+                            if (remaining <= 10_000) {
+                                SpellVfx.ring(PALETTE.core(), owner,
+                                        bastion.center().clone().add(0, 0.3, 0),
+                                        2.0 + (10_000 - remaining) / 1000.0, 28,
+                                        remaining / 1000.0, 0.2);
+                            }
+                            continue;
+                        }
+                    }
                     if (gone) {
                         bastion.terrain().restore();
+                        collapse(owner, bastion.center());
                     } else {
                         bastion.terrain().restoreWhenClear(now, owner,
                                 lang().get("spells.stonebastion.restore_warning"));
                         if (bastion.terrain().isDeferred()) continue;
+                        collapse(owner, bastion.center());
                     }
                     live.remove(bastion);
                 }
@@ -161,6 +188,22 @@ public class StoneBastion extends Spell {
         SpellVfx.ring(palette.accent(), caster, origin.clone().add(0, 0.2 + phase * 2.4, 0),
                 scale * 1.3, 32, frame * 3, 0.2);
         SpellVfx.column(palette.deep(), caster, origin, scale * 1.4, scale * 0.4, 3, 8, 0.5);
+    }
+
+    private void collapse(Player owner, Location center) {
+        if (owner == null || center == null || center.getWorld() == null) return;
+        SpellVfx.nova(PALETTE.accent(), owner, center.clone().add(0, 0.6, 0), 4.0, 32);
+        SpellVfx.ring(PALETTE.deep(), owner, center, 5.0, 36, 0, 0.2);
+    }
+
+    @Override
+    public void drawAftermath(LivingEntity caster, Location origin, int tick, int totalTicks,
+                              ElementPalette.Palette palette) {
+        double phase = totalTicks <= 1 ? 1.0 : (double) tick / totalTicks;
+        SpellVfx.ring(palette.deep(), caster, origin.clone().add(0, 0.2 + phase * 2.0, 0),
+                2.0 + phase * 4.0, 28, tick * 0.3, 0.2);
+        SpellVfx.nova(palette.accent(), caster, origin.clone().add(0, 0.5, 0),
+                1.0 + phase * 2.0, 20);
     }
 
     /** Numeric option value, falling back when the option file is absent. */

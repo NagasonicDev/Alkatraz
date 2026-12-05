@@ -3,11 +3,13 @@ package me.nagasonic.alkatraz.spells.implementation;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
+import me.nagasonic.alkatraz.events.SpellPrepareEvent;
 import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
 import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.util.SpellTargeting;
+import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.Utils;
@@ -86,6 +88,11 @@ public class LeviathansPassage extends Spell implements Listener {
     }
 
     @Override
+    public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
+        return CastCircle.start(this, caster, e);
+    }
+
+    @Override
     public void castAction(Player p, ItemStack wand) {
         if (p.isDead() || p.getWorld() == null) {
             cancelCast(p);
@@ -121,6 +128,14 @@ public class LeviathansPassage extends Spell implements Listener {
         }
         applyBreathing(riders);
 
+        SpellVfx.column(PALETTE.core(), p, spawn, 2.2, 1.0, 4, 12, 0.4);
+        SpellVfx.nova(PALETTE.accent(), p, spawn.clone().add(0, 0.6, 0), 2.2, 28);
+        for (Player rider : riders) {
+            if (rider == p) continue;
+            SpellVfx.beam(PALETTE.accent(), p, spawn.clone().add(0, 1.0, 0),
+                    rider.getLocation().add(0, 1.0, 0), 12, 0.2, 0.08);
+        }
+
         int durationTicks = Math.max(20, durationSeconds * 20);
         BukkitTask task = new BukkitRunnable() {
             int ticks;
@@ -139,7 +154,7 @@ public class LeviathansPassage extends Spell implements Listener {
                 }
                 maintainSpeed(boat);
                 applyBreathing(currentRiders(boat, p));
-                drawBody(p, boat.getLocation());
+                drawBody(p, boat);
             }
         }.runTaskTimer(Alkatraz.getInstance(), 1L, 1L);
 
@@ -181,7 +196,8 @@ public class LeviathansPassage extends Spell implements Listener {
         }
     }
 
-    private void drawBody(Player caster, Location center) {
+    private void drawBody(Player caster, Boat boat) {
+        Location center = boat.getLocation();
         if (center == null || center.getWorld() == null) return;
         int frame = (int) (center.getWorld().getFullTime() % 40);
         double phase = (frame % 20) / 20.0 * Math.PI * 2.0;
@@ -191,6 +207,12 @@ public class LeviathansPassage extends Spell implements Listener {
                 BODY_RADIUS * 0.7, 12, -phase, 0.0);
         SpellVfx.ring(PALETTE.deep(), caster, center.clone().add(0, 1.0, 0),
                 BODY_RADIUS * 0.45, 10, phase * 0.5, 0.0);
+        Vector drift = boat.getVelocity().setY(0);
+        if (drift.lengthSquared() > 0.0025) {
+            drift.normalize().multiply(-1.6);
+            SpellVfx.ring(PALETTE.deep(), caster, center.clone().add(drift).add(0, 0.15, 0),
+                    BODY_RADIUS * 0.8, 14, -phase, 0.0);
+        }
     }
 
     private static void removeMount(UUID owner) {
@@ -201,6 +223,12 @@ public class LeviathansPassage extends Spell implements Listener {
         }
         Entity entity = Bukkit.getEntity(mount.boatId);
         if (entity != null) {
+            Player caster = Bukkit.getPlayer(owner);
+            if (caster != null && entity.getWorld() != null) {
+                Location at = entity.getLocation();
+                SpellVfx.nova(PALETTE.accent(), caster, at.clone().add(0, 0.6, 0), 2.2, 28);
+                SpellVfx.column(PALETTE.core(), caster, at, 2.4, 0.9, 3, 10, 0.4);
+            }
             entity.eject();
             entity.remove();
         }

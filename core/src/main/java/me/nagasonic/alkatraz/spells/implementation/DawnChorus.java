@@ -3,12 +3,14 @@ package me.nagasonic.alkatraz.spells.implementation;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
+import me.nagasonic.alkatraz.events.SpellPrepareEvent;
 import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
 import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.util.HarmfulEffects;
 import me.nagasonic.alkatraz.spells.util.SpellTargeting;
+import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.Utils;
@@ -42,7 +44,6 @@ public class DawnChorus extends Spell {
     private static final int REGEN_PERIOD = 20;
 
     private static final Map<UUID, BukkitTask> REGEN = new HashMap<>();
-    private static final Map<UUID, List<UUID>> CHORUS = new HashMap<>();
 
     private static LangManager lang() {
         return Alkatraz.getLangManager();
@@ -62,6 +63,11 @@ public class DawnChorus extends Spell {
     }
 
     @Override
+    public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
+        return CastCircle.start(this, caster, e);
+    }
+
+    @Override
     public void castAction(Player p, ItemStack wand) {
         if (p.isDead()) {
             cancelCast(p);
@@ -78,6 +84,11 @@ public class DawnChorus extends Spell {
         for (LivingEntity target : healed) {
             mend(target, heal);
             HarmfulEffects.clear(target, CLEANSED);
+            if (target != p) {
+                SpellVfx.beam(PALETTE.accent(), p, origin.clone().add(0, 1.0, 0),
+                        target.getLocation().add(0, 1.0, 0), 12, 0.25, 0.08);
+                SpellVfx.ring(PALETTE.core(), p, target.getLocation(), 0.9, 16, 0, 0.1);
+            }
             if (target instanceof Player ally) {
                 Utils.sendActionBar(ally, lang().get("spells.dawnchorus.aided_by")
                         .replace("{caster}", p.getName()));
@@ -89,7 +100,7 @@ public class DawnChorus extends Spell {
 
         UUID casterId = p.getUniqueId();
         cancelRegen(casterId);
-        List<UUID> chorus = CHORUS.computeIfAbsent(casterId, key -> new ArrayList<>());
+        List<UUID> chorus = new ArrayList<>();
         for (LivingEntity target : healed) {
             chorus.add(target.getUniqueId());
         }
@@ -100,16 +111,22 @@ public class DawnChorus extends Spell {
             @Override
             public void run() {
                 ticks += REGEN_PERIOD;
+                if (!p.isOnline() || p.isDead() || p.getWorld() != world) {
+                    cancel();
+                    REGEN.remove(casterId);
+                    return;
+                }
                 if (ticks > REGEN_SECONDS * 20) {
                     cancel();
                     REGEN.remove(casterId);
-                    CHORUS.remove(casterId);
                     return;
                 }
                 for (UUID id : chorus) {
                     var entity = Alkatraz.getInstance().getServer().getEntity(id);
                     if (!(entity instanceof LivingEntity living) || living.isDead()) continue;
                     if (living.getWorld() != world) continue;
+                    SpellVfx.selfAura(PALETTE.core(), p, living, 1.0, 10, ticks * 0.35);
+                    SpellVfx.ring(PALETTE.accent(), p, living.getLocation(), 0.7, 12, ticks * 0.2, 0.1);
                     mend(living, 1.0);
                 }
             }
@@ -130,7 +147,6 @@ public class DawnChorus extends Spell {
         if (task != null) {
             task.cancel();
         }
-        CHORUS.remove(casterId);
     }
 
     @Override
@@ -138,7 +154,6 @@ public class DawnChorus extends Spell {
         for (UUID id : new ArrayList<>(REGEN.keySet())) {
             cancelRegen(id);
         }
-        CHORUS.clear();
     }
 
     @Override
@@ -148,6 +163,16 @@ public class DawnChorus extends Spell {
         SpellVfx.ring(palette.accent(), caster, origin.clone().add(0, 0.4 + phase * 2.4, 0),
                 scale * (1.4 - phase * 0.6), 24, frame * 3, 0.2);
         SpellVfx.column(palette.core(), caster, origin, 3.0, scale * 0.6, 4, 8, 0.6);
+    }
+
+    @Override
+    public void drawAftermath(LivingEntity caster, Location origin, int tick, int totalTicks,
+                              ElementPalette.Palette palette) {
+        double phase = totalTicks <= 1 ? 1.0 : (double) tick / totalTicks;
+        SpellVfx.ring(palette.accent(), caster, origin.clone().add(0, 0.3 + phase * 1.8, 0),
+                2.0 + phase * 4.0, 28, tick * 0.35, 0.15);
+        SpellVfx.column(palette.core(), caster, origin, 2.2,
+                0.2 + 0.8 * (1.0 - phase), 3, 6, 0.5);
     }
 
     /** Numeric option value, falling back when the option file is absent. */

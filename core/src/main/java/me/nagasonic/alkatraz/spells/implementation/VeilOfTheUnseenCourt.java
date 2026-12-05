@@ -4,12 +4,14 @@ import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
 import me.nagasonic.alkatraz.events.PlayerCastEvent;
+import me.nagasonic.alkatraz.events.SpellPrepareEvent;
 import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
 import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.types.SpellRole;
 import me.nagasonic.alkatraz.spells.util.SpellTargeting;
+import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.Utils;
@@ -59,12 +61,11 @@ public class VeilOfTheUnseenCourt extends Spell implements Listener {
     private static final class VeilState {
         final UUID caster;
         final Map<UUID, Long> protectedUntil = new ConcurrentHashMap<>();
-        final BukkitTask task;
+        BukkitTask task;
         int scanTick;
 
-        VeilState(UUID caster, BukkitTask task) {
+        VeilState(UUID caster) {
             this.caster = caster;
-            this.task = task;
         }
     }
 
@@ -96,6 +97,11 @@ public class VeilOfTheUnseenCourt extends Spell implements Listener {
     }
 
     @Override
+    public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
+        return CastCircle.start(this, caster, e);
+    }
+
+    @Override
     public void castAction(Player p, ItemStack wand) {
         if (p.isDead()) {
             cancelCast(p);
@@ -106,25 +112,28 @@ public class VeilOfTheUnseenCourt extends Spell implements Listener {
 
         settle(p.getUniqueId());
 
-        VeilState state = new VeilState(p.getUniqueId(), null);
+        VeilState state = new VeilState(p.getUniqueId());
         long until = System.currentTimeMillis() + seconds * 1000L;
         protect(state, p.getUniqueId(), until);
+        Location eye = p.getLocation().clone().add(0, 1.0, 0);
         for (Player ally : SpellTargeting.allies(p, p.getLocation(), ALLY_RADIUS, allies)) {
             protect(state, ally.getUniqueId(), until);
             Utils.sendActionBar(ally, recipientNotice(p));
+            SpellVfx.beam(PALETTE.accent(), p, eye, ally.getLocation().clone().add(0, 1.0, 0),
+                    12, 0.2, 0.08);
         }
 
-        VeilState running = new VeilState(p.getUniqueId(), new BukkitRunnable() {
+        state.task = new BukkitRunnable() {
             @Override
             public void run() {
                 if (!tick(state)) {
                     settle(state.caster);
                 }
             }
-        }.runTaskTimer(Alkatraz.getInstance(), 1L, 1L));
-        running.protectedUntil.putAll(state.protectedUntil);
-        veils.put(p.getUniqueId(), running);
+        }.runTaskTimer(Alkatraz.getInstance(), 1L, 1L);
+        veils.put(p.getUniqueId(), state);
 
+        SpellVfx.column(PALETTE.core(), p, p.getLocation(), 2.4, 1.0, 4, 12, 0.4);
         SpellVfx.selfAura(PALETTE.deep(), p, p, 1.4, 20, 2);
         SpellVfx.ring(PALETTE.accent(), p, p.getLocation(), 2.2, 24, 0, 0.8);
         Utils.sendActionBar(p, lang().get("spells.veiloftheunseencourt.veiled")
@@ -160,6 +169,8 @@ public class VeilOfTheUnseenCourt extends Spell implements Listener {
         if (state.scanTick++ % SCAN_INTERVAL_TICKS == 0) {
             for (Player player : online) {
                 clearMobTargets(player);
+                SpellVfx.ring(PALETTE.accent(), player, player.getLocation(), 1.1, 14,
+                        state.scanTick * 0.25, 0.1);
             }
         }
         for (Player player : online) {
@@ -205,6 +216,9 @@ public class VeilOfTheUnseenCourt extends Spell implements Listener {
             Utils.sendActionBar(player, lang().get(broken
                     ? "spells.veiloftheunseencourt.broken"
                     : "spells.veiloftheunseencourt.ended"));
+            if (broken) {
+                SpellVfx.nova(PALETTE.deep(), player, player.getLocation(), 1.4, 16);
+            }
         }
         if (state.protectedUntil.isEmpty()) {
             settle(state.caster);
@@ -228,6 +242,10 @@ public class VeilOfTheUnseenCourt extends Spell implements Listener {
     private void settle(UUID casterId) {
         VeilState state = veils.remove(casterId);
         if (state == null) return;
+        Player caster = Bukkit.getPlayer(casterId);
+        if (caster != null && caster.isOnline()) {
+            SpellVfx.nova(PALETTE.deep(), caster, caster.getLocation(), 2.2, 24);
+        }
         if (state.task != null) {
             state.task.cancel();
         }
@@ -290,6 +308,7 @@ public class VeilOfTheUnseenCourt extends Spell implements Listener {
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
         breakFor(event.getPlayer().getUniqueId());
+        settle(event.getPlayer().getUniqueId());
     }
 
     @Override
@@ -327,9 +346,9 @@ public class VeilOfTheUnseenCourt extends Spell implements Listener {
 
     /** Short attribution for a player hidden by someone else's veil. */
     private static String recipientNotice(Player caster) {
-        String key = "spells.recipient_notice_veil";
-        String message = lang().get(key, "player", caster.getName(), "default", "Veil of the Unseen Court");
-        return key.equals(message) ? "Veil of the Unseen Court by " + caster.getName() : message;
+        return lang().get("spells.recipient_notice_veil",
+                "player", caster.getName(),
+                "default", lang().get("spells.veiloftheunseencourt.name"));
     }
 
     /** Numeric option value, falling back when the option file is absent. */

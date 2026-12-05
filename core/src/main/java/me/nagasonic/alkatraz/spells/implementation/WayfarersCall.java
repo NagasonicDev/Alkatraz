@@ -3,12 +3,14 @@ package me.nagasonic.alkatraz.spells.implementation;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
+import me.nagasonic.alkatraz.events.SpellPrepareEvent;
 import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
 import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.util.SpellTargeting;
 import me.nagasonic.alkatraz.spells.util.TeleportSafety;
+import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.Utils;
@@ -58,6 +60,11 @@ public class WayfarersCall extends Spell {
     }
 
     @Override
+    public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
+        return CastCircle.start(this, caster, e);
+    }
+
+    @Override
     public void castAction(Player p, ItemStack wand) {
         if (p.isDead()) {
             cancelCast(p);
@@ -69,13 +76,32 @@ public class WayfarersCall extends Spell {
         UUID caster = p.getUniqueId();
         cancelGather(caster);
         BukkitTask task = new BukkitRunnable() {
+            int elapsed;
+
             @Override
             public void run() {
-                GATHERS.remove(caster);
-                if (!p.isOnline() || p.isDead()) return;
-                gather(p, count, range);
+                if (!p.isOnline() || p.isDead()) {
+                    GATHERS.remove(caster);
+                    cancel();
+                    return;
+                }
+                elapsed += 10;
+                if (elapsed >= GATHER_TICKS) {
+                    GATHERS.remove(caster);
+                    cancel();
+                    gather(p, count, range);
+                    return;
+                }
+                Location feet = p.getLocation();
+                SpellVfx.channelGlyphs(PALETTE.core(), p, feet, 1.6, 20, 8, elapsed * 0.1);
+                SpellVfx.column(PALETTE.accent(), p, feet, 2.4, 0.9, 3, 10, 0.4);
+                Location eye = feet.clone().add(0, 1.0, 0);
+                for (Player ally : SpellTargeting.consenting(p, feet, range, count)) {
+                    SpellVfx.beam(PALETTE.core(), p, eye, ally.getLocation().clone().add(0, 1.0, 0),
+                            12, 0.2, 0.08);
+                }
             }
-        }.runTaskLater(Alkatraz.getInstance(), GATHER_TICKS);
+        }.runTaskTimer(Alkatraz.getInstance(), 10L, 10L);
         GATHERS.put(caster, task);
     }
 
@@ -99,7 +125,7 @@ public class WayfarersCall extends Spell {
     }
 
     /** A landing slot around the caster, spread by the ally's own hash so it is stable. */
-    private Location beside(Location anchor, int hash) {
+    static Location beside(Location anchor, int hash) {
         int slot = Math.floorMod(hash, 8);
         double angle = slot * Math.PI / 4.0;
         return anchor.clone().add(Math.cos(angle) * 1.5, 0, Math.sin(angle) * 1.5);
@@ -127,6 +153,18 @@ public class WayfarersCall extends Spell {
         SpellVfx.ring(palette.accent(), caster, origin.clone().add(0, 0.3, 0),
                 scale * (2.0 - phase * 1.4), 28, frame * 4, 0.1);
         SpellVfx.ring(palette.core(), caster, origin.clone().add(0, 1.0, 0), scale * 0.8, 12, -frame * 4, 0.0);
+    }
+
+    @Override
+    public void drawAftermath(LivingEntity caster, Location origin, int tick, int totalTicks,
+                              ElementPalette.Palette palette) {
+        double progress = totalTicks <= 0 ? 1.0 : (double) tick / totalTicks;
+        SpellVfx.ring(palette.accent(), caster, origin.clone().add(0, 0.3, 0),
+                1.0 + progress * 2.4, 24, tick * 6, 0.1);
+        if (tick % 5 == 0) {
+            SpellVfx.nova(palette.core(), caster, origin.clone().add(0, 0.6, 0),
+                    0.8 + progress, 16);
+        }
     }
 
     /** Numeric option value, falling back when the option file is absent. */

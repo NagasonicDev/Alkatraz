@@ -3,10 +3,12 @@ package me.nagasonic.alkatraz.spells.implementation;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
+import me.nagasonic.alkatraz.events.SpellPrepareEvent;
 import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
 import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
+import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.ParticleCaster;
@@ -25,6 +27,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -45,7 +48,9 @@ public class TempestRoad extends Spell {
     /** Slow falling granted on exit, in ticks. */
     private static final int EXIT_SLOW_FALL_TICKS = 60;
 
-    private static final Map<UUID, BukkitTask> LANE_TASKS = new HashMap<>();
+    private record Lane(BukkitTask task, Set<UUID> inside, World world, UUID caster, Location origin) {}
+
+    private static final Map<UUID, Lane> LANE_TASKS = new HashMap<>();
 
     private static LangManager lang() {
         return Alkatraz.getLangManager();
@@ -65,6 +70,11 @@ public class TempestRoad extends Spell {
     }
 
     @Override
+    public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
+        return CastCircle.start(this, caster, e);
+    }
+
+    @Override
     public void castAction(Player p, ItemStack wand) {
         if (p.isDead()) {
             cancelCast(p);
@@ -76,8 +86,12 @@ public class TempestRoad extends Spell {
         if (forward == null) return;
 
         UUID ownerId = p.getUniqueId();
-        BukkitTask previous = LANE_TASKS.remove(ownerId);
-        if (previous != null) previous.cancel();
+        Lane previous = LANE_TASKS.remove(ownerId);
+        if (previous != null) {
+            previous.task().cancel();
+            settle(previous.inside(), previous.world(),
+                    Alkatraz.getInstance().getServer().getPlayer(previous.caster()), previous.origin());
+        }
         World world = p.getWorld();
         Location origin = p.getLocation().clone();
         Vector right = new Vector(-forward.getZ(), 0, forward.getX());
@@ -86,13 +100,24 @@ public class TempestRoad extends Spell {
         final double laneLength = Math.max(1.0, length);
         final Set<UUID> inside = new HashSet<>();
 
+        SpellVfx.ground(PALETTE.deep(), p, origin, laneLength, halfWidth * 2, (int) (laneLength / 2), 5,
+                yaw(forward), 0.4);
+        SpellVfx.column(PALETTE.core(), p, origin, 2.4, 1.0, 4, 12, 0.4);
+        SpellVfx.ring(PALETTE.accent(), p, origin, halfWidth, 24, 0, 0.1);
+
         BukkitTask laneTask = new BukkitRunnable() {
             int ticks;
 
             @Override
             public void run() {
+                if (!p.isOnline() || p.isDead() || p.getWorld() != world) {
+                    settle(inside, world, p, origin);
+                    cancel();
+                    LANE_TASKS.remove(ownerId);
+                    return;
+                }
                 if (ticks++ >= totalTicks || world == null || !isWorldLoaded(world)) {
-                    settle(inside, world);
+                    settle(inside, world, p, origin);
                     cancel();
                     LANE_TASKS.remove(ownerId);
                     return;
@@ -116,18 +141,23 @@ public class TempestRoad extends Spell {
                     vel.setY(Math.max(rider.getVelocity().getY(), LIFT));
                     rider.setVelocity(vel);
                     rider.setFallDistance(0f);
+                    SpellVfx.selfAura(PALETTE.accent(), p, rider, 1.0, 10, ticks * 0.4);
                 }
                 drawLane(world, p, origin, forward, right, laneLength, halfWidth, ticks);
             }
         }.runTaskTimer(Alkatraz.getInstance(), 1L, 1L);
-        LANE_TASKS.put(ownerId, laneTask);
+        LANE_TASKS.put(ownerId, new Lane(laneTask, inside, world, ownerId, origin));
     }
 
     @Override
     public void mobCastAction(Mob caster, ItemStack wand) {
     }
 
-    private void settle(Set<UUID> inside, World world) {
+    private void settle(Set<UUID> inside, World world, Player caster, Location center) {
+        if (caster != null && caster.isOnline() && center != null) {
+            SpellVfx.nova(PALETTE.core(), caster, center.clone().add(0, 0.6, 0), 2.5, 28);
+            SpellVfx.ring(PALETTE.accent(), caster, center, 3.0, 24, 0, 0.1);
+        }
         for (UUID id : inside) {
             Player rider = world == null ? null : playerIfValid(world, id);
             if (rider == null) {
@@ -190,6 +220,10 @@ public class TempestRoad extends Spell {
                 && up >= -1.5 && up <= 4.0;
     }
 
+    private static double yaw(Vector direction) {
+        return Math.toDegrees(Math.atan2(direction.getZ(), direction.getX()));
+    }
+
     private static Vector horizontalDirection(Player p) {
         Vector dir = Utils.safeNormalize(p.getLocation().getDirection());
         dir.setY(0);
@@ -217,8 +251,10 @@ public class TempestRoad extends Spell {
 
     @Override
     public void cancelTasks() {
-        for (BukkitTask task : LANE_TASKS.values()) {
-            if (task != null) task.cancel();
+        for (Lane lane : new ArrayList<>(LANE_TASKS.values())) {
+            if (lane.task() != null) lane.task().cancel();
+            settle(lane.inside(), lane.world(),
+                    Alkatraz.getInstance().getServer().getPlayer(lane.caster()), lane.origin());
         }
         LANE_TASKS.clear();
     }

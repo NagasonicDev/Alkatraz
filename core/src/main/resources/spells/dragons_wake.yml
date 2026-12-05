@@ -10,6 +10,7 @@ code: 'SLRLR'
 
 # THE MAGIC CIRCLE REQUIRED TO CAST
 level: 7
+required_circle: 7
 required_focus: 144
 
 # COOLDOWN BEFORE CASTING AGAIN
@@ -25,7 +26,7 @@ mana_cost: 240
 maximum_mastery: 100
 
 # DAMAGE PER PULSE BEFORE ELEMENTAL AND MASTERY SCALING
-power: 5
+power: 6.5
 
 # HOW MANY TIMES ONE ENTITY MAY BE STRUCK BY A SINGLE CAST
 hit_count: 2
