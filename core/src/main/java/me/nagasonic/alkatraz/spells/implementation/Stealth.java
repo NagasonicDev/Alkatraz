@@ -87,8 +87,11 @@ public class Stealth extends Spell implements Listener {
             if (data.isStealth()){
                 data.setStealth(false);
                 StatUtils.addMana(p, getCost()); //Give cost to reverse canceling
-                for (Player player : p.getWorld().getPlayers()){
+                java.util.Collection<? extends Player> revealViewers = p.getWorld().getPlayers();
+                if (!revealViewers.isEmpty()) {
                     Alkatraz.getNms().setInvisible(p, false);
+                }
+                for (Player player : revealViewers){
                     Alkatraz.getNms().fakeArmor(p, player, p.getInventory().getHelmet(), p.getInventory().getChestplate(), p.getInventory().getLeggings(), p.getInventory().getBoots());
                     Alkatraz.getNms().setTransparent(p, player, false);
                 }
@@ -99,24 +102,25 @@ public class Stealth extends Spell implements Listener {
                 // Cache viewer profiles for this cast so an online loop costs one
                 // lookup per viewer rather than repeated ProfileManager calls.
                 java.util.Map<UUID, MagicProfile> viewerProfiles = new java.util.HashMap<>();
-                for (Player player : p.getWorld().getPlayers()){
+                java.util.Collection<? extends Player> stealthViewers = p.getWorld().getPlayers();
+                if (!stealthViewers.isEmpty()) {
+                    Alkatraz.getNms().setInvisible(p, true);
+                }
+                for (Player player : stealthViewers){
                     if (player != p){
                         MagicProfile td = viewerProfiles.computeIfAbsent(player.getUniqueId(), id -> ProfileManager.getProfile(id, MagicProfile.class));
                         if (td == null) continue;
                         if (td.getCircleLevel() < data.getCircleLevel()){
-                            Alkatraz.getNms().setInvisible(p, true);
                             if (armorInvis){
                                 Alkatraz.getNms().fakeArmor(p, player, null, null, null, null);
                             }else Alkatraz.getNms().fakeArmor(p, player, p.getInventory().getHelmet(), p.getInventory().getChestplate(), p.getInventory().getLeggings(), p.getInventory().getBoots());
                         }else{
-                            Alkatraz.getNms().setInvisible(p, true);
                             if (armorInvis){
                                 Alkatraz.getNms().fakeArmor(p, player, null, null, null, null);
                             }else Alkatraz.getNms().fakeArmor(p, player, p.getInventory().getHelmet(), p.getInventory().getChestplate(), p.getInventory().getLeggings(), p.getInventory().getBoots());
                             Alkatraz.getNms().setTransparent(p, player, true);
                         }
                     }else {
-                        Alkatraz.getNms().setInvisible(p, true);
                         if (armorInvis){
                             Alkatraz.getNms().fakeArmor(p, player, null, null, null, null);
                         }else Alkatraz.getNms().fakeArmor(p, player, p.getInventory().getHelmet(), p.getInventory().getChestplate(), p.getInventory().getLeggings(), p.getInventory().getBoots());
@@ -139,8 +143,11 @@ public class Stealth extends Spell implements Listener {
                             spawnTrail(p, data);
                         }else{
                             data.setStealth(false);
-                            for (Player player : p.getWorld().getPlayers()){
+                            java.util.Collection<? extends Player> manaOutViewers = p.getWorld().getPlayers();
+                            if (!manaOutViewers.isEmpty()) {
                                 Alkatraz.getNms().setInvisible(p, false);
+                            }
+                            for (Player player : manaOutViewers){
                                 Alkatraz.getNms().fakeArmor(p, player, p.getInventory().getHelmet(), p.getInventory().getChestplate(), p.getInventory().getLeggings(), p.getInventory().getBoots());
                                 Alkatraz.getNms().setTransparent(p, player, false);
                             }
@@ -149,8 +156,11 @@ public class Stealth extends Spell implements Listener {
                         }
                     }else {
                         data.setStealth(false);
-                        for (Player player : p.getWorld().getPlayers()){
+                        java.util.Collection<? extends Player> deathViewers = p.getWorld().getPlayers();
+                        if (!deathViewers.isEmpty()) {
                             Alkatraz.getNms().setInvisible(p, false);
+                        }
+                        for (Player player : deathViewers){
                             Alkatraz.getNms().fakeArmor(p, player, p.getInventory().getHelmet(), p.getInventory().getChestplate(), p.getInventory().getLeggings(), p.getInventory().getBoots());
                             Alkatraz.getNms().setTransparent(p, player, false);
                         }
@@ -169,16 +179,22 @@ public class Stealth extends Spell implements Listener {
             NBT.modifyPersistentData(caster, nbt -> {
                 nbt.setBoolean("stealth", true);
             });
-            for (Player player : Bukkit.getOnlinePlayers()) {
+            java.util.Collection<? extends Player> onViewers = Bukkit.getOnlinePlayers();
+            if (!onViewers.isEmpty()) {
                 Alkatraz.getNms().setInvisible(caster, true);
+            }
+            for (Player player : onViewers) {
                 if (caster instanceof HumanEntity e) {
                     Alkatraz.getNms().fakeArmor(e, player, null, null, null, null);
                 }
             }
             Bukkit.getScheduler().scheduleSyncDelayedTask(Alkatraz.getInstance(), () -> {
                 if (!caster.isDead()) {
-                    for (Player player : Bukkit.getOnlinePlayers()) {
+                    java.util.Collection<? extends Player> offViewers = Bukkit.getOnlinePlayers();
+                    if (!offViewers.isEmpty()) {
                         Alkatraz.getNms().setInvisible(caster, false);
+                    }
+                    for (Player player : offViewers) {
                         if (caster instanceof HumanEntity e) {
                             Alkatraz.getNms().fakeArmor(e, player, e.getInventory().getHelmet(), e.getInventory().getChestplate(), e.getInventory().getLeggings(), e.getInventory().getBoots());
                         }
