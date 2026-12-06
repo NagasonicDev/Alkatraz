@@ -10,6 +10,8 @@ import org.bukkit.entity.Player;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -27,11 +29,15 @@ public final class ParticleCaster {
     private static final Color DEFAULT_COLOR = Color.fromRGB(255, 255, 255);
     private static final Particle.DustOptions DEFAULT_DUST =
             new Particle.DustOptions(Color.fromRGB(255, 255, 255), 1.0F);
+    /** Vanilla default for float particle data (e.g. {@code dragon_breath} power). */
+    private static final float DEFAULT_FLOAT = 1.0F;
 
-    private static volatile PlayerSnapshot snapshot;
+    private static final ConcurrentHashMap<Particle, Class<?>> DATA_TYPES = new ConcurrentHashMap<>();
+    private static final WeakHashMap<World, PlayerSnapshot> SNAPSHOTS = new WeakHashMap<>();
 
-    private record PlayerSnapshot(World world, long window, List<Player> players) {}
+    private record PlayerSnapshot(long window, List<Player> players) {}
 
+    private static volatile boolean enabled = true;
     private static volatile boolean configLoaded = false;
     private static volatile double denseRadius = 12.0;
     private static volatile double maxRadius = 32.0;
@@ -51,6 +57,7 @@ public final class ParticleCaster {
         if (configLoaded && now - lastConfigRead < CONFIG_REFRESH_MS) return;
         synchronized (ParticleCaster.class) {
             if (configLoaded && now - lastConfigRead < CONFIG_REFRESH_MS) return;
+            enabled = ParticleConfig.isEnabled();
             denseRadius = ParticleConfig.getDenseRadius();
             maxRadius = ParticleConfig.getMaxRadius();
             minScale = ParticleConfig.getMinScale();
@@ -68,7 +75,10 @@ public final class ParticleCaster {
      */
     private static <T> T withDefaultData(Particle particle, T data) {
         if (particle == null) return data;
-        Class<?> required = particle.getDataType();
+        Class<?> required = DATA_TYPES.computeIfAbsent(particle, p -> {
+            Class<?> type = p.getDataType();
+            return type == null ? Void.class : type;
+        });
         // Newer Bukkit versions reject payloads for particles whose data type is Void.
         // Older renamed particles may have accepted/ignored them, so discard the payload
         // instead of letting one bad cosmetic call fail its scheduled task.
@@ -76,6 +86,7 @@ public final class ParticleCaster {
         if (data != null) return required.isInstance(data) ? data : null;
         if (required == Color.class) return cast(DEFAULT_COLOR);
         if (required == Particle.DustOptions.class) return cast(DEFAULT_DUST);
+        if (required == Float.class) return cast(DEFAULT_FLOAT);
         return null;
     }
 
@@ -87,13 +98,13 @@ public final class ParticleCaster {
     private static List<Player> playersIn(World world) {
         if (world == null) return Collections.emptyList();
         long window = System.nanoTime() / TICK_WINDOW_NANOS;
-        PlayerSnapshot cached = snapshot;
-        if (cached != null && cached.world == world && cached.window == window) {
-            return cached.players;
+        synchronized (SNAPSHOTS) {
+            PlayerSnapshot cached = SNAPSHOTS.get(world);
+            if (cached != null && cached.window == window) return cached.players;
+            List<Player> players = world.getPlayers();
+            SNAPSHOTS.put(world, new PlayerSnapshot(window, players));
+            return players;
         }
-        List<Player> players = world.getPlayers();
-        snapshot = new PlayerSnapshot(world, window, players);
-        return players;
     }
 
     public static void spawn(LivingEntity caster, World world, Particle particle, Location location, int count) {
@@ -134,10 +145,11 @@ public final class ParticleCaster {
 
     private static <T> void dispatchTo(Player recipient, World world, Particle particle, Location location, int count,
                                        double dx, double dy, double dz, double speed, T data) {
+        refreshConfig();
         T payload = withDefaultData(particle, data);
         int particles = normalizeCount(count);
         if (particles <= 0) return;
-        if (!ParticleConfig.isEnabled()) {
+        if (!enabled) {
             world.spawnParticle(particle, location, particles, dx, dy, dz, speed, payload);
             return;
         }
@@ -146,15 +158,15 @@ public final class ParticleCaster {
 
     private static <T> void dispatch(LivingEntity caster, World world, Particle particle, Location location, int count,
                                      double dx, double dy, double dz, double speed, T data) {
+        refreshConfig();
         T payload = withDefaultData(particle, data);
         int particles = normalizeCount(count);
         if (particles <= 0) return;
-        if (!ParticleConfig.isEnabled()) {
+        if (!enabled) {
             world.spawnParticle(particle, location, particles, dx, dy, dz, speed, payload);
             return;
         }
 
-        refreshConfig();
         double dense = denseRadius;
         double max = maxRadius;
         double minScale = ParticleCaster.minScale;
