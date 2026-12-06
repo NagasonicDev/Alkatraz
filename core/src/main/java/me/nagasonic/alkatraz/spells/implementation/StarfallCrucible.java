@@ -3,20 +3,24 @@ package me.nagasonic.alkatraz.spells.implementation;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
-import me.nagasonic.alkatraz.lang.LangManager;
+import me.nagasonic.alkatraz.spells.Spell;
+import me.nagasonic.alkatraz.spells.configuration.SpellOption;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
-import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.types.AttackSpell;
 import me.nagasonic.alkatraz.spells.types.BarrierSpell;
+import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
+import me.nagasonic.alkatraz.spells.types.SpellRole;
+import me.nagasonic.alkatraz.spells.util.SpellDamageUtil;
 import me.nagasonic.alkatraz.spells.util.SpellTargeting;
+import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.ParticleCaster;
 import me.nagasonic.alkatraz.util.Utils;
-import org.bukkit.FluidCollisionMode;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -26,48 +30,30 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.CopyOnWriteArrayList;
 
-/**
- * Circle 8 FIRE BURST: comets strike a target area over six seconds. No blocks are broken,
- * nothing is set alight, and there is no updraft: the safe lift belongs to Circle 9.
- */
 public class StarfallCrucible extends AttackSpell {
 
-    private static final ElementPalette.Palette PALETTE = ElementPalette.of(Element.FIRE);
-    /** Total window for all comet strikes, in ticks. */
     private static final int STRIKE_WINDOW_TICKS = 120;
-    /** How far the caster may aim the strike center, in blocks. */
     private static final double AIM_RANGE = 40.0;
-    /** Radius of each comet's impact, in blocks. */
     private static final double IMPACT_RADIUS = 3.5;
-    /** Damage a mob takes per comet, before totals are capped. */
-    private static final double MOB_COMET_DAMAGE = 8.0;
-    /** Damage a player takes per comet, before totals are capped. */
-    private static final double PLAYER_COMET_DAMAGE = 3.0;
-    /** Maximum total damage one mob may take from a single cast. */
-    private static final double MOB_DAMAGE_CAP = 24.0;
-    /** Published total PvP damage for one cast. */
-    private static final double DEFAULT_PVP_TOTAL = 9.0;
+    private static final double COMET_HEIGHT = 12.0;
+    private static final double FALLBACK_CENTER_DISTANCE = 18.0;
+    private static final double DEFAULT_PVP_DAMAGE_CAP = 9.0;
 
-    private static final Map<UUID, List<BukkitTask>> TASKS = new ConcurrentHashMap<>();
+    private final Random random = new Random();
+    private final List<BukkitTask> tasks = new CopyOnWriteArrayList<>();
 
-    /** Total PvP budget for one cast, from the options YAML. */
-    private double pvpTotal = DEFAULT_PVP_TOTAL;
-
-    private static LangManager lang() {
-        return Alkatraz.getLangManager();
-    }
+    private int hitCount = 3;
+    private double pvpDamageCap = DEFAULT_PVP_DAMAGE_CAP;
 
     public StarfallCrucible(String type) {
         super(type);
@@ -79,168 +65,224 @@ public class StarfallCrucible extends AttackSpell {
         Alkatraz.getInstance().save("spells/starfall_crucible.yml");
         YamlConfiguration spellConfig = ConfigManager.getConfig("spells/starfall_crucible.yml").get();
         loadCommonConfig(spellConfig);
-        pvpTotal = ConfigManager.getConfig("spells/starfall_crucible_options.yml").get()
-                .getDouble("pvp_damage_cap", DEFAULT_PVP_TOTAL);
         loadOptions();
+        hitCount = Math.max(1, spellConfig.getInt("hit_count", 3));
+        pvpDamageCap = Math.max(0.0, ConfigManager.getConfig("spells/starfall_crucible_options.yml").get()
+                .getDouble("pvp_damage_cap", DEFAULT_PVP_DAMAGE_CAP));
     }
 
     @Override
-    public void castAction(Player p, ItemStack wand) {
-        if (p.isDead() || !p.isOnline()) {
-            cancelCast(p);
-            return;
-        }
-        World world = p.getWorld();
-        Location center = resolveCenter(p);
-        if (center == null) {
-            cancelCast(p);
-            return;
-        }
+    public void castAction(Player caster, ItemStack wand) {
+        World world = caster.getWorld();
+        Location center = resolveCenter(caster);
+        ElementPalette.Palette palette = ElementPalette.of(Element.FIRE);
 
-        double radius = Math.max(1.0, option(p, "radius", 22));
-        int comets = Math.max(1, (int) Math.round(option(p, "comets", 3)));
+        CastCircle.start(this, caster, null, 7.0, 0);
+        drawCastMotif(caster, caster.getLocation(), level, 7.0, palette);
+        drawAimMarker(caster, center, palette);
+        drawCastMotif(caster, center, level, 7.0, palette);
 
-        UUID casterId = p.getUniqueId();
-        cancelFor(casterId);
-        List<BukkitTask> tasks = TASKS.computeIfAbsent(casterId, key -> new ArrayList<>());
-        Map<UUID, Double> dealtToMobs = new HashMap<>();
-        Map<UUID, Double> dealtToPlayers = new HashMap<>();
-
-        Random random = ThreadLocalRandom.current();
-        List<Location> strikePoints = new ArrayList<>(comets);
-        for (int i = 0; i < comets; i++) {
-            strikePoints.add(randomPoint(world, center, radius, random));
-        }
-
-        // Stagger strikes across the 6 s window, always including the final tick.
-        for (int i = 0; i < strikePoints.size(); i++) {
-            int delay = strikePoints.size() == 1
-                    ? 0
-                    : (int) Math.round(i * (STRIKE_WINDOW_TICKS / (double) (strikePoints.size() - 1)));
-            Location point = strikePoints.get(i);
-            BukkitTask strike = new BukkitRunnable() {
-                @Override
-                public void run() {
-                    tasks.remove(this);
-                    Player caster = resolveCaster(casterId, world);
-                    if (caster == null) return;
-                    impact(world, caster, point, dealtToMobs, dealtToPlayers);
-                }
-            }.runTaskLater(Alkatraz.getInstance(), delay);
-            tasks.add(strike);
-        }
+        schedule(caster, world, center, wand);
+        drawAftermath(caster, center, level, 90, palette);
     }
 
     @Override
     public void mobCastAction(Mob caster, ItemStack wand) {
-        // Player-only in practice: no consenting/allied group to protect.
-    }
-
-    private void impact(World world, Player caster, Location point,
-                        Map<UUID, Double> dealtToMobs, Map<UUID, Double> dealtToPlayers) {
-        if (!caster.isOnline() || caster.isDead() || caster.getWorld() != world) return;
-
-        SpellVfx.ring(PALETTE.accent(), caster, point.clone().add(0, 0.2, 0), IMPACT_RADIUS, 28, 0, 0.0);
-        SpellVfx.column(PALETTE.core(), caster, point.clone().add(0, 0.5, 0), 1.4, 0.9, 3, 8, 1.6);
-        ParticleCaster.spawn(caster, world, Utils.LAVA, point.clone().add(0, 0.4, 0), 12);
-        ParticleCaster.spawn(caster, world, Utils.FLAME, point.clone().add(0, 1.0, 0), 18);
-
-        double reach = IMPACT_RADIUS + 0.5;
-        for (Entity entity : world.getNearbyEntities(point, reach, 3.5, reach)) {
-            if (!(entity instanceof LivingEntity target) || target.isDead()) continue;
-            if (target instanceof Player player) {
-                if (SpellTargeting.isAlly(caster, player)) continue;
-                applyCappedDamage(target, caster, PLAYER_COMET_DAMAGE, pvpTotal, dealtToPlayers);
-            } else {
-                applyCappedDamage(target, caster, MOB_COMET_DAMAGE, MOB_DAMAGE_CAP, dealtToMobs);
-            }
-        }
-    }
-
-    private void applyCappedDamage(LivingEntity target, Player caster, double perHit, double cap,
-                                   Map<UUID, Double> dealt) {
-        UUID id = target.getUniqueId();
-        double soFar = dealt.getOrDefault(id, 0.0);
-        if (soFar >= cap - 1e-6) return;
-        double amount = Math.min(perHit, cap - soFar);
-        if (amount <= 0.0) return;
-        me.nagasonic.alkatraz.spells.util.SpellDamageUtil.damageWithSpell(target, amount, caster, null, this);
-        dealt.put(id, soFar + amount);
-    }
-
-    private Location resolveCenter(Player p) {
-        World world = p.getWorld();
-        RayTraceResult result = world.rayTraceBlocks(p.getEyeLocation(),
-                Utils.safeNormalize(p.getEyeLocation().getDirection()), AIM_RANGE, FluidCollisionMode.NEVER);
-        Location base;
-        if (result != null && result.getHitPosition() != null) {
-            base = result.getHitPosition().toLocation(world);
-        } else {
-            base = p.getLocation().clone().add(Utils.safeNormalize(p.getLocation().getDirection()).multiply(18.0));
-        }
-        return groundAt(world, base);
-    }
-
-    private Location randomPoint(World world, Location center, double radius, Random random) {
-        double angle = random.nextDouble() * Math.PI * 2.0;
-        double dist = Math.sqrt(random.nextDouble()) * radius;
-        Location base = center.clone().add(Math.cos(angle) * dist, 0, Math.sin(angle) * dist);
-        return groundAt(world, base);
-    }
-
-    private Location groundAt(World world, Location base) {
-        Location probe = base.clone();
-        probe.setY(Math.min(probe.getY() + 2.0, world.getMaxHeight() - 2.0));
-        Block block = world.getHighestBlockAt(probe);
-        Location grounded = block.getLocation().add(0.5, 1.0, 0.5);
-        grounded.setY(Math.max(grounded.getY(), world.getMinHeight() + 1.0));
-        return grounded;
-    }
-
-    /** Returns the caster when still valid to continue timed effects, else null. */
-    private Player resolveCaster(UUID casterId, World world) {
-        Player caster = Alkatraz.getInstance().getServer().getPlayer(casterId);
-        if (caster == null || !caster.isOnline() || caster.isDead()) return null;
-        if (caster.getWorld() != world) return null;
-        return caster;
-    }
-
-    private void cancelFor(UUID casterId) {
-        List<BukkitTask> tasks = TASKS.remove(casterId);
-        if (tasks == null) return;
-        for (BukkitTask task : tasks) {
-            if (task != null) {
-                task.cancel();
-            }
-        }
     }
 
     @Override
     public void cancelTasks() {
-        for (UUID id : new ArrayList<>(TASKS.keySet())) {
-            cancelFor(id);
+        for (BukkitTask task : tasks) {
+            task.cancel();
+        }
+        tasks.clear();
+    }
+
+    private void schedule(Player caster, World world, Location center, ItemStack wand) {
+        List<Location> strikePoints = strikePoints(world, center);
+        int comets = strikePoints.size();
+        int stagger = comets <= 1 ? 0 : STRIKE_WINDOW_TICKS / (comets - 1);
+        Map<UUID, Double> pvpDealt = new ConcurrentHashMap<>();
+
+        for (int i = 0; i < comets; i++) {
+            Location strike = strikePoints.get(i);
+            int delay = i * stagger;
+            Location origin = strike.clone().add(0.0, COMET_HEIGHT, 0.0);
+
+            BukkitRunnable strikeTask = new BukkitRunnable() {
+                @Override
+                public void run() {
+                    tasks.removeIf(task -> task.isCancelled());
+                    drawCometLanding(caster, strike);
+                    impact(caster, world, strike, wand, pvpDealt);
+                }
+            };
+            tasks.add(strikeTask.runTaskLater(Alkatraz.getInstance(), delay));
+            startCometTrail(caster, origin, strike, delay);
         }
     }
 
-    @Override
-    public void drawCastMotif(LivingEntity caster, Location origin, int frame, double scale,
-                              ElementPalette.Palette palette) {
-        double phase = (frame % 20) / 20.0;
-        SpellVfx.ring(palette.accent(), caster, origin.clone().add(0, 0.3, 0),
-                scale * (1.2 + phase * 1.4), 28, frame * 10, 0.0);
-        SpellVfx.column(palette.core(), caster, origin.clone().add(0, 0.5, 0),
-                scale * 1.1, 0.8, 3, 8, 1.5);
+    private List<Location> strikePoints(World world, Location center) {
+        int comets = Math.max(1, optionInt("comets", hitCount));
+        List<Location> points = new ArrayList<>(comets);
+        points.add(groundAt(world, center.clone()));
+
+        for (int i = 1; i < comets; i++) {
+            double angle = random.nextDouble() * Math.PI * 2.0;
+            double distance = Math.sqrt(random.nextDouble()) * radius();
+            double x = center.getX() + Math.cos(angle) * distance;
+            double z = center.getZ() + Math.sin(angle) * distance;
+            points.add(groundAt(world, new Location(world, x, center.getY(), z)));
+        }
+        return points;
     }
 
-    @Override
-    public void drawAftermath(LivingEntity caster, Location origin, int tick, int totalTicks,
-                              ElementPalette.Palette palette) {
-        double progress = totalTicks <= 0 ? 1.0 : tick / (double) totalTicks;
-        double radius = 1.5 + progress * 4.0;
-        SpellVfx.ring(palette.accent(), caster, origin.clone().add(0, 0.2, 0), radius, 24, tick * 6, 0.0);
-        if (tick % 12 == 0) {
-            SpellVfx.column(palette.deep(), caster, origin.clone().add(0, 0.4, 0), 1.0, 0.6, 3, 6, 1.0);
+    private double radius() {
+        return Math.max(0.0, optionInt("radius", 22));
+    }
+
+    private int optionInt(String id, int fallback) {
+        SpellOption option = getOption(id);
+        if (option == null || option.getOptionValues().isEmpty()) return fallback;
+        int index = Math.max(0, Math.min(option.getDefIndex(), option.getOptionValues().size() - 1));
+        Object value = option.getOptionValues().get(index).getValue();
+        if (value instanceof Number number) return number.intValue();
+        try {
+            return Integer.parseInt(value.toString());
+        } catch (NumberFormatException ignored) {
+            return fallback;
         }
+    }
+
+    private void startCometTrail(Player caster, Location origin, Location strike, int delay) {
+        if (delay <= 0) {
+            drawCometTrail(caster, origin, strike, 1.0);
+            return;
+        }
+
+        BukkitRunnable trail = new BukkitRunnable() {
+            int elapsed = 0;
+
+            @Override
+            public void run() {
+                elapsed += 2;
+                double progress = Math.min(1.0, (double) elapsed / delay);
+                drawCometTrail(caster, origin, strike, progress);
+                if (elapsed >= delay) {
+                    cancel();
+                    tasks.removeIf(task -> task.isCancelled());
+                }
+            }
+        };
+        tasks.add(trail.runTaskTimer(Alkatraz.getInstance(), 1L, 2L));
+    }
+
+    private void drawCometTrail(Player caster, Location origin, Location strike, double progress) {
+        World world = origin.getWorld();
+        if (world == null) return;
+
+        double p = Math.max(0.0, Math.min(1.0, progress));
+        Location point = new Location(
+                world,
+                origin.getX() + (strike.getX() - origin.getX()) * p,
+                origin.getY() + (strike.getY() - origin.getY()) * p,
+                origin.getZ() + (strike.getZ() - origin.getZ()) * p
+        );
+        ElementPalette.Palette palette = ElementPalette.of(Element.FIRE);
+        SpellVfx.projectile(palette.core(), caster, point, new Vector(0.0, -1.0, 0.0), 0.35, 3, 4, 0.8);
+        ParticleCaster.spawn(caster, world, Utils.FLAME, point, 3);
+        ParticleCaster.spawn(caster, world, Utils.LAVA, point, 1);
+        ParticleCaster.spawn(caster, world, Utils.CLOUD, point.clone().add(0.0, 0.1, 0.0), 2, 0.03, 0.03, 0.03, 0.0);
+    }
+
+    private void drawCometLanding(Player caster, Location strike) {
+        World world = strike.getWorld();
+        if (world == null) return;
+        ElementPalette.Palette palette = ElementPalette.of(Element.FIRE);
+        SpellVfx.ring(palette.core(), caster, strike, IMPACT_RADIUS, 24, 0.0, 0.08);
+        SpellVfx.column(palette.accent(), caster, strike, 4.0, 0.35, 4, 8, 0.2);
+        SpellVfx.nova(palette.core(), caster, strike, IMPACT_RADIUS + 1.0, 28);
+        SpellVfx.field(palette.accent(), caster, strike.clone().add(0.0, 0.5, 0.0), IMPACT_RADIUS, 2.0, 16, 8, 0.0);
+        playCometSound(world, strike);
+        ParticleCaster.spawn(caster, world, Utils.EXPLOSION_EMITTER, strike.clone().add(0.0, 0.2, 0.0), 1);
+        ParticleCaster.spawn(caster, world, Utils.LAVA, strike.clone().add(0.0, 0.2, 0.0), 8, 0.4, 0.2, 0.4, 0.02);
+        ParticleCaster.spawn(caster, world, Utils.TOTEM, strike.clone().add(0.0, 0.3, 0.0), 10, 0.35, 0.45, 0.35, 0.04);
+    }
+
+    /** One sound per comet impact, using the spell's configured cast sound; silently ignored if unknown. */
+    private void playCometSound(World world, Location at) {
+        if (world == null || at == null || castSound == null || castSound.isEmpty()) return;
+        try {
+            world.playSound(at, Sound.valueOf(castSound), castSoundVolume, castSoundPitch);
+        } catch (IllegalArgumentException ignored) {
+        }
+    }
+
+    private void drawAimMarker(Player caster, Location center, ElementPalette.Palette palette) {
+        SpellVfx.ring(palette.core(), caster, center, IMPACT_RADIUS, 24, 0.0, 0.08);
+        SpellVfx.column(palette.accent(), caster, center, 3.0, 0.25, 3, 8, 0.2);
+        SpellVfx.ground(palette.core(), caster, center, radius(), radius(), 12, 3, caster.getLocation().getYaw(), 1.0);
+    }
+
+    private void impact(Player caster, World world, Location strike, ItemStack wand, Map<UUID, Double> pvpDealt) {
+        double r2 = IMPACT_RADIUS * IMPACT_RADIUS;
+        for (Entity entity : world.getNearbyEntities(strike, IMPACT_RADIUS, IMPACT_RADIUS, IMPACT_RADIUS)) {
+            if (!(entity instanceof LivingEntity target)) continue;
+            if (target.equals(caster) || SpellTargeting.isAlly(caster, target)) continue;
+            if (target.getLocation().distanceSquared(strike) > r2) continue;
+            applyDamage(caster, target, wand, pvpDealt);
+        }
+    }
+
+    private void applyDamage(Player caster, LivingEntity target, ItemStack wand, Map<UUID, Double> pvpDealt) {
+        double pvpCap = pvpDamageCap;
+        if (target instanceof Player player) {
+            double already = pvpDealt.getOrDefault(player.getUniqueId(), 0.0);
+            pvpCap = Math.max(0.0, pvpDamageCap - already);
+            if (pvpCap <= 0.0) return;
+        }
+
+        double amount = damageForCap(caster, target, getBasePower(), pvpCap);
+        if (amount <= 0.0) return;
+
+        SpellDamageUtil.damageWithSpell(target, amount, caster, wand, this);
+
+        if (target instanceof Player player) {
+            pvpDealt.merge(player.getUniqueId(), amount, Double::sum);
+        }
+    }
+
+    private Location resolveCenter(Player caster) {
+        World world = caster.getWorld();
+        Location eye = caster.getEyeLocation();
+        Vector direction = eye.getDirection().normalize();
+
+        RayTraceResult entityHit = world.rayTraceEntities(eye, direction, AIM_RANGE, 0.5,
+                entity -> entity instanceof LivingEntity living
+                        && !living.equals(caster)
+                        && !SpellTargeting.isAlly(caster, living));
+        if (entityHit != null && entityHit.getHitEntity() instanceof LivingEntity hit) {
+            return groundAt(world, hit.getLocation().clone());
+        }
+
+        RayTraceResult blockHit = world.rayTraceBlocks(eye, direction, AIM_RANGE);
+        Location base = blockHit != null && blockHit.getHitPosition() != null
+                ? blockHit.getHitPosition().toLocation(world)
+                : eye.clone().add(direction.clone().multiply(FALLBACK_CENTER_DISTANCE));
+        return groundAt(world, base);
+    }
+
+    private Location groundAt(World world, Location location) {
+        int y = location.getBlockY();
+        int min = Math.max(world.getMinHeight(), y - 8);
+        for (int scan = y; scan >= min; scan--) {
+            Location candidate = location.clone();
+            candidate.setY(scan);
+            if (candidate.getBlock().getType().isSolid()) {
+                return candidate.add(0.0, 1.0, 0.0);
+            }
+        }
+        return location.clone();
     }
 
     @Override
@@ -251,20 +293,17 @@ public class StarfallCrucible extends AttackSpell {
     public void onCountered(Location location) {
     }
 
-    /** Numeric option value, falling back when the option file is absent. */
-    private double option(Player p, String id, double fallback) {
-        if (getOption(id) == null) return fallback;
-        Object value = getOption(id).getSelectedValue(p).getValue();
-        return value instanceof Number number ? number.doubleValue() : fallback;
-    }
-
     @Override
     public ItemStack getSpellBook() {
         return new Spellbook(getId())
-                .setDisplayName(lang().get("spells.starfallcrucible.book_name"))
-                .addCustomLoreLine(lang().get("spells.starfallcrucible.lore1"))
+                .setDisplayName(Alkatraz.getLangManager().get("spells.starfallcrucible.book_name"))
+                .addCustomLoreLine(Alkatraz.getLangManager().get("spells.starfallcrucible.lore1"))
                 .addCustomLoreLine("")
                 .addRequirement(new NumberStatRequirement<>("circleLevel", 8))
                 .build();
+    }
+
+    public Spell createNewSpellInstance() {
+        return new StarfallCrucible(id);
     }
 }
