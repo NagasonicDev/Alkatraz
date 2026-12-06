@@ -7,27 +7,28 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 public class CoreSpellRegistryProvider implements SpellRegistryProvider {
 
-    private final Map<String, Spell> apiSpells = new HashMap<>();
-
     @Override
     public void registerSpell(Spell spell) {
-        apiSpells.put(spell.getId(), spell);
         SpellRegistry.registerApiSpell(spell);
     }
 
     @Nullable
     @Override
     public Spell getSpell(String id) {
-        return apiSpells.get(id);
+        for (Spell spell : SpellRegistry.getApiSpells()) {
+            if (Objects.equals(spell.getId(), id)) return spell;
+        }
+        return null;
     }
 
     @Nullable
     @Override
     public Spell getSpellByCode(String code) {
-        for (Spell spell : apiSpells.values()) {
+        for (Spell spell : SpellRegistry.getApiSpells()) {
             if (spell.getCode() != null && spell.getCode().equals(code)) {
                 return spell;
             }
@@ -37,6 +38,10 @@ public class CoreSpellRegistryProvider implements SpellRegistryProvider {
 
     @Override
     public Map<String, Spell> getAllSpells() {
-        return Collections.unmodifiableMap(apiSpells);
+        Map<String, Spell> spells = new HashMap<>();
+        for (Spell spell : SpellRegistry.getApiSpells()) {
+            spells.put(spell.getId(), spell);
+        }
+        return Collections.unmodifiableMap(spells);
     }
 }

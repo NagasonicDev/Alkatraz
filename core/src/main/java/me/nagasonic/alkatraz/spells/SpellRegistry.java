@@ -244,6 +244,11 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
         return maps.allSpells.containsKey(spell);
     }
 
+    /** Unmodifiable snapshot of API spells registered with this registry. */
+    public static java.util.Collection<me.nagasonic.alkatraz.api.spells.Spell> getApiSpells() {
+        return List.copyOf(REGISTERED_API_SPELLS);
+    }
+
     public static void registerApiSpell(me.nagasonic.alkatraz.api.spells.Spell apiSpell) {
         if (REGISTERED_API_SPELLS.contains(apiSpell)) {
             Alkatraz.logWarning("API spell already registered: " + apiSpell.getId());
@@ -339,7 +344,6 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
         if (adapter.getCode() != null && !adapter.getCode().trim().isEmpty()) {
             byCode.put(adapter.getCode().trim().toUpperCase(java.util.Locale.ROOT), adapter);
         }
-        REGISTERED_API_SPELLS.add(apiSpell);
         Alkatraz.logHigh("Registered API spell: " + adapter.getId());
     }
 
@@ -406,6 +410,7 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
                 Collections.unmodifiableMap(newById),
                 Collections.unmodifiableMap(newByIdFull),
                 Collections.unmodifiableMap(newByCode));
+        REGISTERED_API_SPELLS.addAll(apiSpells);
         Alkatraz.logInfo("Registered " + registeredCount.get() + " spells.");
     }
 }
