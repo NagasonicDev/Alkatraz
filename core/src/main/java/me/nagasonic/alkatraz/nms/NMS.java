@@ -18,9 +18,13 @@ import org.bukkit.scoreboard.Team;
 
 import org.bukkit.inventory.ItemStack;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
 public interface NMS extends Listener {
@@ -142,6 +146,9 @@ public interface NMS extends Listener {
     // Per-player coloured glowing
     // -----------------------------------------------------------------------
 
+    /** Last assigned glow colour per viewer/entity; weak viewer keys keep this tied to viewer lifetime. */
+    Map<Player, Map<UUID, ChatColor>> GLOW_COLORS = Collections.synchronizedMap(new WeakHashMap<>());
+
     /**
      * Makes an entity appear with a coloured glow outline for a specific player.
      * Uses one scoreboard team per (viewer, colour) pair - reused across every
@@ -167,6 +174,10 @@ public interface NMS extends Listener {
         if (!team.hasEntry(entry)) {
             team.addEntry(entry);
         }
+        synchronized (GLOW_COLORS) {
+            GLOW_COLORS.computeIfAbsent(viewer, key -> new HashMap<>())
+                    .put(entity.getUniqueId(), color);
+        }
         sendGlowingPacket(entity, viewer, true);
     }
 
@@ -176,6 +187,22 @@ public interface NMS extends Listener {
     default void unsetGlowing(Entity entity, Player viewer) {
         Scoreboard scoreboard = viewer.getScoreboard();
         String entry = entity.getUniqueId().toString();
+        ChatColor cached;
+        synchronized (GLOW_COLORS) {
+            Map<UUID, ChatColor> colors = GLOW_COLORS.get(viewer);
+            cached = colors == null ? null : colors.remove(entity.getUniqueId());
+        }
+        if (cached != null) {
+            Team cachedTeam = scoreboard.getTeam(glowTeamName(viewer, cached));
+            if (cachedTeam != null) {
+                if (cachedTeam.hasEntry(entry)) {
+                    cachedTeam.removeEntry(entry);
+                }
+                if (cachedTeam.getEntries().isEmpty()) {
+                    cachedTeam.unregister();
+                }
+            }
+        }
         for (ChatColor color : GlowPalette.COLORS) {
             String teamName = glowTeamName(viewer, color);
             Team team = scoreboard.getTeam(teamName);
@@ -207,6 +234,9 @@ public interface NMS extends Listener {
      * Safe to call when the viewer has no team.
      */
     default void clearGlowing(Player viewer) {
+        synchronized (GLOW_COLORS) {
+            GLOW_COLORS.remove(viewer);
+        }
         Scoreboard scoreboard = viewer.getScoreboard();
         for (ChatColor color : GlowPalette.COLORS) {
             Team team = scoreboard.getTeam(glowTeamName(viewer, color));
