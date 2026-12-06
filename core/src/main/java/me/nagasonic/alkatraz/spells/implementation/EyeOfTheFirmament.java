@@ -55,7 +55,7 @@ public class EyeOfTheFirmament extends Spell implements Listener {
     private static final Map<UUID, UUID> TRACKED = new HashMap<>();
     private volatile boolean listenerRegistered;
 
-    private record FlightState(boolean allowFlight, float flySpeed) {
+    private record FlightState(boolean allowFlight, float flySpeed, boolean flying, float fallDistance) {
     }
 
     private static final class Session {
@@ -122,6 +122,8 @@ public class EyeOfTheFirmament extends Spell implements Listener {
             grant(session, ally, durationSeconds, p.getName());
         }
 
+        // Stage 1 - phantom flap, then Stage 2 - sky ring.
+        drawPhantomFlap(p, 0.0);
         SpellVfx.ring(PALETTE.core(), p, p.getLocation().clone().add(0, 2.2, 0), 3.0, 32, 0, 0.0);
         SpellVfx.column(PALETTE.accent(), p, p.getLocation(), 4.0, 0.6, 4, 8, 0.7);
         startTicker(session);
@@ -130,7 +132,8 @@ public class EyeOfTheFirmament extends Spell implements Listener {
     private void grant(Session session, Player participant, int durationSeconds, String casterName) {
         UUID id = participant.getUniqueId();
         if (session.prior.containsKey(id)) return;
-        session.prior.put(id, new FlightState(participant.getAllowFlight(), participant.getFlySpeed()));
+        session.prior.put(id, new FlightState(participant.getAllowFlight(), participant.getFlySpeed(),
+                participant.isFlying(), participant.getFallDistance()));
         TRACKED.put(id, session.owner);
         participant.setAllowFlight(true);
         participant.setFlySpeed(session.flySpeed);
@@ -165,6 +168,7 @@ public class EyeOfTheFirmament extends Spell implements Listener {
                         continue;
                     }
                     SpellVfx.selfAura(PALETTE.core(), owner, participant, 0.9, 8, id.hashCode() * 0.01);
+                    drawPhantomFlap(participant, participant.getTicksLived() * 0.3 + id.hashCode() * 0.01);
                 }
             }
         }.runTaskTimer(Alkatraz.getInstance(), 20L, 20L);
@@ -176,17 +180,29 @@ public class EyeOfTheFirmament extends Spell implements Listener {
         TRACKED.remove(id);
         Player participant = Bukkit.getPlayer(id);
         if (participant == null) return;
-        if (state != null) {
-            participant.setFlySpeed(state.flySpeed());
-            if (!state.allowFlight()) {
-                participant.setAllowFlight(false);
-                participant.setFlying(false);
-            }
-        } else {
-            participant.setAllowFlight(false);
-            participant.setFlying(false);
-        }
+        boolean allowFlight = state != null && state.allowFlight();
+        boolean flying = state != null && state.flying() && allowFlight;
+        float flySpeed = state != null ? state.flySpeed() : participant.getFlySpeed();
+        float fallDistance = state != null ? state.fallDistance() : 0.0f;
+        participant.setAllowFlight(allowFlight);
+        participant.setFlySpeed(flySpeed);
+        participant.setFlying(flying);
+        participant.setFallDistance(fallDistance);
+        // Stage 4 - release nova where the participant lands.
+        SpellVfx.nova(PALETTE.accent(), participant, participant.getLocation().clone().add(0.0, 1.0, 0.0), 1.5, 24);
         Utils.sendActionBar(participant, lang().get("spells.eyeofthefirmament.ended"));
+    }
+
+    /** Stage 1 - phantom flap: twin wing pulses beat above the participant. */
+    private void drawPhantomFlap(Player participant, double phase) {
+        World world = participant.getWorld();
+        if (world == null) return;
+        Location chest = participant.getLocation().clone().add(0.0, 1.1, 0.0);
+        double span = 0.45 + 0.35 * Math.sin(phase);
+        double lift = 0.18 + 0.12 * Math.cos(phase);
+        ParticleCaster.spawn(participant, world, Utils.END_ROD, chest.clone().add(-span, lift, 0.0), 1, 0.01, 0.01, 0.01, 0.0);
+        ParticleCaster.spawn(participant, world, Utils.END_ROD, chest.clone().add(span, lift, 0.0), 1, 0.01, 0.01, 0.01, 0.0);
+        ParticleCaster.spawn(participant, world, Utils.SOUL, chest.clone().add(0.0, lift + 0.15, -0.15), 1, 0.02, 0.02, 0.02, 0.0);
     }
 
     /** Idempotent: cancels the window and restores every participant's flight state. */
