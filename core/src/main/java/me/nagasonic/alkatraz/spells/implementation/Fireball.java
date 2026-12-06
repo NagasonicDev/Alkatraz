@@ -198,7 +198,7 @@ public class Fireball extends AttackSpell implements Listener {
     private void onDamage(EntityDamageByEntityEvent e){
         if (!(e.getDamager() instanceof org.bukkit.entity.Fireball fireball)) return;
         String idString = NBT.getPersistentData(fireball, nbt -> nbt.getString("component_id"));
-        if (idString == null) return;
+        if (idString == null || idString.isEmpty()) return;
         if (!(e.getEntity() instanceof LivingEntity le)) return;
         SpellComponent comp = SpellComponentHandler.getActiveComponent(UUID.fromString(idString));
         if (!(comp instanceof SpellEntityComponent ecomp)) return;
