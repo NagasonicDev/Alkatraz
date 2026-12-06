@@ -35,10 +35,9 @@ public final class Domain {
     private final Random random = new Random();
 
     private DomainPhase phase = DomainPhase.EXPANDING;
-    private int ring = 1;
+    private int ring = 0;
     private int phaseTick;
     private int tickCount;
-    private int recedeIndex;
 
     public Domain(Spell spell, ItemStack wand, UUID casterId, World world, Location origin,
                   int radius, DomainStyle style, List<Material> palette) {
@@ -85,7 +84,7 @@ public final class Domain {
     }
 
     public Location center() {
-        return new Location(world(), origin.x() + 0.5, origin.y(), origin.z() + 0.5);
+        return new Location(world(), origin.x() + 0.5, origin.y() + 0.5, origin.z() + 0.5);
     }
 
     public DomainGeometry.Tile originTile() {
@@ -138,15 +137,16 @@ public final class Domain {
         border.add(tile);
     }
 
-    /** Chebyshev distance matches the square wavefront used by {@link DomainGeometry#ring}. */
-    public int distanceTo(DomainGeometry.Tile tile) {
-        return Math.max(Math.abs(tile.x() - origin.x()), Math.abs(tile.z() - origin.z()));
+    /** Euclidean distance matches the spherical shells used by {@link DomainGeometry#ring}. */
+    public double distanceTo(DomainGeometry.Tile tile) {
+        return DomainGeometry.distance(origin, tile);
     }
 
-    public double horizontalDistance(Location location) {
+    public double distanceTo(Location location) {
         double dx = location.getX() - origin.x() - 0.5;
+        double dy = location.getY() - origin.y() - 0.5;
         double dz = location.getZ() - origin.z() - 0.5;
-        return Math.sqrt(dx * dx + dz * dz);
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     public Location locationOf(DomainGeometry.Tile tile) {
@@ -166,17 +166,7 @@ public final class Domain {
         fire.remove(tile);
     }
 
-    /** Removes and restores the most recently claimed tile, for reverse recede. */
-    public boolean restoreLast() {
-        if (tiles.isEmpty()) return false;
-        DomainTile tile = tiles.remove(tiles.size() - 1);
-        claimed.remove(tile.coord());
-        fire.remove(tile.coord());
-        tile.restore();
-        return true;
-    }
-
-    /** Immediate, complete teardown used by reload, disable, death, quit and world change. */
+    /** Immediate, complete teardown used by upkeep failure, reload, disable, death, quit and world change. */
     public void forceEnd() {
         for (int i = tiles.size() - 1; i >= 0; i--) {
             DomainTile tile = tiles.get(i);
@@ -206,18 +196,7 @@ public final class Domain {
                 }
             }
             case HOLDING -> {
-                if (phaseTick >= Math.max(0, manager.holdTicks())) {
-                    phase = DomainPhase.RECEDING;
-                    phaseTick = 0;
-                    recedeIndex = tiles.size() - 1;
-                }
-            }
-            case RECEDING -> {
-                int period = Math.max(1, manager.recedeTicksPerRing());
-                if (phaseTick % period == 0 && restoreLast()) {
-                    recedeIndex--;
-                }
-                if (tiles.isEmpty()) phase = DomainPhase.END;
+                // Held until the manager's per-second upkeep check ends it.
             }
             case END -> {
                 // Removed by the manager on the same tick.
@@ -226,18 +205,12 @@ public final class Domain {
         style.tick(this, manager, tickCount);
     }
 
-    public int recedeIndex() {
-        return recedeIndex;
-    }
-
     /** Convenience used by styles that add temporary blocks above a tile. */
     public boolean claimExtra(Block block, Material material, DomainManager manager) {
         if (block == null || manager == null) return false;
         DomainGeometry.Tile tile = new DomainGeometry.Tile(
                 block.getX(), block.getY(), block.getZ());
         if (claimed.contains(tile) || !manager.canClaim(this, tile)) return false;
-        DomainTile domainTile = manager.snapshot(this, tile, material);
-        if (domainTile != null) addTile(domainTile);
-        return domainTile != null;
+        return manager.snapshot(this, tile, material) != null;
     }
 }

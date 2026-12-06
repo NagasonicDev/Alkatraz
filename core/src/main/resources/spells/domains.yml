@@ -1,11 +1,10 @@
 # Global defaults for 9th-circle elemental domains.
-# All timing values are ticks; radii and budgets are block counts.
+# Timing values are ticks; mana_per_second is drained each second while a domain is active.
 global:
   max_radius: 32
-  max_tiles: 6400
+  max_tiles: 150000
   expand_ticks_per_ring: 2
-  hold_ticks: 100
-  recede_ticks_per_ring: 2
+  mana_per_second: 120.0
   damage_interval: 20
   border_band: 3
   border_factor: 0.4

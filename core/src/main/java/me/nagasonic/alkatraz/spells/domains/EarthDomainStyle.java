@@ -20,7 +20,7 @@ public final class EarthDomainStyle implements DomainStyle {
 
     @Override
     public void onClaim(Domain domain, DomainTile tile, DomainManager manager) {
-        if (domain.distanceTo(tile.coord()) % 4 != 0) return;
+        if (((int) domain.distanceTo(tile.coord())) % 4 != 0) return;
         org.bukkit.block.Block above = domain.world().getBlockAt(
                 tile.coord().x(), tile.coord().y() + 1, tile.coord().z());
         if (above.getType() == Material.AIR && domain.random().nextDouble() < 0.35) {

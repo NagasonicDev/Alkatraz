@@ -1,5 +1,9 @@
 package me.nagasonic.alkatraz.spells.domains;
 
+import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,20 +35,51 @@ public final class DomainGeometry {
     }
 
     /**
-     * One square ring of a radial disc, ordered deterministically by x then z.
-     * Ring 1 is the eight neighbours around the origin.
+     * One spherical shell of blocks, ordered deterministically by x, y then z.
+     * Shell 0 is the origin; consecutive shells fill the whole 3D volume.
      */
     public static List<Tile> ring(int centerX, int centerY, int centerZ, int radius) {
         List<Tile> tiles = new ArrayList<>();
-        if (radius < 1) return tiles;
+        if (radius < 0) return tiles;
+        int outer = radius * radius;
+        int inner = radius == 0 ? -1 : (radius - 1) * (radius - 1);
         for (int dx = -radius; dx <= radius; dx++) {
-            for (int dz = -radius; dz <= radius; dz++) {
-                if (Math.max(Math.abs(dx), Math.abs(dz)) == radius) {
-                    tiles.add(new Tile(centerX + dx, centerY, centerZ + dz));
+            for (int dy = -radius; dy <= radius; dy++) {
+                int planar = dx * dx + dy * dy;
+                if (planar > outer) continue;
+                int maxDz = (int) Math.sqrt(outer - planar);
+                for (int dz = -maxDz; dz <= maxDz; dz++) {
+                    int distance = planar + dz * dz;
+                    if (distance > inner && distance <= outer) {
+                        tiles.add(new Tile(centerX + dx, centerY + dy, centerZ + dz));
+                    }
                 }
             }
         }
         return tiles;
+    }
+
+    /** Euclidean distance between two block coordinates. */
+    public static double distance(Tile a, Tile b) {
+        double dx = a.x() - b.x();
+        double dy = a.y() - b.y();
+        double dz = a.z() - b.z();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    private static final BlockFace[] FACES = {
+            BlockFace.DOWN, BlockFace.UP, BlockFace.NORTH, BlockFace.SOUTH, BlockFace.WEST, BlockFace.EAST
+    };
+
+    /** Air is left empty; other non-solid blocks and solids touching one are exposed. */
+    public static boolean exposed(Block block) {
+        Material type = block.getType();
+        if (type.isAir()) return false;
+        if (!type.isSolid()) return true;
+        for (BlockFace face : FACES) {
+            if (!block.getRelative(face).getType().isSolid()) return true;
+        }
+        return false;
     }
 
     /** Exact ties and near-ties at a shared front are claimed by neither domain. */

@@ -458,6 +458,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         // where spell names and descriptions are read. A lang edit must land before that.
         Alkatraz.reloadLangManager();
         new ArrayList<>(ConfigManager.getDefaultConfigs().keySet()).forEach(ConfigManager::reloadConfig);
+        ConfigManager.reloadConfig(me.nagasonic.alkatraz.spells.domains.DomainManager.CONFIG);
         me.nagasonic.alkatraz.spells.domains.DomainManager.getInstance().reloadConfig();
         ConfigManager.reloadConfig("progression.yml");
         ConfigManager.reloadConfig("modifiers.yml");

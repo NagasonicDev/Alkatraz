@@ -14,6 +14,8 @@ import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.Locale;
+
 /** Common wiring for the six 9th-circle domain spells. */
 public abstract class DomainCastSpell extends Spell {
 
@@ -26,9 +28,12 @@ public abstract class DomainCastSpell extends Spell {
 
     @Override
     public void loadConfiguration() {
-        Alkatraz.getInstance().saveConfig("spells/" + getId() + "_options.yml");
-        Alkatraz.getInstance().save("spells/" + getId() + ".yml");
-        YamlConfiguration spellConfig = ConfigManager.getConfig("spells/" + getId() + ".yml").get();
+        // getId() is populated by loadCommonConfig() below, so derive the path from the
+        // constructor's type token (e.g. ATLAS_UNBOUND -> atlas_unbound) instead.
+        String path = "spells/" + type.toLowerCase(Locale.ROOT);
+        Alkatraz.getInstance().saveConfig(path + "_options.yml");
+        Alkatraz.getInstance().save(path + ".yml");
+        YamlConfiguration spellConfig = ConfigManager.getConfig(path + ".yml").get();
         loadCommonConfig(spellConfig);
         loadOptions();
     }

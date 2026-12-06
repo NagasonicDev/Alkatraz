@@ -2,6 +2,7 @@ package me.nagasonic.alkatraz.spells.domains;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,12 +13,42 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DomainGeometryTest {
 
     @Test
-    void firstRingContainsEightNeighboursButNotTheOrigin() {
-        List<DomainGeometry.Tile> ring = DomainGeometry.ring(0, 0, 0, 1);
+    void firstShellContainsOnlyTheSixAxisNeighboursButNotTheOrigin() {
+        List<DomainGeometry.Tile> shell = DomainGeometry.ring(0, 0, 0, 1);
 
-        assertEquals(8, ring.size());
-        assertTrue(ring.contains(new DomainGeometry.Tile(1, 0, 0)));
-        assertFalse(ring.contains(new DomainGeometry.Tile(0, 0, 0)));
+        assertEquals(6, shell.size());
+        assertTrue(shell.contains(new DomainGeometry.Tile(1, 0, 0)));
+        assertTrue(shell.contains(new DomainGeometry.Tile(0, 1, 0)));
+        assertTrue(shell.contains(new DomainGeometry.Tile(0, 0, 1)));
+        assertFalse(shell.contains(new DomainGeometry.Tile(0, 0, 0)));
+        assertFalse(shell.contains(new DomainGeometry.Tile(1, 1, 0)));
+    }
+
+    @Test
+    void originShellContainsTheOriginOnly() {
+        List<DomainGeometry.Tile> shell = DomainGeometry.ring(0, 0, 0, 0);
+
+        assertEquals(List.of(new DomainGeometry.Tile(0, 0, 0)), shell);
+    }
+
+    @Test
+    void shellsThroughRadiusThreeFillTheWholeSphere() {
+        List<DomainGeometry.Tile> sphere = new ArrayList<>();
+        for (int radius = 0; radius <= 3; radius++) {
+            sphere.addAll(DomainGeometry.ring(0, 0, 0, radius));
+        }
+
+        assertEquals(123, sphere.size());
+        assertTrue(sphere.contains(new DomainGeometry.Tile(1, 1, 1)));
+        assertFalse(sphere.contains(new DomainGeometry.Tile(2, 2, 2)));
+    }
+
+    @Test
+    void distanceUsesAllThreeAxesInsteadOfChebyshev() {
+        DomainGeometry.Tile origin = new DomainGeometry.Tile(0, 0, 0);
+
+        assertEquals(13.0, DomainGeometry.distance(origin, new DomainGeometry.Tile(3, 4, 12)));
+        assertTrue(DomainGeometry.distance(origin, new DomainGeometry.Tile(5, 5, 0)) > 7.0);
     }
 
     @Test

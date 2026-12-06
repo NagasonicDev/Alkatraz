@@ -3,10 +3,13 @@ package me.nagasonic.alkatraz.spells.domains;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
 import me.nagasonic.alkatraz.hooks.Protection;
+import me.nagasonic.alkatraz.playerdata.profiles.ProfileManager;
+import me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.util.SpellDamageUtil;
 import me.nagasonic.alkatraz.spells.util.SpellTargeting;
 import me.nagasonic.alkatraz.util.MaterialCompat;
+import me.nagasonic.alkatraz.util.StatUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -60,11 +63,10 @@ public final class DomainManager implements Listener {
     private boolean registered;
 
     private int expandTicksPerRing = 2;
-    private int holdTicks = 100;
-    private int recedeTicksPerRing = 2;
+    private double manaPerSecond = 10.0;
     private int damageInterval = 20;
     private int borderBand = 3;
-    private int maxTiles = 6400;
+    private int maxTiles = 150000;
     private int fireBudget = 512;
     private double borderFactor = 0.4;
     private double tieEpsilon = 0.35;
@@ -121,11 +123,11 @@ public final class DomainManager implements Listener {
     public void reloadConfig() {
         YamlConfiguration config = ConfigManager.getConfig(CONFIG).get();
         expandTicksPerRing = config.getInt("global.expand_ticks_per_ring", expandTicksPerRing);
-        holdTicks = config.getInt("global.hold_ticks", holdTicks);
-        recedeTicksPerRing = config.getInt("global.recede_ticks_per_ring", recedeTicksPerRing);
+        manaPerSecond = config.getDouble("global.mana_per_second", manaPerSecond);
         damageInterval = config.getInt("global.damage_interval", damageInterval);
         borderBand = config.getInt("global.border_band", borderBand);
-        maxTiles = config.getInt("global.max_tiles", maxTiles);
+        // shortcut: older configs cap at 6400; a full 3D sphere needs the larger floor.
+        maxTiles = Math.max(config.getInt("global.max_tiles", maxTiles), 150000);
         fireBudget = config.getInt("global.fire_budget", fireBudget);
         borderFactor = config.getDouble("global.border_factor", borderFactor);
         tieEpsilon = config.getDouble("global.tie_epsilon", tieEpsilon);
@@ -150,12 +152,8 @@ public final class DomainManager implements Listener {
         return Math.max(1, expandTicksPerRing);
     }
 
-    public int holdTicks() {
-        return Math.max(0, holdTicks);
-    }
-
-    public int recedeTicksPerRing() {
-        return Math.max(1, recedeTicksPerRing);
+    public double manaPerSecond() {
+        return Math.max(0.0, manaPerSecond);
     }
 
     public int activeCount() {
@@ -187,7 +185,7 @@ public final class DomainManager implements Listener {
     }
 
     private int configRadius() {
-        if (plugin == null) return maxTiles;
+        if (plugin == null) return 32;
         return ConfigManager.getConfig(CONFIG).get().getInt("global.max_radius", 32);
     }
 
@@ -227,12 +225,27 @@ public final class DomainManager implements Listener {
                 continue;
             }
             domain.step(this);
+            if (domain.tickCount() % 20 == 0 && !sustain(domain)) {
+                forceEnd(domain.casterId());
+                continue;
+            }
             if (damageInterval > 0 && domain.tickCount() % damageInterval == 0) {
                 applyPressure(domain);
             }
             tickFireballs(domain.casterId());
             if (domain.phase() == DomainPhase.END) forceEnd(domain.casterId());
         }
+    }
+
+    /** Charges one second of upkeep; false when the caster is gone or ran dry. */
+    private boolean sustain(Domain domain) {
+        double cost = manaPerSecond();
+        if (cost <= 0.0) return true;
+        if (!(domain.caster() instanceof Player player)) return false;
+        MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
+        if (profile == null || profile.getMana() < cost) return false;
+        StatUtils.subMana(player, cost);
+        return true;
     }
 
     private void applyPressure(Domain domain) {
@@ -243,8 +256,9 @@ public final class DomainManager implements Listener {
         double radius = domain.radius() + 1.0;
         double base = damage.getOrDefault(domain.element(), 2.0);
         double cap = playerCap.getOrDefault(domain.element(), 6.0);
-        for (Entity entity : world.getNearbyEntities(center, radius, 8.0, radius)) {
+        for (Entity entity : world.getNearbyEntities(center, radius, radius, radius)) {
             if (!(entity instanceof LivingEntity target) || target == caster) continue;
+            if (domain.distanceTo(target.getLocation()) > radius) continue;
             if (SpellTargeting.isAlly(caster, target)) {
                 domain.style().support(domain, target, 1.0);
                 continue;
@@ -266,7 +280,7 @@ public final class DomainManager implements Listener {
             if (other == domain || other.phase() == DomainPhase.END) continue;
             if (!other.worldName().equals(domain.worldName())) continue;
             if (!DomainRules.isOpposing(domain.element(), other.element())) continue;
-            double distanceToBorder = Math.abs(other.horizontalDistance(location) - other.radius());
+            double distanceToBorder = Math.abs(other.distanceTo(location) - other.radius());
             factor = Math.min(factor, DomainRules.dampen(domain.element(), other.element(),
                     distanceToBorder, borderBand, borderFactor));
         }
@@ -313,6 +327,7 @@ public final class DomainManager implements Listener {
         for (DomainGeometry.Tile coord : DomainGeometry.ring(
                 domain.originTile().x(), domain.originTile().y(), domain.originTile().z(), ring)) {
             if (!canClaim(domain, coord)) continue;
+            if (!DomainGeometry.exposed(world.getBlockAt(coord.x(), coord.y(), coord.z()))) continue;
             Material material = domain.style().transform(domain, ring, domain.random());
             DomainTile tile = snapshot(domain, coord, material);
             if (tile != null) domain.style().onClaim(domain, tile, this);
@@ -326,11 +341,9 @@ public final class DomainManager implements Listener {
         LivingEntity caster = domain.caster();
         if (caster != null && !Protection.spawnMob(caster, domain.center())) return;
         for (int i = 0; i < 3; i++) {
-            int dx = between(domain.random(), -domain.radius(), domain.radius());
-            int dz = between(domain.random(), -domain.radius(), domain.radius());
-            DomainGeometry.Tile ground = new DomainGeometry.Tile(
-                    domain.originTile().x() + dx, domain.originTile().y(), domain.originTile().z() + dz);
-            if (!domain.owns(ground)) continue;
+            List<DomainTile> tiles = domain.tiles();
+            if (tiles.isEmpty()) return;
+            DomainGeometry.Tile ground = tiles.get(domain.random().nextInt(tiles.size())).coord();
             Location target = domain.locationOf(ground).add(0.5, 1.0, 0.5);
             Location start = target.clone().add(0.0, 16.0, 0.0);
             Vector direction = target.clone().subtract(start).toVector().normalize();
@@ -380,12 +393,10 @@ public final class DomainManager implements Listener {
         LivingEntity caster = domain.caster();
         World world = domain.world();
         if (caster == null || world == null) return;
-        int dx = between(domain.random(), -domain.radius(), domain.radius());
-        int dz = between(domain.random(), -domain.radius(), domain.radius());
-        DomainGeometry.Tile ground = new DomainGeometry.Tile(
-                domain.originTile().x() + dx, domain.originTile().y(), domain.originTile().z() + dz);
-        if (!domain.owns(ground)) return;
-        Location center = domain.locationOf(ground).add(0.5, 0.0, 0.5);
+        List<DomainTile> tiles = domain.tiles();
+        if (tiles.isEmpty()) return;
+        DomainGeometry.Tile ground = tiles.get(domain.random().nextInt(tiles.size())).coord();
+        Location center = domain.locationOf(ground).add(0.5, 0.5, 0.5);
         for (Entity entity : world.getNearbyEntities(center, 4.0, 4.0, 4.0)) {
             if (!(entity instanceof LivingEntity target) || target == caster) continue;
             if (SpellTargeting.isAlly(caster, target)) continue;
