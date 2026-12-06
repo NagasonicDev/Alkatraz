@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /** Client-only water blocks used to give water spells a visible shape without particles. */
 public final class FakeWaterVfx {
+    private static final BlockData WATER = Material.WATER.createBlockData();
     private static final AtomicLong GENERATION = new AtomicLong();
     /** Immutable block identity; {@code Location} is mutable, so it cannot be a safe map key. */
     private record BlockPos(String world, int x, int y, int z) {}
@@ -35,7 +36,7 @@ public final class FakeWaterVfx {
         LAST.put(key, generation);
         for (Player player : world.getPlayers()) {
             if (player.getLocation().distanceSquared(blockLocation) <= 64 * 64) {
-                player.sendBlockChange(blockLocation, Material.WATER.createBlockData());
+                player.sendBlockChange(blockLocation, WATER);
             }
         }
         Bukkit.getScheduler().runTaskLater(Alkatraz.getInstance(), () -> {

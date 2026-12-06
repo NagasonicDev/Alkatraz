@@ -209,25 +209,28 @@ public final class CastCircle {
         double radius = (0.42 + satellites * 0.055) * visualScale;
         float ringPitch = RING_PITCH_OFFSET - origin.getPitch();
         float planeYaw = origin.getYaw() + rotationStep;
+        Vector vectorScratch = new Vector();
         for (int i = 0; i < satellites; i++) {
             double angle = phase + Math.PI * 2.0 * i / satellites;
-            double x = Math.cos(angle) * radius;
-            double y = Math.sin(angle) * radius * 0.72;
-            double z = 0.0;
-            Vector offset = place(new Vector(x, y, z), planeYaw, ringPitch);
-            scratch.setX(origin.getX() + offset.getX());
-            scratch.setY(origin.getY() + offset.getY());
-            scratch.setZ(origin.getZ() + offset.getZ());
+            vectorScratch.setX(Math.cos(angle) * radius);
+            vectorScratch.setY(Math.sin(angle) * radius * 0.72);
+            vectorScratch.setZ(0.0);
+            placeInto(vectorScratch, vectorScratch, planeYaw, ringPitch);
+            scratch.setX(origin.getX() + vectorScratch.getX());
+            scratch.setY(origin.getY() + vectorScratch.getY());
+            scratch.setZ(origin.getZ() + vectorScratch.getZ());
             ParticleCaster.spawn(caster, world, Utils.DUST, scratch, 0, accentDust);
 
             // A short, counter-rotating arc makes each mote read as a rune fragment, not a dot.
             for (int trail = 1; trail <= 2; trail++) {
                 double trailAngle = angle - trail * 0.11;
-                Vector trailOffset = place(new Vector(Math.cos(trailAngle) * radius,
-                        Math.sin(trailAngle) * radius * 0.72, 0.0), planeYaw, ringPitch);
-                scratch.setX(origin.getX() + trailOffset.getX());
-                scratch.setY(origin.getY() + trailOffset.getY());
-                scratch.setZ(origin.getZ() + trailOffset.getZ());
+                vectorScratch.setX(Math.cos(trailAngle) * radius);
+                vectorScratch.setY(Math.sin(trailAngle) * radius * 0.72);
+                vectorScratch.setZ(0.0);
+                placeInto(vectorScratch, vectorScratch, planeYaw, ringPitch);
+                scratch.setX(origin.getX() + vectorScratch.getX());
+                scratch.setY(origin.getY() + vectorScratch.getY());
+                scratch.setZ(origin.getZ() + vectorScratch.getZ());
                 ParticleCaster.spawn(caster, world, Utils.DUST, scratch, 0, bodyDust);
             }
         }
@@ -563,6 +566,16 @@ public final class CastCircle {
      * @return a new vector holding the rotated offset; the input is left untouched
      */
     static Vector place(Vector offset, double yaw, double pitch) {
+        Vector result = new Vector();
+        placeInto(result, offset, yaw, pitch);
+        return result;
+    }
+
+    /**
+     * Writes the rotated offset into {@code out}. All components of {@code offset} are read before
+     * anything is written, so {@code out} may be the same vector.
+     */
+    private static void placeInto(Vector out, Vector offset, double yaw, double pitch) {
         double pitchRad = Math.toRadians(-pitch);
         double cosPitch = Math.cos(pitchRad);
         double sinPitch = Math.sin(pitchRad);
@@ -575,7 +588,9 @@ public final class CastCircle {
         double x = offset.getX();
         double rx = x * cosYaw + z * sinYaw;
         double rz = -x * sinYaw + z * cosYaw;
-        return new Vector(rx, y, rz);
+        out.setX(rx);
+        out.setY(y);
+        out.setZ(rz);
     }
 
     /**

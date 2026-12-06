@@ -364,13 +364,28 @@ public final class WindUp {
         return palette;
     }
 
+    private static final ChargeProfile CIRCLE_6_PROFILE =
+            new ChargeProfile(1.0f, 1.0f, 0, false, 0.0, 0, false, false);
+    private static final ChargeProfile CIRCLE_7_PROFILE =
+            new ChargeProfile(1.30f, 1.0f, 1, true, 1.6, 8, false, false);
+    private static final ChargeProfile CIRCLE_8_PROFILE =
+            new ChargeProfile(1.15f, 1.0f, 0, false, 0.0, 0, true, false);
+    private static final ChargeProfile CIRCLE_9_PROFILE =
+            new ChargeProfile(1.0f, 1.2f, 0, false, 0.0, 0, false, true);
+    private static final double[] BURST_FACTORS = {0.85, 0.95, 1.05};
+
     /**
      * The per-circle charge profile: circle 6 is the legacy base look; circles 7-9
      * carry their signature charge visuals. Read by {@link #drawCharge} and
      * {@link #drawMarker} via {@code profile(spell.getRequiredCircleLevel())}.
      */
     private static ChargeProfile profile(int circle) {
-        return ChargeProfile.of(circle);
+        switch (Math.max(6, Math.min(9, circle))) {
+            case 7: return CIRCLE_7_PROFILE;
+            case 8: return CIRCLE_8_PROFILE;
+            case 9: return CIRCLE_9_PROFILE;
+            default: return CIRCLE_6_PROFILE;
+        }
     }
 
     /**
@@ -457,7 +472,7 @@ public final class WindUp {
         // Circle 9: once the charge is past the 0.85 radius, shock rings expand
         // outward at 0.85/0.95/1.05 of it and a bright accent core blooms at the heart.
         if (prof.burst() && radius > 0.85 * scale) {
-            for (double f : new double[]{0.85, 0.95, 1.05}) {
+            for (double f : BURST_FACTORS) {
                 double ringR = radius * f;
                 int ringPoints = (int) Math.round((10 + 8 * progress) * scale);
                 for (int i = 0; i < ringPoints; i++) {
@@ -529,13 +544,5 @@ public final class WindUp {
             boolean rising,
             boolean burst
     ) {
-        static ChargeProfile of(int circle) {
-            switch (Math.max(6, Math.min(9, circle))) {
-                case 7: return new ChargeProfile(1.30f, 1.0f, 1, true, 1.6, 8, false, false);
-                case 8: return new ChargeProfile(1.15f, 1.0f, 0, false, 0.0, 0, true, false);
-                case 9: return new ChargeProfile(1.0f, 1.2f, 0, false, 0.0, 0, false, true);
-                default: return new ChargeProfile(1.0f, 1.0f, 0, false, 0.0, 0, false, false);
-            }
-        }
     }
 }
