@@ -1,6 +1,7 @@
 package me.nagasonic.alkatraz.spells.domains;
 
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 
@@ -65,6 +66,12 @@ public final class DomainGeometry {
         double dy = a.y() - b.y();
         double dz = a.z() - b.z();
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** Guards every block access: never force-load a chunk just to transform it. */
+    public static boolean isLoaded(World world, Tile tile) {
+        return world != null && tile != null
+                && world.isChunkLoaded(tile.x() >> 4, tile.z() >> 4);
     }
 
     private static final BlockFace[] FACES = {

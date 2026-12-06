@@ -22,10 +22,12 @@ import org.bukkit.entity.Fireball;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -326,6 +328,7 @@ public final class DomainManager implements Listener {
         if (world == null || ring > domain.radius()) return;
         for (DomainGeometry.Tile coord : DomainGeometry.ring(
                 domain.originTile().x(), domain.originTile().y(), domain.originTile().z(), ring)) {
+            if (!DomainGeometry.isLoaded(world, coord)) continue;
             if (!canClaim(domain, coord)) continue;
             if (!DomainGeometry.exposed(world.getBlockAt(coord.x(), coord.y(), coord.z()))) continue;
             Material material = domain.style().transform(domain, ring, domain.random());
@@ -428,6 +431,23 @@ public final class DomainManager implements Listener {
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
         forceEnd(event.getPlayer().getUniqueId());
+    }
+
+    /** The event fires while the chunk is still loaded, so originals can be restored now. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onChunkUnload(ChunkUnloadEvent event) {
+        int chunkX = event.getChunk().getX();
+        int chunkZ = event.getChunk().getZ();
+        String worldName = event.getWorld().getName();
+        for (Domain domain : new ArrayList<>(domains)) {
+            if (!domain.worldName().equals(worldName)) continue;
+            for (DomainGeometry.Tile tile : domain.claimed()) {
+                if (domain.owns(tile) && (tile.x() >> 4) == chunkX && (tile.z() >> 4) == chunkZ) {
+                    forceEnd(domain.casterId());
+                    break;
+                }
+            }
+        }
     }
 
     private static int between(Random random, int min, int max) {

@@ -63,4 +63,15 @@ class DomainGeometryTest {
         assertEquals(0.4, DomainGeometry.dampen(3.0, 3.0, 0.4));
         assertEquals(1.0, DomainGeometry.dampen(4.0, 3.0, 0.4));
     }
+
+    @Test
+    void loadedGuardRejectsUnloadedChunks() {
+        org.bukkit.World world = org.mockito.Mockito.mock(org.bukkit.World.class);
+        org.mockito.Mockito.when(world.isChunkLoaded(0, 0)).thenReturn(true);
+        org.mockito.Mockito.when(world.isChunkLoaded(1, 0)).thenReturn(false);
+
+        assertTrue(DomainGeometry.isLoaded(world, new DomainGeometry.Tile(5, 64, 5)));
+        assertFalse(DomainGeometry.isLoaded(world, new DomainGeometry.Tile(20, 64, 5)));
+        assertFalse(DomainGeometry.isLoaded(null, new DomainGeometry.Tile(5, 64, 5)));
+    }
 }
