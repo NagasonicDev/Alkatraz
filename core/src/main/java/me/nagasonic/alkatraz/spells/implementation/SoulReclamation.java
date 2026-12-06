@@ -112,6 +112,8 @@ public class SoulReclamation extends Spell implements Listener {
         SpellVfx.column(PALETTE.accent(), p, death, 2.4, 0.6, 3, 8, 0.6);
 
         int recovered = pullDrops(p, death, world, pullRadius);
+        // Reclaim nova at the death site once drops are called back.
+        SpellVfx.nova(PALETTE.accent(), p, death.clone().add(0, 0.5, 0), pullRadius, 32);
         DEATH_AT.remove(id);
         if (recovered > 0) {
             Utils.sendActionBar(p, lang().get("spells.soulreclamation.reclaimed")
