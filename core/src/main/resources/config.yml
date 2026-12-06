@@ -196,3 +196,10 @@ particles:
   min_scale: 0.25
   # The spell caster always receives full density regardless of distance.
   caster_full_density: true
+
+# ==============================
+# Combat
+# ==============================
+combat:
+  # Multiplier applied to spell damage dealt to boss entities. 1.0 disables the guard.
+  boss_damage_multiplier: 0.6

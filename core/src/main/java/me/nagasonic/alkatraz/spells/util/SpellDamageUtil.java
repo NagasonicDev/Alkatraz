@@ -56,8 +56,8 @@ public final class SpellDamageUtil {
             return;
         }
 
-        // Apply the actual damage
-        target.damage(damage, caster);
+        // Apply the actual damage, with boss resistance
+        target.damage(BossGuard.scaleDamage(target, damage), caster);
 
         // Build parameters map with spell context
         Map<String, Object> parameters = new HashMap<>();
