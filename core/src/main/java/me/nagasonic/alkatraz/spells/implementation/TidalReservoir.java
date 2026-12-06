@@ -9,6 +9,7 @@ import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.Num
 import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.util.TemporaryTerrain;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
+import me.nagasonic.alkatraz.spells.vfx.FakeWaterVfx;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.ParticleCaster;
 import me.nagasonic.alkatraz.util.Utils;
@@ -134,6 +135,7 @@ public class TidalReservoir extends Spell {
                 if (!(block.isEmpty() || block.isLiquid())) continue;
                 if (terrain.place(cell, Material.WATER) > 0) {
                     ParticleCaster.spawn(p, world, Utils.SPLASH, cell.clone().add(0.5, 0.5, 0.5), 2);
+                    FakeWaterVfx.show(cell.clone().add(0.5, 0.5, 0.5), 3L);
                 }
                 irrigate(channel, cell);
             }
@@ -145,8 +147,16 @@ public class TidalReservoir extends Spell {
             return;
         }
         live.add(channel);
-        SpellVfx.ring(PALETTE.accent(), p, base, 3.0, 36, 0, 0.2);
+        // Stage 2 - channel glyphs at the mouth, ground run, water column, splash field, flow rings.
+        SpellVfx.channelGlyphs(PALETTE.core(), p, base.clone().add(0, 0.1, 0), half + 1.0, 24, 8, 0.0);
+        Location channelCentre = base.clone().add(dir.clone().multiply(length / 2.0));
+        channelCentre.setY(y);
+        double yawGround = Math.toDegrees(Math.atan2(dir.getZ(), dir.getX()));
+        SpellVfx.ground(PALETTE.deep(), p, base.clone().add(0, 0.05, 0), length, width,
+                Math.max(1, Math.min(length, 24)), Math.max(1, width), yawGround, 1.0);
         SpellVfx.column(PALETTE.core(), p, base, 2.5, 0.8, 3, 8, 0.5);
+        SpellVfx.field(PALETTE.accent(), p, channelCentre.clone().add(0, 0.5, 0), half + 1.0, 1.5, 16, 8, 0.0);
+        SpellVfx.ring(PALETTE.accent(), p, base, 3.0, 36, 0, 0.2);
         Utils.sendActionBar(p, lang().get("spells.tidalreservoir.raised")
                 .replace("{seconds}", String.valueOf(duration)));
         startSweep();
