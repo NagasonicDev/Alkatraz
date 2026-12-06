@@ -1127,6 +1127,7 @@ spells.titanscauseway.lore2 = &8It spans the gap until the stone remembers to fa
 spells.titanscauseway.name = &aTitans Causeway
 spells.titanscauseway.description = &7Raises a stone causeway at your height\n&7up to forty-eight blocks long and five wide,\n&7bridging gaps for two minutes.
 spells.titanscauseway.raised = &aThe causeway stands for {seconds} seconds.
+spells.titanscauseway.mark = &8Titan's Causeway
 spells.starfallcrucible.book_name = &cTome of the Starfall Crucible
 spells.starfallcrucible.lore1 = &8&oThree falls, one after another.
 spells.starfallcrucible.lore2 = &8Calls comets into an area. Safe ascent belongs to Circle 9.

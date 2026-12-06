@@ -3,11 +3,14 @@ package me.nagasonic.alkatraz.spells.implementation;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
+import me.nagasonic.alkatraz.events.SpellPrepareEvent;
 import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
 import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
+import me.nagasonic.alkatraz.spells.util.SpellMarks;
 import me.nagasonic.alkatraz.spells.util.TemporaryTerrain;
+import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.ParticleCaster;
@@ -45,12 +48,14 @@ public class TitansCauseway extends Spell {
         final TemporaryTerrain terrain;
         final UUID owner;
         final World world;
+        final Location origin;
         final long expiresAt;
 
-        Causeway(TemporaryTerrain terrain, UUID owner, World world, long expiresAt) {
+        Causeway(TemporaryTerrain terrain, UUID owner, World world, Location origin, long expiresAt) {
             this.terrain = terrain;
             this.owner = owner;
             this.world = world;
+            this.origin = origin;
             this.expiresAt = expiresAt;
         }
     }
@@ -73,7 +78,7 @@ public class TitansCauseway extends Spell {
         YamlConfiguration spellConfig = ConfigManager.getConfig("spells/titans_causeway.yml").get();
         loadCommonConfig(spellConfig);
         this.durationSeconds = spellConfig.getLong("duration", 120);
-        this.blockBudget = spellConfig.getInt("block_budget", 240);
+        this.blockBudget = spellConfig.getInt("block_budget", 420);
         this.material = Utils.materialFromString(spellConfig.getString("material", "POLISHED_ANDESITE")).getType();
         loadOptions();
     }
@@ -100,7 +105,17 @@ public class TitansCauseway extends Spell {
         int half = Math.max(0, (width - 1) / 2);
         int y = base.getBlockY();
 
+        // Stage 1 - ground resonance: the earth rings where the causeway will rise.
+        double yawGround = Math.toDegrees(Math.atan2(dir.getZ(), dir.getX()));
+        Location groundCentre = base.clone();
+        groundCentre.setY(y + 0.05);
+        SpellVfx.ground(PALETTE.deep(), p, groundCentre, length, width,
+                Math.max(1, Math.min(length, 24)), Math.max(1, width), yawGround, 1.0);
+        SpellVfx.ring(PALETTE.accent(), p, base.clone().add(0, 0.1, 0), half + 1.0, 24, 0, 0.2);
+
         TemporaryTerrain terrain = new TemporaryTerrain(p, blockBudget);
+        // Stage 2 - block glyphs: glyph run at the base, block dust per placed stone, a marked anchor.
+        SpellVfx.channelGlyphs(PALETTE.core(), p, base.clone().add(0, 0.1, 0), half + 1.0, 24, 8, 0.0);
         for (int step = 1; step <= length; step++) {
             Location centre = base.clone().add(dir.clone().multiply(step));
             centre.setY(y);
@@ -120,8 +135,14 @@ public class TitansCauseway extends Spell {
             cancelCast(p);
             return;
         }
-        live.add(new Causeway(terrain, p.getUniqueId(), world, System.currentTimeMillis() + durationSeconds * 1000L));
-        SpellVfx.ring(PALETTE.accent(), p, base, 2.5, 40, 0, 0.2);
+        Location origin = base.clone();
+        origin.setY(y);
+        live.add(new Causeway(terrain, p.getUniqueId(), world, origin,
+                System.currentTimeMillis() + durationSeconds * 1000L));
+        SpellMarks.mark(p, origin.clone().add(0, 1.0, 0), PALETTE, lang().get("spells.titanscauseway.mark"));
+        // Stage 3 - causeway nova: the raised span detonates outward once.
+        SpellVfx.nova(PALETTE.accent(), p, origin.clone().add(0, 1.0, 0), half + 1.5, 32);
+        SpellVfx.column(PALETTE.core(), p, origin, 2.0, 0.4, 2, 8, 0.4);
         Utils.sendActionBar(p, lang().get("spells.titanscauseway.raised")
                 .replace("{seconds}", String.valueOf(durationSeconds)));
         startSweep();
@@ -129,6 +150,12 @@ public class TitansCauseway extends Spell {
 
     @Override
     public void mobCastAction(Mob caster, ItemStack wand) {
+    }
+
+    /** Shared cast circle, keeping the circle-8 layers; the per-spell stages are {@link #drawCastMotif}. */
+    @Override
+    public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
+        return CastCircle.start(this, caster, e);
     }
 
     private static boolean isReplaceable(Block block) {
@@ -149,11 +176,12 @@ public class TitansCauseway extends Spell {
                     if (gone) {
                         causeway.terrain.restore();
                     } else {
+                        // Stage 4 - restore warning: occupancy defers restore for the grace, then warns and restores.
                         causeway.terrain.restoreWhenClear(now, owner,
                                 lang().get("spells.titanscauseway.restore_warning"));
                         if (causeway.terrain.isDeferred()) continue;
                     }
-                    live.remove(causeway);
+                    settle(causeway, owner);
                 }
                 if (live.isEmpty()) {
                     cancel();
@@ -169,10 +197,30 @@ public class TitansCauseway extends Spell {
             sweep.cancel();
             sweep = null;
         }
-        for (Causeway causeway : live) {
+        for (Causeway causeway : new ArrayList<>(live)) {
             causeway.terrain.restore();
+            clearMarks(causeway.owner);
         }
         live.clear();
+    }
+
+    /** Removes a restored causeway from {@code live}, clears its marks, and shows a restore VFX. */
+    private void settle(Causeway causeway, Player owner) {
+        live.remove(causeway);
+        clearMarks(causeway.owner);
+        if (causeway.terrain.isRestored()) {
+            World world = causeway.world;
+            if (world != null) {
+                SpellVfx.ring(PALETTE.deep(), owner, causeway.origin.clone().add(0, 0.1, 0),
+                        1.5, 16, 0, 0.1);
+            }
+        }
+    }
+
+    private static void clearMarks(UUID owner) {
+        if (owner == null) return;
+        Player ownerPlayer = Alkatraz.getInstance().getServer().getPlayer(owner);
+        if (ownerPlayer != null) SpellMarks.clear(ownerPlayer);
     }
 
     @Override
