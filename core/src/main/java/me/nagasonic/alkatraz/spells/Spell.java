@@ -63,6 +63,7 @@ public abstract class Spell {
     protected double requiredFocus = 0;
     protected boolean enabled;
     protected int maxMastery;
+    protected SpellLimits limits = SpellLimits.DEFAULT;
 
     // Spell options (defined once per spell, selections stored per-player)
     protected Map<String, SpellOption> options = new HashMap<>();
@@ -161,6 +162,12 @@ public abstract class Spell {
         }
         MagicProfile profile = ProfileManager.getProfile(p, MagicProfile.class);
         if (profile == null) return;
+        // World allowlist is checked before anything is spent, so a rejection costs nothing.
+        if (!limits.allowsWorld(p.getWorld().getName())) {
+            Utils.sendActionBar(p, lang().get("spells.limits.world_not_allowed"));
+            fireSpellFail(p, wand, "WORLD_NOT_ALLOWED");
+            return;
+        }
         int requiredCircle = getRequiredCircleLevel();
         if (profile.getCircleLevel() < requiredCircle) {
             Utils.sendActionBar(p, lang().get("spells.cast.too_low_circle"));
@@ -379,6 +386,7 @@ public abstract class Spell {
         this.role = parsedRole;
         this.guiItem       = Utils.materialFromString(spellConfig.getString("gui_item"));
         this.guiCustomModelData = spellConfig.getInt("gui_custom_model_data", 0);
+        this.limits        = SpellLimits.from(spellConfig.getConfigurationSection("limits"));
 
         loadSoundConfig(spellConfig);
     }
@@ -695,6 +703,7 @@ public abstract class Spell {
     public double getRequiredFocus() { return requiredFocus; }
     public BarColor getMasteryBarColor() { return masteryBarColor; }
     public SpellRole getRole() { return role; }
+    public SpellLimits getLimits() { return limits; }
     public ItemStack getGuiItem()    { return guiItem; }
     public int getGuiCustomModelData() { return guiCustomModelData; }
     public boolean isEnabled()       { return enabled; }

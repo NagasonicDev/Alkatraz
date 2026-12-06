@@ -514,6 +514,7 @@ spells.cast.blessed_by = &eYou have been blessed by %spell%!
 spells.cast.not_enough_focus = &cNot enough focus to cast this spell.
 spells.cast.focus_lost = &cYou lost your focus and the spell was cancelled!
 spells.cast.interrupted = &cYour wind-up was interrupted!
+spells.limits.world_not_allowed = &cYou cannot cast that spell in this world.
 cast.preview = &7Spell: &f%name% &8(%code%)
 cast.aborted = &cCast aborted.
 cast.buffer_cleared = &7Spell buffer cleared.
