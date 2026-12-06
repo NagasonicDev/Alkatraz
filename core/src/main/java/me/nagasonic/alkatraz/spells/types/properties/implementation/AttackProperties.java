@@ -7,8 +7,8 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 public class AttackProperties extends SpellProperties {
@@ -17,7 +17,7 @@ public class AttackProperties extends SpellProperties {
     private final double initialPower;
     private boolean countered;
     private AttackType type;
-    private final Set<UUID> hit = new HashSet<>();
+    private final Map<UUID, Integer> hitCounts = new HashMap<>();
 
     public AttackProperties(LivingEntity caster, Location castLocation, double initialPower, AttackType type) {
         super(caster, castLocation);
@@ -56,11 +56,24 @@ public class AttackProperties extends SpellProperties {
     }
 
     public boolean hasHit(Entity entity){
-        return entity != null && hit.contains(entity.getUniqueId());
+        return hitCount(entity) > 0;
     }
 
     public void hit(Entity entity){
         if (entity == null) return;
-        hit.add(entity.getUniqueId());
+        hitCounts.merge(entity.getUniqueId(), 1, Integer::sum);
+    }
+
+    public boolean hit(Entity entity, int maxHits){
+        if (entity == null) return false;
+        UUID id = entity.getUniqueId();
+        int count = hitCounts.getOrDefault(id, 0);
+        if (count >= maxHits) return false;
+        hitCounts.put(id, count + 1);
+        return true;
+    }
+
+    public int hitCount(Entity entity){
+        return entity == null ? 0 : hitCounts.getOrDefault(entity.getUniqueId(), 0);
     }
 }
