@@ -92,6 +92,10 @@ public abstract class Spell {
     protected float castSoundVolume = 1.0f;
     protected float castSoundPitch = 1.0f;
 
+    // Defaults cover adapters that never load a spell yml; YAML loads refresh both.
+    private Sound cachedPrepareSound = resolveSound(prepareSound);
+    private Sound cachedCastSound = resolveSound(castSound);
+
     public final void loadOptions() {
         SpellOptionLoader.loadOptions(this, this.id);
 
@@ -157,14 +161,15 @@ public abstract class Spell {
         }
         MagicProfile profile = ProfileManager.getProfile(p, MagicProfile.class);
         if (profile == null) return;
-        if (profile.getCircleLevel() < getRequiredCircleLevel()) {
+        int requiredCircle = getRequiredCircleLevel();
+        if (profile.getCircleLevel() < requiredCircle) {
             Utils.sendActionBar(p, lang().get("spells.cast.too_low_circle"));
             fireSpellFail(p, wand, "LOW_CIRCLE");
             return;
         }
 
         // Get modified mana cost (can be affected by spell options)
-        int manaCost = getModifiedManaCost(p);
+        int manaCost = modifiedManaCost(profile, p);
 
         if (!profile.canCast()) {
             Utils.sendActionBar(p, lang().get("spells.cast.cannot_cast_now"));
@@ -186,8 +191,9 @@ public abstract class Spell {
         }
 
         // Check Cooldown
-        if (!Permission.hasPermission(p, Permission.NO_COOLDOWN) && profile.getCooldown(this) != null) {
-            long timePassed = System.currentTimeMillis() - profile.getCooldown(this);
+        Long lastCast = profile.getCooldown(this);
+        if (!Permission.hasPermission(p, Permission.NO_COOLDOWN) && lastCast != null) {
+            long timePassed = System.currentTimeMillis() - lastCast;
             if (TimeUnit.MILLISECONDS.toSeconds(timePassed) < getCooldown()) {
                 Utils.sendActionBar(p, lang().get("spells.cast.please_wait",
                         "time", (getCooldown() * 1000 - timePassed + 999) / 1000));
@@ -219,7 +225,7 @@ public abstract class Spell {
         StatUtils.subMana(p, manaCost);
 
         // Add Arcane Knowledge through the configurable progression source.
-        StatUtils.addArcaneKnowledge(p, "spell_cast", getRequiredCircleLevel());
+        StatUtils.addArcaneKnowledge(p, "spell_cast", requiredCircle);
 
         // Commitment message only: "casted" is sent when the payload actually resolves.
         Utils.sendActionBar(p, ColorFormat.format(lang().get("spells.cast.casting") + " " + getDisplayName()));
@@ -229,7 +235,7 @@ public abstract class Spell {
         profile.setCurrentCircleTaskId(circleTaskId);
 
         // Play the preparation sound
-        playSound(p, prepareSound, prepareSoundVolume, prepareSoundPitch);
+        playSound(p, cachedPrepareSound, prepareSoundVolume, prepareSoundPitch);
 
         // Calculate cast time (affected by wand and mastery). No floor: the wand
         // discount is the advertised discount, input-to-effect.
@@ -248,7 +254,7 @@ public abstract class Spell {
                 PlayerCastEvent playerCastEvent = new PlayerCastEvent(p, Spell.this, wand);
                 Bukkit.getPluginManager().callEvent(playerCastEvent);
                 if (!playerCastEvent.isCancelled()) {
-                    playSound(p, castSound, castSoundVolume, castSoundPitch);
+                    playSound(p, cachedCastSound, castSoundVolume, castSoundPitch);
                     long castEnd = System.nanoTime();
                     if (Alkatraz.isLoggable(VerbosityLevel.VERY_HIGH)) {
                         Alkatraz.logVeryHigh("Spell cast completed: " + getId() + " by " + p.getName() + " in " + ((castEnd - startTime) / 1_000_000) + "ms");
@@ -256,7 +262,7 @@ public abstract class Spell {
                     castAction(p, wand);
                     // Circle 6+ get a post-payload spectacle. It is pure particle work,
                     // never blocks or damage, so it can run beside the payload.
-                    if (getRequiredCircleLevel() >= 6) {
+                    if (requiredCircle >= 6) {
                         CastAftermath.begin(Spell.this, p, p.getLocation(), (int) finalCastTime);
                     }
                     // Only grant cooldown/mastery if the spell didn't self-cancel
@@ -267,7 +273,7 @@ public abstract class Spell {
                         Utils.sendActionBar(p, ColorFormat.format(lang().get("spells.cast.casted") + " " + getDisplayName()));
                         profile.setCooldown(this, System.currentTimeMillis());
                         if (profile.getSpellMastery(this) < getMaxMastery()) {
-                            StatUtils.addSpellMastery(p, this, masteryGainPerCast(getRequiredCircleLevel()));
+                            StatUtils.addSpellMastery(p, this, masteryGainPerCast(requiredCircle));
                         }
                     }
                 }
@@ -396,18 +402,26 @@ public abstract class Spell {
         castSound          = spellConfig.getString("cast_sound", "ENTITY_EVOKER_CAST_SPELL");
         castSoundVolume    = (float) spellConfig.getDouble("cast_sound_volume", 1.0);
         castSoundPitch     = (float) spellConfig.getDouble("cast_sound_pitch", 1.0);
+        cachedPrepareSound = resolveSound(prepareSound);
+        cachedCastSound    = resolveSound(castSound);
     }
 
     private static LangManager lang() {
         return Alkatraz.getLangManager();
     }
 
-    private void playSound(Player p, String soundName, float volume, float pitch) {
+    private static Sound resolveSound(String name) {
+        if (name == null) return null;
         try {
-            Sound sound = Sound.valueOf(soundName);
-            p.getWorld().playSound(p.getLocation(), sound, volume, pitch);
+            return Sound.valueOf(name);
         } catch (IllegalArgumentException ignored) {
+            return null;
         }
+    }
+
+    private void playSound(Player p, Sound sound, float volume, float pitch) {
+        if (sound == null) return;
+        p.getWorld().playSound(p.getLocation(), sound, volume, pitch);
     }
 
     /**
@@ -588,7 +602,10 @@ public abstract class Spell {
 
     protected int getModifiedManaCost(Player caster) {
         MagicProfile profile = ProfileManager.getProfile(caster, MagicProfile.class);
+        return modifiedManaCost(profile, caster);
+    }
 
+    private int modifiedManaCost(MagicProfile profile, Player caster) {
         List<MagicProfile.SpellModifier> mods = profile.getSpellModifiers(this, "mana_cost");
         if (!mods.isEmpty()) {
             double value = 0;
