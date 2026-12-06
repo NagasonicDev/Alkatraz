@@ -5,6 +5,7 @@ import me.nagasonic.alkatraz.api.configuration.impact.Impact;
 import me.nagasonic.alkatraz.configuration.impact.ImpactFactory;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.configuration.impact.implementation.CastModifierImpact;
+import me.nagasonic.alkatraz.spells.configuration.impact.implementation.CooldownImpact;
 import me.nagasonic.alkatraz.spells.configuration.impact.implementation.ManaCostImpact;
 import me.nagasonic.alkatraz.spells.configuration.impact.implementation.StatModifierImpact;
 import me.nagasonic.alkatraz.spells.configuration.impact.implementation.TagImpact;
@@ -100,6 +101,17 @@ public final class ValueImpactFactory {
             int change = s.getInt("change", 0);
             return new ManaCostImpact(spell, change);
         });
+
+        /*
+         * cooldown
+         * --------
+         * change:      <int>   — flat change to cooldown in seconds (negative = shorter)
+         *
+         * Example:
+         *   type: cooldown
+         *   change: -2
+         */
+        register("cooldown", (spell, s) -> new CooldownImpact(spell, s.getInt("change", 0)));
 
         /*
          * tag

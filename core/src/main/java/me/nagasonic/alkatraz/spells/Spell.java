@@ -193,10 +193,11 @@ public abstract class Spell {
         // Check Cooldown
         Long lastCast = profile.getCooldown(this);
         if (!Permission.hasPermission(p, Permission.NO_COOLDOWN) && lastCast != null) {
+            long cooldown = modifiedCooldown(profile);
             long timePassed = System.currentTimeMillis() - lastCast;
-            if (TimeUnit.MILLISECONDS.toSeconds(timePassed) < getCooldown()) {
+            if (TimeUnit.MILLISECONDS.toSeconds(timePassed) < cooldown) {
                 Utils.sendActionBar(p, lang().get("spells.cast.please_wait",
-                        "time", (getCooldown() * 1000 - timePassed + 999) / 1000));
+                        "time", (cooldown * 1000 - timePassed + 999) / 1000));
                 fireSpellFail(p, wand, "COOLDOWN");
                 return;
             }
@@ -614,6 +615,17 @@ public abstract class Spell {
         }
 
         return cost;
+    }
+
+    private long modifiedCooldown(MagicProfile profile) {
+        List<MagicProfile.SpellModifier> mods = profile.getSpellModifiers(this, "cooldown");
+        if (!mods.isEmpty()) {
+            double value = 0;
+            for (MagicProfile.SpellModifier mod : mods) value += mod.value();
+            return (long) Math.max(0, cooldown + value);
+        }
+
+        return cooldown;
     }
 
     public long calculateFinalCastTime(MagicProfile profile, float baseCastTime) {
