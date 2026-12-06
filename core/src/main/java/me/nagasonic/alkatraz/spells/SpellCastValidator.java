@@ -1,7 +1,9 @@
 package me.nagasonic.alkatraz.spells;
 
 import de.tr7zw.changeme.nbtapi.NBT;
+import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.dom.Permission;
+import me.nagasonic.alkatraz.config.VerbosityLevel;
 import me.nagasonic.alkatraz.items.magic.itemstack.MagicItemStack;
 import me.nagasonic.alkatraz.api.magic.registry.MagicItemRegistries;
 import me.nagasonic.alkatraz.api.magic.registry.MagicKeys;
@@ -23,48 +25,66 @@ public final class SpellCastValidator {
 
     public static boolean canCast(Player player, ItemStack wand, Spell spell) {
         if (spell == null) {
-            me.nagasonic.alkatraz.Alkatraz.logDebug("[Grimoire] SpellCastValidator: spell is null, returning false");
+            if (Alkatraz.isLoggable(VerbosityLevel.DEBUG)) {
+                Alkatraz.logDebug("[Grimoire] SpellCastValidator: spell is null, returning false");
+            }
             return false;
         }
         MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
-        me.nagasonic.alkatraz.Alkatraz.logDebug("[Grimoire] SpellCastValidator: player=" + player.getName() + " spell=" + spell.getId() 
-            + " requiredCircle=" + spell.getRequiredCircleLevel() + " profileCircle=" + (profile != null ? profile.getCircleLevel() : "null"));
+        if (Alkatraz.isLoggable(VerbosityLevel.DEBUG)) {
+            Alkatraz.logDebug("[Grimoire] SpellCastValidator: player=" + player.getName() + " spell=" + spell.getId() 
+                + " requiredCircle=" + spell.getRequiredCircleLevel() + " profileCircle=" + (profile != null ? profile.getCircleLevel() : "null"));
+        }
 
         if (wand != null) {
             int toolCircleLimit = getToolCircleLimit(player, wand);
-            me.nagasonic.alkatraz.Alkatraz.logDebug("[Grimoire] SpellCastValidator: toolCircleLimit=" + toolCircleLimit);
+            if (Alkatraz.isLoggable(VerbosityLevel.DEBUG)) {
+                Alkatraz.logDebug("[Grimoire] SpellCastValidator: toolCircleLimit=" + toolCircleLimit);
+            }
             if (toolCircleLimit < spell.getRequiredCircleLevel()) {
                 Utils.sendActionBar(player, lang().get("spells.cast.need_tool"));
-                me.nagasonic.alkatraz.Alkatraz.logDebug("[Grimoire] SpellCastValidator: FAILED tool circle limit too low");
+                if (Alkatraz.isLoggable(VerbosityLevel.DEBUG)) {
+                    Alkatraz.logDebug("[Grimoire] SpellCastValidator: FAILED tool circle limit too low");
+                }
                 return false;
             }
         }
 
         if (profile == null) {
             Utils.sendActionBar(player, lang().get("spells.cast.too_low_circle"));
-            me.nagasonic.alkatraz.Alkatraz.logDebug("[Grimoire] SpellCastValidator: FAILED profile not loaded");
+            if (Alkatraz.isLoggable(VerbosityLevel.DEBUG)) {
+                Alkatraz.logDebug("[Grimoire] SpellCastValidator: FAILED profile not loaded");
+            }
             return false;
         }
 
         if (profile.getCircleLevel() < spell.getRequiredCircleLevel()) {
             Utils.sendActionBar(player, lang().get("spells.cast.too_low_circle"));
-            me.nagasonic.alkatraz.Alkatraz.logDebug("[Grimoire] SpellCastValidator: FAILED player circle level too low");
+            if (Alkatraz.isLoggable(VerbosityLevel.DEBUG)) {
+                Alkatraz.logDebug("[Grimoire] SpellCastValidator: FAILED player circle level too low");
+            }
             return false;
         }
 
         if (FocusConfig.isEnabled() && profile.getFocus() < spell.getRequiredFocus()) {
             Utils.sendActionBar(player, lang().get("spells.cast.not_enough_focus"));
-            me.nagasonic.alkatraz.Alkatraz.logDebug("[Grimoire] SpellCastValidator: FAILED not enough focus");
+            if (Alkatraz.isLoggable(VerbosityLevel.DEBUG)) {
+                Alkatraz.logDebug("[Grimoire] SpellCastValidator: FAILED not enough focus");
+            }
             return false;
         }
 
         if (!profile.hasDiscoveredSpell(spell) && !Permission.hasPermission(player, Permission.ALL_SPELLS)) {
             Utils.sendActionBar(player, lang().get("spells.cast.not_discovered"));
-            me.nagasonic.alkatraz.Alkatraz.logDebug("[Grimoire] SpellCastValidator: FAILED spell not discovered");
+            if (Alkatraz.isLoggable(VerbosityLevel.DEBUG)) {
+                Alkatraz.logDebug("[Grimoire] SpellCastValidator: FAILED spell not discovered");
+            }
             return false;
         }
 
-        me.nagasonic.alkatraz.Alkatraz.logDebug("[Grimoire] SpellCastValidator: PASSED all checks");
+        if (Alkatraz.isLoggable(VerbosityLevel.DEBUG)) {
+            Alkatraz.logDebug("[Grimoire] SpellCastValidator: PASSED all checks");
+        }
         return true;
     }
 

@@ -3,6 +3,7 @@ package me.nagasonic.alkatraz.items.magic.component.handler.wand;
 import de.tr7zw.changeme.nbtapi.NBT;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.magic.component.ComponentHandler;
+import me.nagasonic.alkatraz.config.VerbosityLevel;
 import me.nagasonic.alkatraz.api.magic.component.ComponentType;
 import me.nagasonic.alkatraz.api.magic.definition.ItemDefinition;
 import me.nagasonic.alkatraz.api.magic.instance.MagicItemInstance;
@@ -290,12 +291,18 @@ public class WandComponentHandler implements ComponentHandler {
             // "casting" line in the same tick, which would hide the preview.
             player.sendMessage(message("cast.preview", fallback,
                     "code", resolvedCode, "name", name, "default", fallback));
-            Alkatraz.logVeryHigh("Cast attempt: " + spell.getId() + " by " + player.getName());
+            if (Alkatraz.isLoggable(VerbosityLevel.VERY_HIGH)) {
+                Alkatraz.logVeryHigh("Cast attempt: " + spell.getId() + " by " + player.getName());
+            }
             if (SpellCastValidator.canCast(player, wand, spell)) {
-                Alkatraz.logVeryHigh("Cast validated, executing: " + spell.getId());
+                if (Alkatraz.isLoggable(VerbosityLevel.VERY_HIGH)) {
+                    Alkatraz.logVeryHigh("Cast validated, executing: " + spell.getId());
+                }
                 spell.cast(player, wand);
             } else {
-                Alkatraz.logHigh("Cast validation failed for " + (spell != null ? spell.getId() : "null") + " by " + player.getName());
+                if (Alkatraz.isLoggable(VerbosityLevel.HIGH)) {
+                    Alkatraz.logHigh("Cast validation failed for " + (spell != null ? spell.getId() : "null") + " by " + player.getName());
+                }
             }
         } else {
             Utils.sendActionBar(player, Alkatraz.getLangManager().get("spells.cast.unknown_code")
