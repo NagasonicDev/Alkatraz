@@ -18,22 +18,27 @@ public final class SummonCombatGuard implements Listener {
 
     private static final String[] SUMMON_FLAGS = {"summoned_zombie", "summoned_knight", "summoned_mount"};
 
-    /** True when the entity is any kind of summoned companion. */
-    public static boolean isSummon(Entity entity) {
-        if (entity == null) return false;
-        for (String flag : SUMMON_FLAGS) {
-            if (NBT.getPersistentData(entity, nbt -> nbt.getBoolean(flag))) return true;
-        }
-        return false;
-    }
-
-    private static String summonerUuid(Entity entity) {
-        return NBT.getPersistentData(entity, nbt -> nbt.getString("summoner_uuid"));
-    }
-
     /** Flag and owner read in a single persistent-compound lookup. */
     record SummonTag(String summonerUuid, boolean flagged) {}
 
+    /** Any summon flag and owner read in a single persistent-compound lookup. */
+    static SummonTag readAnySummonTag(Entity entity) {
+        if (entity == null) return null;
+        return NBT.getPersistentData(entity, nbt -> {
+            boolean zombie = nbt.getBoolean(SUMMON_FLAGS[0]);
+            boolean knight = nbt.getBoolean(SUMMON_FLAGS[1]);
+            boolean mount = nbt.getBoolean(SUMMON_FLAGS[2]);
+            return new SummonTag(nbt.getString("summoner_uuid"), zombie || knight || mount);
+        });
+    }
+
+    /** True when the entity is any kind of summoned companion. */
+    public static boolean isSummon(Entity entity) {
+        SummonTag tag = readAnySummonTag(entity);
+        return tag != null && tag.flagged();
+    }
+
+    /** Flag and owner read in a single persistent-compound lookup. */
     static SummonTag readSummonTag(Entity entity, String flag) {
         return NBT.getPersistentData(entity, nbt -> new SummonTag(nbt.getString("summoner_uuid"), nbt.getBoolean(flag)));
     }
@@ -46,15 +51,17 @@ public final class SummonCombatGuard implements Listener {
     }
 
     private static boolean shouldCancel(Entity rawDamager, Entity victim) {
-        if (!isSummon(victim)) return false;
+        SummonTag victimTag = readAnySummonTag(victim);
+        if (victimTag == null || !victimTag.flagged()) return false;
         Entity damager = rawDamager;
         if (damager instanceof Projectile projectile && projectile.getShooter() instanceof Entity shooter) {
             damager = shooter;
         }
         if (damager instanceof Player player) {
-            String ownerUuid = summonerUuid(victim);
+            String ownerUuid = victimTag.summonerUuid();
             return ownerUuid != null && ownerUuid.equals(player.getUniqueId().toString());
         }
-        return isSummon(damager);
+        SummonTag damagerTag = readAnySummonTag(damager);
+        return damagerTag != null && damagerTag.flagged();
     }
 }

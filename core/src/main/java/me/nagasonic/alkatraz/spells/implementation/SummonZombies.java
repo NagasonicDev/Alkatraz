@@ -219,8 +219,7 @@ public class SummonZombies extends AttackSpell implements Listener {
         if (tag == null || !tag.flagged() || tag.summonerUuid() == null) return;
 
         if (e.getEntity() instanceof Player p) {
-            UUID summonerUUID = UUID.fromString(tag.summonerUuid());
-            if (p.getUniqueId().equals(summonerUUID)) {
+            if (tag.summonerUuid().equals(p.getUniqueId().toString())) {
                 e.setCancelled(true);
             }
         }
@@ -244,7 +243,8 @@ public class SummonZombies extends AttackSpell implements Listener {
         }
 
         if (player == null || target == null) return;
-        if (SummonCombatGuard.isSummon(target)) return;
+        SummonCombatGuard.SummonTag targetTag = SummonCombatGuard.readAnySummonTag(target);
+        if (targetTag != null && targetTag.flagged()) return;
 
         List<UUID> zombieIds = summonedZombies.get(player.getUniqueId());
         if (zombieIds == null || zombieIds.isEmpty()) return;
