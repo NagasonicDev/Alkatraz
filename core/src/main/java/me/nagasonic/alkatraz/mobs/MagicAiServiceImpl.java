@@ -16,6 +16,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashSet;
 import java.util.Optional;
 
 /**
@@ -48,8 +49,11 @@ public final class MagicAiServiceImpl extends MagicBrainServiceImpl implements M
             });
             return true;
         }
-        MagicBrains.reload(brainId);
         GoalBrain brain = MagicBrains.brain(brainId);
+        if (brain == null) {
+            MagicBrains.reload(brainId);
+            brain = MagicBrains.brain(brainId);
+        }
         if (brain == null) return false;
         NBT.modifyPersistentData(entity, nbt -> { nbt.setString(MagicBrains.BRAIN_KEY, brainId); });
         if (MagicBrains.isTaskBrain(brainId)) {
@@ -92,12 +96,13 @@ public final class MagicAiServiceImpl extends MagicBrainServiceImpl implements M
             return 0;
         }
         int count = 0;
+        HashSet<String> reloaded = new HashSet<>();
         for (World world : Bukkit.getWorlds()) {
             for (LivingEntity entity : world.getLivingEntities()) {
                 if (!(entity instanceof Mob)) continue;
                 String brainId = resolveBrainId(entity);
                 if (brainId == null) continue;
-                MagicBrains.reload(brainId);
+                if (reloaded.add(brainId)) MagicBrains.reload(brainId);
                 GoalBrain brain = MagicBrains.brain(brainId);
                 if (brain == null) continue;
                 if (MagicBrains.isTaskBrain(brainId)) {
