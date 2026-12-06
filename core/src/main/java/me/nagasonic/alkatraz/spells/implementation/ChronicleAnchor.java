@@ -3,6 +3,7 @@ package me.nagasonic.alkatraz.spells.implementation;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
+import me.nagasonic.alkatraz.events.SpellPrepareEvent;
 import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
@@ -10,6 +11,8 @@ import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.util.SpellMarks;
 import me.nagasonic.alkatraz.spells.util.SpellTargeting;
 import me.nagasonic.alkatraz.spells.util.TeleportSafety;
+import me.nagasonic.alkatraz.spells.vfx.CastAftermath;
+import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.Utils;
@@ -72,6 +75,12 @@ public class ChronicleAnchor extends Spell implements Listener {
         listenerRegistered = true;
     }
 
+    /** Cast-phase animation is the shared circle-8 {@link CastCircle}; nothing bespoke here. */
+    @Override
+    public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
+        return CastCircle.start(this, caster, e);
+    }
+
     @Override
     public void castAction(Player p, ItemStack wand) {
         if (p.isDead()) {
@@ -112,14 +121,31 @@ public class ChronicleAnchor extends Spell implements Listener {
             Player viewer = Bukkit.getPlayer(id);
             Anchor a = ANCHORS.get(id);
             if (viewer == null || !viewer.isOnline() || a == null) return;
+            // Orbiting mark on top of the persistent anchor glyph.
             SpellMarks.mark(viewer, a.location(), PALETTE, lang().get("spells.chronicleanchor.mark"));
+            SpellVfx.orbit(PALETTE.accent(), viewer, a.location().clone().add(0, 0.3, 0), 1.1, 1.6, 4, 0.0);
         }, 0L, MARK_REFRESH_TICKS);
 
         ANCHORS.put(id, new Anchor(loc, expiresAt, expiry, mark));
+        // Stage 1: anchor glyph - ring, glyph strokes, column; the mark task adds the orbiting mark.
         SpellVfx.ring(PALETTE.core(), p, loc, 1.4, 24, 0, 1.0);
+        SpellVfx.channelGlyphs(PALETTE.deep(), p, loc, 1.4, 16, 8, 0.0);
         SpellVfx.column(PALETTE.accent(), p, loc, 2.0, 0.6, 3, 10, 0.4);
+        // Stage 2: spiral bloom rising out of the anchor.
+        spiralBloom(p, loc);
         Utils.sendActionBar(p, lang().get("spells.chronicleanchor.anchor_set")
                 .replace("{seconds}", String.valueOf(durationSec)));
+    }
+
+    /** Rising spiral bloom drawn with shared orbit points; no extra task, nothing to cancel. */
+    private void spiralBloom(Player p, Location base) {
+        int segments = 10;
+        for (int i = 0; i < segments; i++) {
+            double t = (double) i / segments;
+            double radius = 0.35 + t * 1.55;
+            Location layer = base.clone().add(0.0, 0.15 + t * 1.4, 0.0);
+            SpellVfx.orbit(PALETTE.accent(), p, layer, radius, radius + 0.12, 3, t * Math.PI * 3.0);
+        }
     }
 
     private void recall(Player p, Anchor anchor) {
@@ -145,9 +171,25 @@ public class ChronicleAnchor extends Spell implements Listener {
             Utils.sendActionBar(ally, lang().get("spells.chronicleanchor.ally_ack")
                     .replace("{caster}", p.getName()));
             SpellVfx.ring(PALETTE.deep(), p, ally.getLocation(), 1.0, 12, 0, 1.0);
+            // Paired pillars flanking each recalled ally.
+            allyPillars(p, landing);
         }
-        SpellVfx.nova(PALETTE.core(), p, dest, 2.2, 24);
+        // Stage 3: recall pulse at the anchor; Stage 4 (settle) is drawAftermath.
+        recallPulse(p, dest);
         Utils.sendActionBar(p, lang().get("spells.chronicleanchor.returned"));
+    }
+
+    /** Recall pulse: nova shell, shock ring and a short column at the destination. */
+    private void recallPulse(Player p, Location dest) {
+        SpellVfx.nova(PALETTE.core(), p, dest, 2.2, 24);
+        SpellVfx.ring(PALETTE.deep(), p, dest, 2.4, 28, 0.0, 0.8);
+        SpellVfx.column(PALETTE.accent(), p, dest, 2.4, 0.5, 4, 10, 0.4);
+    }
+
+    /** Two pillars flanking an ally's landing spot. */
+    private void allyPillars(Player caster, Location landing) {
+        SpellVfx.column(PALETTE.core(), caster, landing.clone().add(-0.6, 0.0, 0.0), 2.2, 0.25, 5, 6, 0.3);
+        SpellVfx.column(PALETTE.accent(), caster, landing.clone().add(0.6, 0.0, 0.0), 2.2, 0.25, 5, 6, -0.3);
     }
 
     private Location beside(Location anchor, int index) {
@@ -161,7 +203,10 @@ public class ChronicleAnchor extends Spell implements Listener {
         if (anchor.expiryTask() != null) anchor.expiryTask().cancel();
         if (anchor.markTask() != null) anchor.markTask().cancel();
         Player viewer = Bukkit.getPlayer(id);
-        if (viewer != null) SpellMarks.clear(viewer);
+        if (viewer != null) {
+            SpellMarks.clear(viewer);
+            CastAftermath.cancel(viewer);
+        }
     }
 
     private static void clearAll() {
