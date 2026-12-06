@@ -60,7 +60,7 @@ public class SpellbookConfig {
 
     private static final long REFRESH_INTERVAL_MS = 1000L;
 
-    private static volatile long lastRefresh = Long.MIN_VALUE;
+    private static volatile long lastRefresh = 0L;
     private static final Map<String, Object> memo = new ConcurrentHashMap<>();
 
     // no-argument values

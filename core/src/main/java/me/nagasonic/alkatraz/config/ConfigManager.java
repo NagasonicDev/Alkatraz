@@ -29,12 +29,11 @@ public class ConfigManager {
         if (!Config.isValidName(name)) {
             throw new IllegalArgumentException("Invalid config name: " + name);
         }
-        if (!configs.containsKey(name)){
-            configs.put(name, new Config(name));
-            configs.get(name).reload();
-        }
-
-        return configs.get(name);
+        return configs.computeIfAbsent(name, key -> {
+            Config c = new Config(key);
+            c.reload();
+            return c;
+        });
     }
 
     private static final Set<String> fetchedConfigs = ConcurrentHashMap.newKeySet();

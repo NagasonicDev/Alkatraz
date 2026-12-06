@@ -29,7 +29,7 @@ public class FocusConfig {
 
     private static final long REFRESH_INTERVAL_MS = 1000L;
 
-    private static volatile long lastRefresh = Long.MIN_VALUE;
+    private static volatile long lastRefresh = 0L;
     private static volatile boolean enabled = true;
     private static volatile double maxFocus = 250;
     private static volatile double regenBase = 2.0;
