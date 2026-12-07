@@ -9,7 +9,8 @@ import me.nagasonic.alkatraz.api.mobs.MagicBrainService;
 import me.nagasonic.alkatraz.config.ConfigManager;
 import me.nagasonic.alkatraz.config.Configs;
 import me.nagasonic.alkatraz.config.ModifierConfig;
-import me.nagasonic.alkatraz.config.ParticleConfig;import me.nagasonic.alkatraz.api.dom.Permission;
+import me.nagasonic.alkatraz.config.ParticleConfig;
+import me.nagasonic.alkatraz.api.dom.Permission;
 import me.nagasonic.alkatraz.gui.GUIItemRegistry;
 import me.nagasonic.alkatraz.gui.implementation.EquipmentMenu;
 import me.nagasonic.alkatraz.gui.implementation.StatsMenu;
@@ -31,7 +32,8 @@ import me.nagasonic.alkatraz.playerdata.profiles.ProfileManager;
 import me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile;
 import me.nagasonic.alkatraz.progression.ProgressionService;
 import me.nagasonic.alkatraz.progression.BoosterManager;
-import me.nagasonic.alkatraz.progression.ProgressionMultiplierService;import me.nagasonic.alkatraz.spells.Spell;
+import me.nagasonic.alkatraz.progression.ProgressionMultiplierService;
+import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.SpellRegistry;
 import me.nagasonic.alkatraz.spells.util.TeleportSafety;
 import me.nagasonic.alkatraz.spells.effect.ActiveEffect;
@@ -43,6 +45,8 @@ import me.nagasonic.alkatraz.texturepack.TexturePackManager;
 import me.nagasonic.alkatraz.util.StatUtils;
 import me.nagasonic.alkatraz.util.Utils;
 import me.nagasonic.alkatraz.util.WandUtils;
+import net.md_5.bungee.api.chat.ClickEvent;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -57,7 +61,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Collectors;
 
 import static me.nagasonic.alkatraz.util.ColorFormat.format;
@@ -76,11 +79,12 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String s, @NotNull String[] args) {
         if (args.length == 0) {
-            sender.sendMessage(lang().get("commands.main_usage"));
+            handleHelp(sender);
             return true;
         }
 
         switch (args[0].toLowerCase()) {
+            case "help" -> handleHelp(sender);
             case "discoverspell" -> handleDiscover(sender, args, true);
             case "undiscoverspell" -> handleDiscover(sender, args, false);
             case "give" -> handleGive(sender, args);
@@ -90,24 +94,24 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             case "stats" -> handleStats(sender, args);
             case "reload" -> handleReload(sender, args);
             case "castmode", "mode" -> handleCastMode(sender, args);
-            case "teleportconsent", "tpconsent" -> handleTeleportConsent(sender);
+            case "teleportconsent", "tpconsent" -> handleTeleportConsent(sender, args);
             case "summon" -> handleSummon(sender, args);
             case "equipment", "eq" -> handleEquipment(sender, args);
             case "convert" -> handleConvert(sender, args);
             case "profile" -> handleProfile(sender, args);
             case "editor" -> handleEditor(sender, args);
             case "modifier" -> handleModifier(sender, args);
-            case "effect", "effects" -> handleEffect(sender, args);            // Debug-only hook; requires the dedicated debug permission.
+            case "effect", "effects" -> handleEffect(sender, args); // Debug-only hook; requires the dedicated debug permission.
             case "booster" -> handleBooster(sender, args);
             case "config" -> handleConfig(sender, args);
             case "diagnostics", "diagnose", "diag" -> handleDiagnostics(sender, args);
             case "test" -> {
-            if (!Permission.hasPermission(sender, Permission.COMMAND_DEBUG)) {
-                sender.sendMessage(lang().get("commands.no_permission"));
-                return true;
+                if (!Permission.hasPermission(sender, Permission.COMMAND_DEBUG)) {
+                    sender.sendMessage(lang().get("commands.no_permission"));
+                    return true;
+                }
+                handleTest(sender, args);
             }
-            handleTest(sender, args);
-        }
             case "gencode" -> {
                 if (!Permission.hasPermission(sender, Permission.COMMAND_DEBUG)) {
                     sender.sendMessage(lang().get("commands.no_permission"));
@@ -115,9 +119,47 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
                 }
                 sender.sendMessage(Utils.genCode());
             }
+            default -> handleHelp(sender);
         }
 
         return true;
+    }
+
+    private record HelpEntry(String command, Permission permission, String descriptionKey) {}
+
+    private static final List<HelpEntry> HELP_ENTRIES = List.of(
+            new HelpEntry("stats", null, "commands.help.stats"),
+            new HelpEntry("profile", null, "commands.help.profile"),
+            new HelpEntry("castmode", null, "commands.help.castmode"),
+            new HelpEntry("teleportconsent", null, "commands.help.teleportconsent"),
+            new HelpEntry("equipment", Permission.COMMAND_EQUIPMENT, "commands.help.equipment"),
+            new HelpEntry("discoverspell", Permission.COMMAND_DISCOVER, "commands.help.discoverspell"),
+            new HelpEntry("undiscoverspell", Permission.COMMAND_UNDISCOVER, "commands.help.undiscoverspell"),
+            new HelpEntry("give", Permission.COMMAND_GIVE, "commands.help.give"),
+            new HelpEntry("arcaneknowledge", Permission.COMMAND_EXPERIENCE, "commands.help.arcaneknowledge"),
+            new HelpEntry("circle", Permission.COMMAND_CIRCLE, "commands.help.circle"),
+            new HelpEntry("mastery", Permission.COMMAND_MASTERY, "commands.help.mastery"),
+            new HelpEntry("summon", Permission.COMMAND_SUMMON, "commands.help.summon"),
+            new HelpEntry("convert", Permission.COMMAND_CONVERT, "commands.help.convert"),
+            new HelpEntry("editor", Permission.COMMAND_EDITOR, "commands.help.editor"),
+            new HelpEntry("modifier", Permission.COMMAND_MODIFIER, "commands.help.modifier"),
+            new HelpEntry("booster", Permission.COMMAND_BOOSTER, "commands.help.booster"),
+            new HelpEntry("config", Permission.COMMAND_CONFIG, "commands.help.config"),
+            new HelpEntry("diagnostics", Permission.COMMAND_DIAGNOSE, "commands.help.diagnostics"),
+            new HelpEntry("reload", Permission.COMMAND_RELOAD, "commands.help.reload"),
+            new HelpEntry("test", Permission.COMMAND_DEBUG, "commands.help.test"),
+            new HelpEntry("gencode", Permission.COMMAND_DEBUG, "commands.help.gencode")
+    );
+
+    private void handleHelp(CommandSender sender) {
+        sender.sendMessage(lang().get("commands.help.header"));
+        for (HelpEntry entry : HELP_ENTRIES) {
+            if (entry.permission() == null || Permission.hasPermission(sender, entry.permission())) {
+                sender.sendMessage(lang().get("commands.help.line",
+                        "command", entry.command(),
+                        "description", lang().get(entry.descriptionKey())));
+            }
+        }
     }
 
     private void handleDiscover(CommandSender sender, String[] args, boolean discover) {
@@ -139,11 +181,16 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         if (p == null) return;
 
         MagicProfile profile = ProfileManager.getOrLoadProfile(p.getUniqueId(), MagicProfile.class);
+        boolean already = profile.hasDiscoveredSpell(spell);
         profile.setDiscoveredSpell(spell, discover);
         ProfileManager.saveProfile(profile);
         if (discover) {
             Bukkit.getPluginManager().callEvent(new SpellDiscoveredEvent(p, spell));
         }
+        String key = discover
+                ? (already ? "commands.discover_already" : "commands.discover_success")
+                : (already ? "commands.undiscover_success" : "commands.undiscover_already");
+        sender.sendMessage(lang().get(key, "spell", spell.getDisplayName(), "player", p.getName()));
     }
 
     private void handleGive(CommandSender sender, String[] args) {
@@ -193,6 +240,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             ItemStack stack = MagicItemStack.create(itemDef, instance);
             giveCount(p, stack, count);
             sender.sendMessage(lang().get("commands.gave_item", "item", itemDef.getKey().getKey(), "player", p.getName(), "count", String.valueOf(count)));
+            if (p != sender) p.sendMessage(lang().get("commands.give_received", "item", itemDef.getKey().getKey(), "count", String.valueOf(count)));
             return;
         }
 
@@ -202,6 +250,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             ItemStack stack = MagicItemStack.createEngravingItem(engravingDef);
             giveCount(p, stack, count);
             sender.sendMessage(lang().get("commands.gave_item", "item", engravingDef.getKey().getKey(), "player", p.getName(), "count", String.valueOf(count)));
+            if (p != sender) p.sendMessage(lang().get("commands.give_received", "item", engravingDef.getKey().getKey(), "count", String.valueOf(count)));
             return;
         }
 
@@ -315,9 +364,10 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(lang().get("commands.ak_negative"));
                     return;
                 }
+                double before = data.getArcaneKnowledge();
                 StatUtils.addArcaneKnowledge(p, amount);
                 ProfileManager.saveProfile(data);
-                sender.sendMessage(lang().get("commands.ak_add", "player", p.getName(), "amount", String.valueOf(amount)));
+                sender.sendMessage(lang().get("commands.ak_add", "player", p.getName(), "amount", String.valueOf(data.getArcaneKnowledge() - before)));
             }
             default -> sender.sendMessage(lang().get("commands.ak_invalid_op"));
         }
@@ -404,10 +454,11 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(lang().get("commands.mastery_negative"));
                     return;
                 }
-                int clamped = (int) Math.min(amount + data.getSpellMastery(spell), spell.getMaxMastery());
+                int before = data.getSpellMastery(spell);
+                int clamped = (int) Math.min(amount + before, spell.getMaxMastery());
                 data.setSpellMastery(spell, clamped);
                 ProfileManager.saveProfile(data);
-                sender.sendMessage(lang().get("commands.mastery_added", "player", p.getName(), "amount", String.valueOf(amount), "spell", spell.getDisplayName()));
+                sender.sendMessage(lang().get("commands.mastery_added", "player", p.getName(), "amount", String.valueOf(clamped - before), "spell", spell.getDisplayName()));
             }
             case "set" -> {
                 if (amount < 0) {
@@ -426,6 +477,10 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
     private void handleStats(CommandSender sender, String[] args) {
         if (!(sender instanceof Player p)) {
             sender.sendMessage(lang().get("commands.player_only"));
+            return;
+        }
+        if (args.length > 2) {
+            p.sendMessage(lang().get("commands.stats_usage"));
             return;
         }
         if (args.length == 2) {
@@ -449,6 +504,10 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(lang().get("commands.no_permission"));
             return;
         }
+        if (args.length > 1) {
+            sender.sendMessage(lang().get("commands.reload_usage"));
+            return;
+        }
         me.nagasonic.alkatraz.playerdata.profiles.ProfileManager.beginReload();
         me.nagasonic.alkatraz.items.magic.adapter.PeriodicTriggerListener.stop();
         try {
@@ -457,7 +516,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         // Language first: SpellRegistry.reload() re-runs Spell.loadCommonConfig, which is
         // where spell names and descriptions are read. A lang edit must land before that.
         Alkatraz.reloadLangManager();
-        new ArrayList<>(ConfigManager.getDefaultConfigs().keySet()).forEach(ConfigManager::reloadConfig);
+        ConfigManager.reloadAll();
         ConfigManager.reloadConfig(me.nagasonic.alkatraz.spells.domains.DomainManager.CONFIG);
         me.nagasonic.alkatraz.spells.domains.DomainManager.getInstance().reloadConfig();
         ConfigManager.reloadConfig("progression.yml");
@@ -534,6 +593,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         // already generated into a chunk keep the weights they were built with, so a
         // spellbook.circle_weights change STILL needs a full restart - see
         // SpellbookLoot.reloadLoot's javadoc.
+        Alkatraz.reloadLootConfig();
         SpellbookLoot.reloadLoot();
         me.nagasonic.alkatraz.gui.implementation.research.ResearchGraphMenu.clearCaches();
         // Drop stale timed effects/modifiers already revoked above; remaining cleanup.
@@ -544,6 +604,10 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         me.nagasonic.alkatraz.gui.Menu.clearActiveMenus();
         refreshStaticCompletions();
         sender.sendMessage(lang().get("commands.reload_success"));
+        } catch (Exception e) {
+            Alkatraz.logSevere("Reload failed: " + e);
+            sender.sendMessage(lang().get("commands.reload_failed", "error",
+                    e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
         } finally {
             new PeriodicTriggerListener().start();
             me.nagasonic.alkatraz.playerdata.profiles.ProfileManager.endReload();
@@ -588,13 +652,16 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             if (MagicEntities.spawn(type, target.location()).isPresent()) spawned++;
         }
         sender.sendMessage(lang().get("commands.summon_success", "count", String.valueOf(spawned), "mob", type.getId(), "target", target.description()));
+        if (target.player() != null && target.player() != sender) {
+            target.player().sendMessage(lang().get("commands.summon_received", "count", String.valueOf(spawned), "mob", type.getId()));
+        }
     }
 
     private SummonTarget resolveSummonTarget(CommandSender sender, String[] args, int argIndex) {
         if (args.length > argIndex) {
             String raw = args[argIndex];
             Player player = Bukkit.getPlayerExact(raw);
-            if (player != null) return new SummonTarget(player.getLocation(), player.getName());
+            if (player != null) return new SummonTarget(player.getLocation(), player.getName(), player);
             String[] coords = raw.split(",");
             if (coords.length == 3) {
                 try {
@@ -609,7 +676,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
                         return null;
                     }
                     World world = sender instanceof Player p ? p.getWorld() : Bukkit.getWorlds().get(0);
-                    return new SummonTarget(new Location(world, x, y, z), raw);
+                    return new SummonTarget(new Location(world, x, y, z), raw, null);
                 } catch (NumberFormatException ignored) {
                 }
             }
@@ -620,10 +687,10 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(lang().get("commands.summon_require_target"));
             return null;
         }
-        return new SummonTarget(p.getLocation(), p.getName());
+        return new SummonTarget(p.getLocation(), p.getName(), p);
     }
 
-    private record SummonTarget(Location location, String description) {}
+    private record SummonTarget(Location location, String description, Player player) {}
 
     private void handleCastMode(CommandSender sender, String[] args) {
         if (!(sender instanceof Player p)) {
@@ -641,9 +708,13 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(lang().get("commands.cast_mode_set", "mode", mode));
     }
 
-    private void handleTeleportConsent(CommandSender sender) {
+    private void handleTeleportConsent(CommandSender sender, String[] args) {
         if (!(sender instanceof Player p)) {
             sender.sendMessage(lang().get("commands.player_only"));
+            return;
+        }
+        if (args.length > 1) {
+            sender.sendMessage(lang().get("commands.teleportconsent_usage"));
             return;
         }
         boolean enabled = TeleportSafety.toggleTeleportConsent(p);
@@ -652,12 +723,33 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
     }
 
     private void handleProfile(CommandSender sender, String[] args) {
-        if (args.length > 2) {
+        if (args.length > 3) {
             sender.sendMessage(lang().get("commands.profile_usage"));
             return;
         }
 
-        Player target = resolvePlayer(sender, args, 1);
+        int page = 1;
+        int playerArg = 1;
+        if (args.length > 1 && isPageNumber(args[1])) {
+            if (args.length > 2) {
+                sender.sendMessage(lang().get("commands.profile_usage"));
+                return;
+            }
+            if (!(sender instanceof Player)) {
+                sender.sendMessage(lang().get("commands.console_require_player"));
+                return;
+            }
+            page = Integer.parseInt(args[1]);
+            playerArg = -1;
+        } else if (args.length > 2) {
+            if (!isPageNumber(args[2])) {
+                sender.sendMessage(lang().get("commands.profile_usage"));
+                return;
+            }
+            page = Integer.parseInt(args[2]);
+        }
+
+        Player target = playerArg < 0 ? (Player) sender : resolvePlayer(sender, args, playerArg);
         if (target == null) return;
 
         boolean isSelf = sender == target;
@@ -667,82 +759,38 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         }
 
         MagicProfile profile = ProfileManager.getOrLoadProfile(target.getUniqueId(), MagicProfile.class);
+        List<ProfilePages.Page> pages = new ProfilePages(key -> lang().get(key)).build(profile);
+        int total = pages.size();
+        int current = Math.max(1, Math.min(page, total));
+        ProfilePages.Page shownPage = pages.get(current - 1);
 
-        sender.sendMessage(format("&8&m&l---&r &d" + target.getName() + "'s Profile &8&m&l---"));
-
-        // --- Formatted section ---
-        sender.sendMessage(format("&7Circle: &f" + profile.getCircleLevel()));
-        sender.sendMessage(format("&7Arcane Knowledge: &f" + (int) profile.getArcaneKnowledge()));
-        sender.sendMessage(format("&7Research Points: &f" + profile.getResearchPoints()));
-        sender.sendMessage(format("&7Stat Points: &f" + profile.getStatPoints() + "  &7Reset Tokens: &f" + profile.getResetTokens()));
-        sender.sendMessage(format("&7Cast Mode: &f" + profile.getCastMode()));
+        sender.sendMessage(format(lang().get("commands.profile.header", "player", target.getName())));
+        sender.sendMessage(format(lang().get("commands.profile.section_line",
+                "section", lang().get(shownPage.sectionKey()))));
+        for (String line : shownPage.lines()) {
+            sender.sendMessage(format(line));
+        }
         sender.sendMessage("");
-        sender.sendMessage(format("&7Mana: &b" + (int) profile.getMana() + "&7/&b" + (int) profile.getMaxMana()));
-        sender.sendMessage(format("&7Mana Regen: &b" + decimal(profile.getManaRegeneration()) + " &7per second"));
+        String nextPage = String.valueOf(current == total ? 1 : current + 1);
+        String baseCommand = "/alkatraz profile" + (isSelf ? "" : " " + target.getName());
+        String footer = format(lang().get("commands.profile.footer",
+                "page", String.valueOf(current),
+                "pages", String.valueOf(total),
+                "command", baseCommand,
+                "next", nextPage));
+        if (sender instanceof Player viewer) {
+            TextComponent line = new TextComponent(TextComponent.fromLegacyText(footer));
+            line.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, baseCommand + " " + nextPage));
+            viewer.spigot().sendMessage(line);
+        } else {
+            sender.sendMessage(footer);
+        }
+    }
 
-        double spellPower = profile.isDouble("spell_power") ? profile.getDouble("spell_power") : 0.0;
-        sender.sendMessage(format("&7Spell Power: &f" + decimal(spellPower)));
-        sender.sendMessage("");
-        sender.sendMessage(format("&7Magic Affinity: &f" + decimal(profile.getMagicAffinity())
-                + "  &7Magic Resistance: &f" + decimal(profile.getMagicResistance())));
-        sender.sendMessage(format("&7Affinities: &6Fire: &f" + decimal(profile.getFireAffinity())
-                + "  &bWater: &f" + decimal(profile.getWaterAffinity())
-                + "  &fAir: &f" + decimal(profile.getAirAffinity())
-                + "  &2Earth: &f" + decimal(profile.getEarthAffinity())
-                + "  &eLight: &f" + decimal(profile.getLightAffinity())
-                + "  &5Dark: &f" + decimal(profile.getDarkAffinity())));
-        sender.sendMessage(format("&7Resistances: &6Fire: &f" + decimal(profile.getFireResistance())
-                + "  &bWater: &f" + decimal(profile.getWaterResistance())
-                + "  &fAir: &f" + decimal(profile.getAirResistance())
-                + "  &2Earth: &f" + decimal(profile.getEarthResistance())
-                + "  &eLight: &f" + decimal(profile.getLightResistance())
-                + "  &5Dark: &f" + decimal(profile.getDarkResistance())));
-        if (profile.canCast()) {
-            sender.sendMessage("");
-            sender.sendMessage(format("&7Element Points: &6" + profile.getFirePoints() + " &b" + profile.getWaterPoints()
-                    + " &a" + profile.getAirPoints() + " &2" + profile.getEarthPoints()
-                    + " &e" + profile.getLightPoints() + " &5" + profile.getDarkPoints()));
-            sender.sendMessage(format("&7Discovered Spells: &f" + profile.getAllDiscoveredSpellTypes().size()));
-        }
-
-        // --- All raw stats ---
-        sender.sendMessage("");
-        sender.sendMessage(format("&8&m&l---&r &7All Stats &8&m&l---"));
-
-        java.util.TreeMap<String, String> allStats = new java.util.TreeMap<>();
-        for (String name : profile.getInts()) {
-            allStats.put(name, String.valueOf(profile.getInt(name)));
-        }
-        for (String name : profile.getDoubles()) {
-            allStats.put(name, String.format(Locale.ROOT, "%.2f", profile.getDouble(name)));
-        }
-        for (String name : profile.getFloats()) {
-            allStats.put(name, String.valueOf(profile.getFloat(name)));
-        }
-        for (String name : profile.getLongs()) {
-            allStats.put(name, String.valueOf(profile.getLong(name)));
-        }
-        for (String name : profile.getBools()) {
-            allStats.put(name, String.valueOf(profile.getBool(name)));
-        }
-        for (String name : profile.getStrings()) {
-            String val = profile.getString(name);
-            if (val != null && !val.isEmpty()) {
-                allStats.put(name, val);
-            }
-        }
-        for (String name : profile.getStringSets()) {
-            java.util.Collection<String> set = profile.getStringSet(name);
-            if (set != null && !set.isEmpty()) {
-                allStats.put(name, String.join(", ", set));
-            }
-        }
-
-        for (var entry : allStats.entrySet()) {
-            sender.sendMessage(format("&7" + entry.getKey() + ": &f" + entry.getValue()));
-        }
-
-        sender.sendMessage(format("&8&m&l---&r &8&m&l---&r"));
+    private static boolean isPageNumber(String token) {
+        // Minecraft names cannot be all digits, so a numeric token is always a page;
+        // six digits keeps Integer.parseInt safe.
+        return token != null && token.matches("\\d{1,6}");
     }
 
     private void handleEditor(CommandSender sender, String[] args) {
@@ -775,7 +823,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (!Alkatraz.getNms().supportsGrimoireLectern()) {
-            sender.sendMessage(format("&cGrimoire lectern is not supported on this server version."));
+            sender.sendMessage(lang().get("commands.test_unsupported"));
             return;
         }
         Alkatraz.getNms().spawnGrimoireLectern(p);
@@ -824,19 +872,20 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(lang().get("commands.modifier_list_empty"));
             return;
         }
-        sender.sendMessage(format("&8&m&l---&r &d" + target.getName() + "'s Active Modifiers &8&m&l---"));
+        sender.sendMessage(lang().get("commands.modifier_list_header", "player", target.getName()));
         long now = System.currentTimeMillis();
         for (ModifierInstance mod : mods) {
             long remaining = mod.expiresAtMillis() == Long.MAX_VALUE
                     ? Long.MAX_VALUE
                     : Math.max(0L, mod.expiresAtMillis() - now);
-            String duration = remaining == Long.MAX_VALUE ? "permanent" : (remaining / 1000L) + "s";
-            sender.sendMessage(format("&7source=&f" + mod.source()
-                    + " &8| &7target=&f" + mod.statOrAttributeId()
-                    + " &8| &7operation=&f" + mod.operation()
-                    + " &8| &7amount=&f" + mod.amount()
-                    + " &8| &7duration=&f" + duration
-                    + " &8| &7type=&f" + mod.type()));
+            String duration = remaining == Long.MAX_VALUE ? lang().get("commands.duration_permanent") : (remaining / 1000L) + "s";
+            sender.sendMessage(lang().get("commands.modifier_line",
+                    "source", mod.source(),
+                    "target", mod.statOrAttributeId(),
+                    "operation", mod.operation(),
+                    "amount", String.valueOf(mod.amount()),
+                    "duration", duration,
+                    "type", mod.type()));
         }
     }
 
@@ -859,18 +908,19 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(lang().get("commands.effect_list_empty"));
             return;
         }
-        sender.sendMessage(format("&8&m&l---&r &d" + target.getName() + "'s Active Effects &8&m&l---"));
+        sender.sendMessage(lang().get("commands.effect_list_header", "player", target.getName()));
         long now = System.currentTimeMillis();
         for (ActiveEffect effect : effects) {
             long remaining = effect.expiresAtMillis() == Long.MAX_VALUE
                     ? Long.MAX_VALUE
                     : Math.max(0L, effect.expiresAtMillis() - now);
-            String duration = remaining == Long.MAX_VALUE ? "permanent" : (remaining / 1000L) + "s";
-            sender.sendMessage(format("&7source=&f" + effect.sourceSpellId()
-                    + " &8| &7kind=&f" + effect.kind()
-                    + " &8| &7duration=&f" + duration
-                    + " &8| &7circle=&f" + effect.sourceCircle()
-                    + " &8| &7element=&f" + effect.element()));
+            String duration = remaining == Long.MAX_VALUE ? lang().get("commands.duration_permanent") : (remaining / 1000L) + "s";
+            sender.sendMessage(lang().get("commands.effect_line",
+                    "source", effect.sourceSpellId(),
+                    "kind", effect.kind(),
+                    "duration", duration,
+                    "circle", effect.sourceCircle(),
+                    "element", effect.element()));
         }
     }
 
@@ -896,7 +946,9 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
                 if (idx < args.length) {
                     try {
                         multiplier = Double.parseDouble(args[idx++]);
-                    } catch (NumberFormatException ignored) {
+                    } catch (NumberFormatException e) {
+                        sender.sendMessage(lang().get("commands.booster_usage"));
+                        return;
                     }
                 }
                 if (target == null) {
@@ -940,12 +992,14 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
                 if (idx < args.length && isBoosterScope(args[idx])) {
                     scopeFilter = args[idx++].toLowerCase();
                 }
-                List<BoosterManager.Booster> boosters = BoosterManager.list(scopeFilter);                if (boosters.isEmpty()) {
+                List<BoosterManager.Booster> boosters = BoosterManager.list(scopeFilter);
+                if (boosters.isEmpty()) {
                     sender.sendMessage(lang().get("commands.booster_list_empty"));
                     return;
                 }
-                for (BoosterManager.Booster b : boosters) {                    sender.sendMessage(format("&7" + b.scope() + " &8| &f" + b.target()
-                            + " &8| &fx" + String.valueOf(b.multiplier())));
+                for (BoosterManager.Booster b : boosters) {
+                    sender.sendMessage(lang().get("commands.booster_line",
+                            "scope", b.scope(), "target", b.target(), "multiplier", String.valueOf(b.multiplier())));
                 }
             }
             default -> sender.sendMessage(lang().get("commands.booster_usage"));
@@ -958,25 +1012,25 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             return;
         }
         if (args.length < 2) {
-            sender.sendMessage(format("&cUsage: /alkatraz config show|validate [file|all]"));
+            sender.sendMessage(lang().get("commands.config_usage"));
             return;
         }
         switch (args[1].toLowerCase()) {
             case "show", "list" -> handleConfigShow(sender, args);
             case "validate" -> handleConfigValidate(sender, args);
             case "diagnose", "diagnostics" -> handleConfigDiagnose(sender, args);
-            default -> sender.sendMessage(format("&cUsage: /alkatraz config show|validate [file|all]"));
+            default -> sender.sendMessage(lang().get("commands.config_usage"));
         }
     }
 
     private void handleConfigShow(CommandSender sender, String[] args) {
         if (args.length == 2) {
-            sender.sendMessage(format("&8&m&l---&r &dConfig files &8&m&l---"));
+            sender.sendMessage(lang().get("commands.config_files_header"));
             List<String> names = new java.util.ArrayList<>(ConfigManager.getConfigs().keySet());
             names.addAll(ConfigManager.getDefaultConfigs().keySet());
             names = names.stream().distinct().sorted().collect(Collectors.toList());
             for (String name : names) sender.sendMessage(format("&7" + name));
-            sender.sendMessage(format("&7Use &f/alkatraz config show <file>"));
+            sender.sendMessage(lang().get("commands.config_files_hint"));
             return;
         }
         String name = args[2];
@@ -984,18 +1038,20 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         try {
             yml = ConfigManager.getConfig(name).get();
         } catch (Exception e) {
-            sender.sendMessage(format("&cCould not load &f" + name + "&c: " + e.getMessage()));
+            sender.sendMessage(lang().get("commands.config_load_error", "file", name, "error", String.valueOf(e.getMessage())));
             return;
         }
         if (yml == null) {
-            sender.sendMessage(format("&cConfig not found: &f" + name));
+            sender.sendMessage(lang().get("commands.config_not_found", "file", name));
             return;
         }
-        sender.sendMessage(format("&8&m&l---&r &d" + name + " &8&m&l---"));
-        sender.sendMessage(format("&7top-level keys: &f" + yml.getKeys(false).size()));
+        sender.sendMessage(lang().get("commands.config_file_header", "file", name));
+        sender.sendMessage(lang().get("commands.config_key_count", "count", String.valueOf(yml.getKeys(false).size())));
         for (String key : yml.getKeys(false)) {
-            String type = yml.isConfigurationSection(key) ? "section" : "value";
-            sender.sendMessage(format("&7- &f" + key + " &8(" + type + "&8)"));
+            String type = yml.isConfigurationSection(key)
+                    ? lang().get("commands.config_type_section")
+                    : lang().get("commands.config_type_value");
+            sender.sendMessage(lang().get("commands.config_key_line", "key", key, "type", type));
         }
     }
 
@@ -1011,7 +1067,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             names = List.of(target);
         }
         int issueCount = 0;
-        sender.sendMessage(format("&8&m&l---&r &dConfig validation &8&m&l---"));
+        sender.sendMessage(lang().get("commands.config_validation_header"));
         for (String name : names) {
             try {
                 org.bukkit.configuration.file.YamlConfiguration yml = ConfigManager.getConfig(name).reload().get();
@@ -1022,21 +1078,22 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
                     for (String key : def.getKeys(false)) {
                         if (!yml.isSet(key)) {
                             warnings++;
-                            sender.sendMessage(format("&e" + name + "&7: missing key &f" + key));
+                            sender.sendMessage(lang().get("commands.config_missing_key", "file", name, "key", key));
                         }
                     }
                 }
                 issueCount += warnings;
-                sender.sendMessage((warnings == 0
-                        ? format("&a" + name + "&7: OK (" + yml.getKeys(false).size() + " top-level keys)")
-                        : format("&e" + name + "&7: " + warnings + " warning(s)")));
+                sender.sendMessage(warnings == 0
+                        ? lang().get("commands.config_file_ok", "file", name, "count", String.valueOf(yml.getKeys(false).size()))
+                        : lang().get("commands.config_file_warnings", "file", name, "count", String.valueOf(warnings)));
             } catch (Exception e) {
                 issueCount++;
-                sender.sendMessage(format("&c" + name + "&7: ERROR " + e.getMessage()));
+                sender.sendMessage(lang().get("commands.config_file_error", "file", name, "error", String.valueOf(e.getMessage())));
             }
         }
-        sender.sendMessage(issueCount == 0 ? format("&aValidation complete: no issues found")
-                : format("&eValidation complete: " + issueCount + " issue(s) reported"));
+        sender.sendMessage(issueCount == 0
+                ? lang().get("commands.config_validation_ok")
+                : lang().get("commands.config_validation_issues", "count", String.valueOf(issueCount)));
     }
 
     private void handleConfigDiagnose(CommandSender sender, String[] args) {
@@ -1048,7 +1105,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(lang().get("commands.no_permission"));
             return;
         }
-        sender.sendMessage(format("&8&m&l---&r &dAlkatraz diagnostics &8&m&l---"));
+        sender.sendMessage(lang().get("commands.diagnostics_header"));
         for (String line : me.nagasonic.alkatraz.util.PluginDiagnostics.run()) {
             sender.sendMessage(format(line));
         }
@@ -1060,7 +1117,9 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         return t.equals("world") || t.equals("worlds") || t.equals("group") || t.equals("groups");
     }
 
-    private Player resolvePlayer(CommandSender sender, String[] args, int argIndex) {        if (args.length > argIndex) {            Player p = Bukkit.getPlayerExact(args[argIndex]);
+    private Player resolvePlayer(CommandSender sender, String[] args, int argIndex) {
+        if (args.length > argIndex) {
+            Player p = Bukkit.getPlayerExact(args[argIndex]);
             if (p == null) {
                 sender.sendMessage(lang().get("commands.player_not_found", "name", args[argIndex]));
             }
@@ -1088,6 +1147,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             case "mastery" -> tabMastery(sender, args);
             case "stats" -> tabStats(sender, args);
             case "castmode", "mode" -> tabCastMode(sender, args);
+            case "teleportconsent", "tpconsent" -> List.of();
             case "summon" -> tabSummon(sender, args);
             case "equipment", "eq" -> List.of();
             case "profile" -> tabProfile(sender, args);
@@ -1095,7 +1155,10 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             case "editor" -> List.of();
             case "modifier" -> tabModifier(sender, args);
             case "effect", "effects" -> tabEffect(sender, args);
-            case "booster" -> tabBooster(sender, args);            case "config" -> tabConfig(sender, args);            case "diagnostics", "diagnose", "diag" -> tabDiagnostics(sender, args);            case "test" -> tabTest(sender, args);            default -> List.of();
+            case "booster" -> tabBooster(sender, args);
+            case "config" -> tabConfig(sender, args);
+            case "diagnostics", "diagnose", "diag" -> tabDiagnostics(sender, args);
+            default -> List.of();
         };
     }
 
@@ -1119,12 +1182,19 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             list.add("diagnose");
             list.add("diag");
         }
-        list.add("stats");        list.add("profile");
+        list.add("stats");
+        list.add("profile");
         list.add("castmode");
         list.add("mode");
+        list.add("teleportconsent");
+        list.add("tpconsent");
         list.add("equipment");
         list.add("eq");
-        if (Permission.hasPermission(sender, Permission.COMMAND_DEBUG)) list.add("test");
+        if (Permission.hasPermission(sender, Permission.COMMAND_DEBUG)) {
+            list.add("effect");
+            list.add("test");
+            list.add("gencode");
+        }
         return list;
     }
 
@@ -1188,8 +1258,27 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
     private List<String> tabProfile(CommandSender sender, String[] args) {
         // Execution allows self without a permission but others only with COMMAND_PROFILE;
         // completion must not leak online names to senders who could not view them.
-        if (args.length == 2 && Permission.hasPermission(sender, Permission.COMMAND_PROFILE)) return playerNames();
+        if (args.length == 2) {
+            List<String> completions = new java.util.ArrayList<>();
+            if (sender instanceof Player self) completions.addAll(pageNumbers(self));
+            if (Permission.hasPermission(sender, Permission.COMMAND_PROFILE)) completions.addAll(playerNames());
+            return completions;
+        }
+        if (args.length == 3) {
+            Player target = Bukkit.getPlayerExact(args[1]);
+            if (target != null && (sender == target || Permission.hasPermission(sender, Permission.COMMAND_PROFILE))) {
+                return pageNumbers(target);
+            }
+        }
         return List.of();
+    }
+
+    private List<String> pageNumbers(Player target) {
+        MagicProfile profile = ProfileManager.getOrLoadProfile(target.getUniqueId(), MagicProfile.class);
+        int total = new ProfilePages(key -> lang().get(key)).build(profile).size();
+        List<String> numbers = new java.util.ArrayList<>(total);
+        for (int i = 1; i <= total; i++) numbers.add(String.valueOf(i));
+        return numbers;
     }
 
     private List<String> tabStats(CommandSender sender, String[] args) {
@@ -1198,13 +1287,9 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
     }
 
 
-    private List<String> tabTest(CommandSender sender, String[] args) {
-        return List.of();
-    }
-
     private List<String> tabConfig(CommandSender sender, String[] args) {
         if (!Permission.hasPermission(sender, Permission.COMMAND_CONFIG)) return List.of();
-        if (args.length == 2) return List.of("show", "validate");
+        if (args.length == 2) return List.of("show", "validate", "diagnose");
         if (args.length == 3) {
             if (args[1].equalsIgnoreCase("validate") || args[1].equalsIgnoreCase("show")) {
                 List<String> names = new java.util.ArrayList<>(ConfigManager.getConfigs().keySet());
@@ -1230,24 +1315,18 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         return switch (args.length) {
             case 2 -> List.of("revoke", "list", "inspect", "show");
             case 3 -> switch (args[1].toLowerCase()) {
-                case "grant" -> modifierIds();
                 case "revoke" -> List.of();
                 case "list", "inspect", "show" -> playerNames();
                 default -> List.of();
             };
             case 4 -> switch (args[1].toLowerCase()) {
-                case "grant", "revoke" -> playerNames();
+                case "revoke" -> playerNames();
                 default -> List.of();
             };
             default -> List.of();
         };
     }
 
-    private List<String> modifierIds() {
-        var mods = ModifierConfig.getModifiers();
-        if (mods == null) return List.of();
-        return new java.util.ArrayList<>(mods.getKeys(false));
-    }
     private List<String> tabBooster(CommandSender sender, String[] args) {
         if (!Permission.hasPermission(sender, Permission.COMMAND_BOOSTER)) return List.of();
         return switch (args.length) {
@@ -1265,7 +1344,8 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         };
     }
 
-    private List<String> tabEffect(CommandSender sender, String[] args) {        if (!Permission.hasPermission(sender, Permission.COMMAND_DEBUG)) return List.of();
+    private List<String> tabEffect(CommandSender sender, String[] args) {
+        if (!Permission.hasPermission(sender, Permission.COMMAND_DEBUG)) return List.of();
         if (args.length == 2) return playerNames();
         if (args.length == 3 && ("list".equals(args[1].toLowerCase())
                 || "inspect".equals(args[1].toLowerCase())
@@ -1313,9 +1393,5 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         spellIdCache = SpellRegistry.getAllSpells().values().stream().map(Spell::getId).collect(Collectors.toList());
         magicMobIdCache = Arrays.stream(MagicEntityType.values()).map(MagicEntityType::getId).collect(Collectors.toList());
         giveItemIdCache = null;
-    }
-
-    private static String decimal(double value) {
-        return String.format(Locale.ROOT, "%.1f", value);
     }
 }
