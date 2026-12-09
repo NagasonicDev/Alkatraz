@@ -18,6 +18,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.item.ItemStack;
 import org.bukkit.Location;
 import org.bukkit.craftbukkit.entity.CraftEntity;
@@ -132,16 +133,41 @@ public final class NMS_v26_R1 implements NMS {
     @Override
     public void wipeGoals(Object nativeMob) {
         Mob mob = (Mob) nativeMob;
-        mob.goalSelector.removeAllGoals(g -> true);
-        mob.targetSelector.removeAllGoals(g -> true);
+        goalSelector(mob).removeAllGoals(g -> true);
+        targetSelector(mob).removeAllGoals(g -> true);
     }
 
     @Override
     public void addGoal(Object nativeMob, Object nativeGoal, int priority, boolean target) {
         Mob mob = (Mob) nativeMob;
         Goal goal = (Goal) nativeGoal;
-        if (target) mob.targetSelector.addGoal(priority, goal);
-        else mob.goalSelector.addGoal(priority, goal);
+        if (target) targetSelector(mob).addGoal(priority, goal);
+        else goalSelector(mob).addGoal(priority, goal);
+    }
+
+    // Paper keeps Mob.goalSelector/targetSelector protected (Spigot widens them);
+    // direct access throws IllegalAccessError on Paper, so read them reflectively.
+    private static final java.lang.reflect.Field GOAL_SELECTOR = selectorField("goalSelector");
+    private static final java.lang.reflect.Field TARGET_SELECTOR = selectorField("targetSelector");
+
+    private static java.lang.reflect.Field selectorField(String name) {
+        try {
+            java.lang.reflect.Field f = Mob.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Mob." + name + " not found", e);
+        }
+    }
+
+    private static GoalSelector goalSelector(Mob mob) {
+        try { return (GoalSelector) GOAL_SELECTOR.get(mob); }
+        catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
+
+    private static GoalSelector targetSelector(Mob mob) {
+        try { return (GoalSelector) TARGET_SELECTOR.get(mob); }
+        catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
     @Override

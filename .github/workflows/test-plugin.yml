@@ -372,9 +372,10 @@ jobs:
 
             # Show the failed assertions and the server log around each one
             if [ "$FAIL" -gt 0 ]; then
-              SECTIONS=$(sed -n '/^SECTIONS:/,/^$/p' "$f" | grep -v '^SECTIONS:' | grep -v '^$' || true)
+              # Cap what lands in the step summary (1MB limit); full text stays in the artifacts.
+              SECTIONS=$(sed -n '/^SECTIONS:/,/^$/p' "$f" | grep -v '^SECTIONS:' | grep -v '^$' | head -n 40 || true)
               FAILED=$(awk '/^FAILED:/{f=1;next} /^LOG_SNAPSHOTS:/{f=0} f' "$f" | grep -v '^$' || true)
-              LOG_SNAPS=$(awk '/^LOG_SNAPSHOTS:/{f=1;next} f' "$f" || true)
+              LOG_SNAPS=$(awk '/^LOG_SNAPSHOTS:/{f=1;next} f' "$f" | head -n 80 || true)
 
               # Annotations: one per failed assertion so the error list is actionable
               if [ -n "$FAILED" ]; then
@@ -399,7 +400,7 @@ jobs:
                 if [ -n "$FAILED" ]; then
                   echo "**Failed assertions:**" >> "$GITHUB_STEP_SUMMARY"
                   echo '```' >> "$GITHUB_STEP_SUMMARY"
-                  echo "$FAILED" >> "$GITHUB_STEP_SUMMARY"
+                  printf '%s\n' "$FAILED" | head -n 60 >> "$GITHUB_STEP_SUMMARY"
                   echo '```' >> "$GITHUB_STEP_SUMMARY"
                   echo "" >> "$GITHUB_STEP_SUMMARY"
                 fi
@@ -442,8 +443,9 @@ jobs:
             TOTAL_ERR=$((TOTAL_ERR + COUNT))
             echo "### ❌ ${NAME} — ${COUNT} error(s)" >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
-            cat "$f" >> "$GITHUB_STEP_SUMMARY"
+            head -n 60 "$f" >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
+            if [ "$COUNT" -gt 60 ]; then echo "_…and $((COUNT - 60)) more error(s), see alerts artifact_" >> "$GITHUB_STEP_SUMMARY"; fi
             echo "" >> "$GITHUB_STEP_SUMMARY"
 
             while IFS= read -r line; do
@@ -461,8 +463,9 @@ jobs:
             TOTAL_WARN=$((TOTAL_WARN + COUNT))
             echo "### ⚠️ ${NAME} — ${COUNT} warning(s)" >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
-            cat "$f" >> "$GITHUB_STEP_SUMMARY"
+            head -n 60 "$f" >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
+            if [ "$COUNT" -gt 60 ]; then echo "_…and $((COUNT - 60)) more warning(s), see alerts artifact_" >> "$GITHUB_STEP_SUMMARY"; fi
             echo "" >> "$GITHUB_STEP_SUMMARY"
 
             while IFS= read -r line; do

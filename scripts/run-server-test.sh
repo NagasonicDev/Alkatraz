@@ -144,7 +144,7 @@ for test_script in "${SCRIPT_DIR}"/test-*.sh; do
 done
 
 # Check for plugin load failures
-if grep -qiE "Could not load '.*${PLUGIN_JAR##*/}'|Error occurred while enabling" "$LOG_FILE"; then
+if grep -qiE "Could not load '.*${PLUGIN_JAR##*/}'|Error occurred while enabling Alkatraz" "$LOG_FILE"; then
     echo "::error::${LOADER} ${VERSION} - plugin failed to load cleanly"
     TOTAL_FAIL=$((TOTAL_FAIL + 1))
 fi

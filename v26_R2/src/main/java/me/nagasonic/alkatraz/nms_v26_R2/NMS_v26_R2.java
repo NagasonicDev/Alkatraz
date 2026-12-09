@@ -147,12 +147,29 @@ public final class NMS_v26_R2 implements NMS {
         else goalSelector(mob).addGoal(priority, goal);
     }
 
+    // Paper keeps Mob.goalSelector/targetSelector protected (Spigot widens them);
+    // direct access throws IllegalAccessError on Paper, so read them reflectively.
+    private static final java.lang.reflect.Field GOAL_SELECTOR = selectorField("goalSelector");
+    private static final java.lang.reflect.Field TARGET_SELECTOR = selectorField("targetSelector");
+
+    private static java.lang.reflect.Field selectorField(String name) {
+        try {
+            java.lang.reflect.Field f = Mob.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Mob." + name + " not found", e);
+        }
+    }
+
     private static GoalSelector goalSelector(Mob mob) {
-        return mob.goalSelector;
+        try { return (GoalSelector) GOAL_SELECTOR.get(mob); }
+        catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
     private static GoalSelector targetSelector(Mob mob) {
-        return mob.targetSelector;
+        try { return (GoalSelector) TARGET_SELECTOR.get(mob); }
+        catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
 
