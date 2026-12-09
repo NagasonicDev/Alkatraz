@@ -4,10 +4,12 @@ import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.magic.definition.ItemDefinition;
 import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.api.magic.instance.MagicItemInstance;
+import me.nagasonic.alkatraz.api.magic.registry.MagicItemRegistries;
 import me.nagasonic.alkatraz.api.magic.registry.MagicKeys;
 import me.nagasonic.alkatraz.gui.Menu;
 import me.nagasonic.alkatraz.gui.implementation.RecipeDetailMenu;
 import me.nagasonic.alkatraz.gui.implementation.recipe.RecipeListMenu;
+import me.nagasonic.alkatraz.items.magic.MagicItemBootstrap;
 import me.nagasonic.alkatraz.items.magic.itemstack.MagicItemStack;
 import me.nagasonic.alkatraz.items.magic.recipe.AlkatrazRecipe;
 import me.nagasonic.alkatraz.items.magic.recipe.RecipeCategory;
@@ -245,9 +247,15 @@ public class ItemDetailMenu extends Menu {
         needsSave = false;
         viewer.sendMessage(ColorFormat.format("&aSaved changes to &f" + defKey + "&a."));
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.0f);
-        Alkatraz.getInstance().getServer().dispatchCommand(
-                Alkatraz.getInstance().getServer().getConsoleSender(), "alkatraz reload");
-        refresh();
+        MagicItemBootstrap.reload();
+        // Reopen with the fresh definition for this viewer only; a full
+        // "alkatraz reload" would close every menu (including this one).
+        var fresh = MagicItemRegistries.ITEM_DEFINITIONS.get(definition.getKey());
+        if (fresh.isPresent()) {
+            new ItemDetailMenu(viewer, fresh.get(), defKey, sourceRecipe).open();
+        } else {
+            refresh();
+        }
     }
 
     private void handleReload() {

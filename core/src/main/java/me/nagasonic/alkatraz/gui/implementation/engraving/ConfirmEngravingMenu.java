@@ -71,13 +71,13 @@ public class ConfirmEngravingMenu extends Menu {
                 ? displayMeta.getLore()
                 : new ArrayList<>();
         lore.add("");
-        lore.add(ColorFormat.format("&7Will receive this engraving."));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_target_lore")));
         return ItemBuilder.of(display).rawLore(lore).build();
     }
 
     private ItemStack createRuneDisplay(EngravingSession session) {
         List<String> lore = new ArrayList<>();
-        lore.add(ColorFormat.format("&8Trigger: &f" + triggerName(session.selectedTriggerKey())));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_trigger", "trigger", triggerName(session.selectedTriggerKey()))));
 
         MagicItemRegistries.ENGRAVING_DEFINITIONS.get(session.selectedEngravingKey()).ifPresent(def ->
                 LoreFormatter.engravingBlock(def, session.selectedTriggerKey())
@@ -90,7 +90,7 @@ public class ConfirmEngravingMenu extends Menu {
 
         String engName = MagicItemRegistries.ENGRAVING_DEFINITIONS.get(session.selectedEngravingKey())
                 .map(def -> StringUtils.prettifyKey(def.getKey().getKey()))
-                .orElse("Unknown");
+                .orElse(lang().get("engraving.unknown_engraving"));
         return ItemBuilder.of(Material.ENCHANTED_BOOK).name("&6" + engName).rawLore(lore).build();
     }
 
@@ -100,13 +100,13 @@ public class ConfirmEngravingMenu extends Menu {
         int currentMana = profile != null ? (int) profile.getMana() : 0;
 
         List<String> lore = new ArrayList<>();
-        lore.add(ColorFormat.format("&7This attempt costs:"));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_mana_costs")));
         lore.add("");
-        lore.add(ColorFormat.format("&8• &b" + manaCost + " &7mana"));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_mana_amount", "cost", manaCost)));
         lore.add("");
-        lore.add(ColorFormat.format("&7You have: &b" + currentMana + " &7mana"));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_mana_available", "available", currentMana)));
         return ItemBuilder.of(Material.ENDER_PEARL)
-                .name("&bMana Cost")
+                .name(lang().get("engraving.confirm_mana_title"))
                 .guiModel("engrave_mana")
                 .rawLore(lore)
                 .build();
@@ -115,13 +115,13 @@ public class ConfirmEngravingMenu extends Menu {
     private ItemStack createSuccessPanel() {
         int percent = successPercent();
         List<String> lore = new ArrayList<>();
-        lore.add(ColorFormat.format("&7Chance the engraving is applied:"));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_success_lore")));
         lore.add("");
-        lore.add(ColorFormat.format("&a" + percent + "%"));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_success_percent", "percent", percent)));
         lore.add("");
-        lore.add(ColorFormat.format("&7The engraving is added to the item."));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_success_detail")));
         return ItemBuilder.of(Material.GREEN_DYE)
-                .name("&aSuccess Chance")
+                .name(lang().get("engraving.confirm_success_title"))
                 .guiModel("engrave_success")
                 .rawLore(lore)
                 .build();
@@ -130,13 +130,13 @@ public class ConfirmEngravingMenu extends Menu {
     private ItemStack createFailurePanel() {
         int percent = 100 - successPercent();
         List<String> lore = new ArrayList<>();
-        lore.add(ColorFormat.format("&7Chance the attempt fails:"));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_failure_lore")));
         lore.add("");
-        lore.add(ColorFormat.format("&c" + percent + "%"));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_failure_percent", "percent", percent)));
         lore.add("");
-        lore.add(ColorFormat.format("&7On failure the rune &fand mana &7are lost."));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_failure_detail")));
         return ItemBuilder.of(Material.RED_CONCRETE)
-                .name("&cFailure Chance")
+                .name(lang().get("engraving.confirm_failure_title"))
                 .guiModel("engrave_failure")
                 .rawLore(lore)
                 .build();
@@ -147,14 +147,14 @@ public class ConfirmEngravingMenu extends Menu {
         String runeName = runeName(session);
 
         List<String> lore = new ArrayList<>();
-        lore.add(ColorFormat.format("&7Consumes:"));
-        lore.add(ColorFormat.format("&8• &f1x &6" + runeName));
-        lore.add(ColorFormat.format("&8• &b" + manaCost + " &7mana"));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_consumes")));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_consumes_rune", "rune", runeName)));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_mana_amount", "cost", manaCost)));
         lore.add("");
-        lore.add(ColorFormat.format("&7Success chance: &a" + successPercent() + "%"));
-        lore.add(ColorFormat.format("&7Failure: &c" + (100 - successPercent()) + "% &8(rune lost)"));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_success_chance_line", "percent", successPercent())));
+        lore.add(ColorFormat.format(lang().get("engraving.confirm_failure_chance_line", "percent", 100 - successPercent())));
         return ItemBuilder.of(Material.LIME_CONCRETE)
-                .name("&aConfirm Engraving")
+                .name(lang().get("engraving.confirm_title"))
                 .rawLore(lore)
                 .guiModel("confirm_button")
                 .build();
@@ -162,8 +162,8 @@ public class ConfirmEngravingMenu extends Menu {
 
     private ItemStack createCancelButton() {
         return ItemBuilder.of(Material.BARRIER)
-                .name("&cCancel")
-                .lore("&7Return to the engraving table.")
+                .name(lang().get("common.cancel"))
+                .lore(lang().get("engraving.confirm_cancel_lore"))
                 .guiModel("cancel_button")
                 .build();
     }
@@ -204,8 +204,8 @@ public class ConfirmEngravingMenu extends Menu {
     }
 
     private static String triggerName(NamespacedKey triggerKey) {
-        if (triggerKey == null) return "?";
-        if (triggerKey.equals(MagicKeys.alkatraz("passive"))) return "Passive";
+        if (triggerKey == null) return lang().get("engraving.trigger_unknown");
+        if (triggerKey.equals(MagicKeys.alkatraz("passive"))) return lang().get("engraving.trigger_passive");
         return StringUtils.prettifyKey(triggerKey.getKey());
     }
 
@@ -217,6 +217,6 @@ public class ConfirmEngravingMenu extends Menu {
         }
         return MagicItemRegistries.ENGRAVING_DEFINITIONS.get(session.selectedEngravingKey())
                 .map(def -> StringUtils.prettifyKey(def.getKey().getKey()))
-                .orElse("Unknown");
+                .orElse(lang().get("engraving.unknown_engraving"));
     }
 }

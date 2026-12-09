@@ -7,7 +7,6 @@ resource_pack:
   url: ""  # URL for automatic resource pack download
   hash: "" # SHA-1 hash for resource pack verification
   prompt: "Alkatraz Texture Pack"
-  message: "&aPlease download and install the Alkatraz texture pack for full visual experience!"
 
 # ASCII codes for menu titles and special characters
 # These use Unicode Private Use Area (PUA) characters

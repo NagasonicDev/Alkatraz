@@ -1,6 +1,6 @@
 package me.nagasonic.alkatraz.items.magic.adapter;
 
-import me.nagasonic.alkatraz.hooks.WorldGuardBridge;
+import me.nagasonic.alkatraz.hooks.WorldGuardHook;
 import me.nagasonic.alkatraz.items.magic.trigger.TriggerDispatch;
 import me.nagasonic.alkatraz.items.magic.trigger.TriggerPipeline;
 import org.bukkit.Location;
@@ -27,14 +27,14 @@ public final class WorldGuardTriggerListener implements Listener {
     private static final org.bukkit.NamespacedKey REGION_ENTER = TriggerPipeline.boundKey("on_region_enter");
     private static final org.bukkit.NamespacedKey REGION_LEAVE = TriggerPipeline.boundKey("on_region_leave");
 
-    private final WorldGuardBridge bridge = WorldGuardBridge.getInstance();
+    private final WorldGuardHook hook = WorldGuardHook.getInstance();
     private final Map<UUID, Set<String>> lastRegions = new ConcurrentHashMap<>();
 
     /**
-     * {@link WorldGuardBridge#regionsAt(Location)} costs several reflective {@code Method.invoke}
-     * calls plus collection allocations, and would otherwise run for every block change even
-     * when no definition declares a region trigger. {@code isBound} fails open, so this keeps
-     * the pre-existing behaviour whenever the bound-trigger index is unavailable.
+     * {@link WorldGuardHook#regionsAt(Location)} costs a region query plus collection
+     * allocations, and would otherwise run for every block change even when no definition
+     * declares a region trigger. {@code isBound} fails open, so this keeps the pre-existing
+     * behaviour whenever the bound-trigger index is unavailable.
      */
     private static boolean regionTriggersBound() {
         return TriggerPipeline.isBound(REGION_ENTER) || TriggerPipeline.isBound(REGION_LEAVE);
@@ -42,7 +42,7 @@ public final class WorldGuardTriggerListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
-        if (!bridge.isPresent()) return;
+        if (!hook.isPresent()) return;
         if (!regionTriggersBound()) return;
         Player player = event.getPlayer();
         Location to = event.getTo();
@@ -50,7 +50,7 @@ public final class WorldGuardTriggerListener implements Listener {
         Location from = event.getFrom();
         if (sameBlock(from, to)) return;
 
-        Set<String> current = bridge.regionsAt(to);
+        Set<String> current = hook.regionsAt(to);
         Set<String> previous = lastRegions.getOrDefault(player.getUniqueId(), Set.of());
 
         Map<String, Object> params = new HashMap<>();

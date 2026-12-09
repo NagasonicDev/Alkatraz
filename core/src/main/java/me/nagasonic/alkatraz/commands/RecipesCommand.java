@@ -115,8 +115,7 @@ public class RecipesCommand implements CommandExecutor, TabCompleter {
             return;
         }
         RecipeRegistry.reload();
-        cachedRecipeIds = null;
-        cachedRecipeIdCount = -1;
+        invalidateRecipeIdCache();
         int count = RecipeRegistry.getAll().size();
         sender.sendMessage(lang().get("recipes.commands.reload", "count", String.valueOf(count)));
     }
@@ -178,6 +177,12 @@ public class RecipesCommand implements CommandExecutor, TabCompleter {
         if (Permission.hasPermission(sender, Permission.COMMAND_RECIPE_CHECK)) list.add("check");
         if (Permission.hasPermission(sender, Permission.COMMAND_RECIPE_RELOAD)) list.add("reload");
         return list;
+    }
+
+    /** Drops the completion cache; call after any recipe reload so same-count replacements are not stale. */
+    public static void invalidateRecipeIdCache() {
+        cachedRecipeIds = null;
+        cachedRecipeIdCount = -1;
     }
 
     private List<String> recipeIds() {

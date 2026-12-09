@@ -138,6 +138,10 @@ public class MenuListener implements Listener {
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
+        Menu activeMenu = Menu.getActiveMenu(event.getPlayer());
+        Menu.removeActiveMenu(event.getPlayer());
+        if (activeMenu != null) activeMenu.onClose();
+        // Submenu onClose may reopen its parent; a quitting player must not stay registered.
         Menu.removeActiveMenu(event.getPlayer());
         EquipmentMenu.clearPending(event.getPlayer());
         EditorSession.remove(uuid);

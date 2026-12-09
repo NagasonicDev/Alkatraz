@@ -145,7 +145,8 @@ public class EngravingTableMenu extends Menu {
 
     private ItemStack createEngravingDisplay(Engraving engraving, int index) {
         String engName = MagicItemRegistries.ENGRAVING_DEFINITIONS.get(engraving.engravingKey())
-                .map(def -> StringUtils.prettifyKey(def.getKey().getKey())).orElse("Unknown");
+                .map(def -> StringUtils.prettifyKey(def.getKey().getKey()))
+                .orElse(lang().get("engraving.unknown_engraving"));
 
         List<String> lore = new ArrayList<>();
         MagicItemRegistries.ENGRAVING_DEFINITIONS.get(engraving.engravingKey()).ifPresent(def ->
@@ -180,7 +181,7 @@ public class EngravingTableMenu extends Menu {
     private ItemStack createBackButton() {
         ItemStack item = ItemBuilder.of(Material.BARRIER)
                 .name(lang().get("common.back"))
-                .lore("&7Return to Arcane Table")
+                .lore(lang().get("engraving.back_lore"))
                 .build();
         setMenuData(item, "action", "back");
         return item;
@@ -256,19 +257,19 @@ public class EngravingTableMenu extends Menu {
 
     private void handleRuneClick(InventoryClickEvent event, ItemStack runeStack) {
         if (targetInstance.engravings().size() >= maxEngravings) {
-            viewer.sendMessage(ColorFormat.format("&cEngraving slots are full! Unequip one first."));
+            viewer.sendMessage(lang().get("engraving.slots_full_unequip"));
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             return;
         }
 
         Optional<NamespacedKey> engravingKey = MagicItemStack.readEngravingKey(runeStack);
         if (engravingKey.isEmpty()) {
-            viewer.sendMessage(ColorFormat.format("&cInvalid engraving item."));
+            viewer.sendMessage(lang().get("engraving.invalid_rune_item"));
             return;
         }
 
         if (MagicItemRegistries.ENGRAVING_DEFINITIONS.get(engravingKey.get()).isEmpty()) {
-            viewer.sendMessage(ColorFormat.format("&cUnknown engraving type."));
+            viewer.sendMessage(lang().get("engraving.unknown_type"));
             return;
         }
 
@@ -285,7 +286,7 @@ public class EngravingTableMenu extends Menu {
         if (!allowedTypes.isEmpty()) {
             Set<String> targetTypes = ItemTypeMapper.getTypes(targetStack.getType());
             if (Collections.disjoint(allowedTypes, targetTypes)) {
-                viewer.sendMessage(ColorFormat.format("&cThis rune cannot be applied to that item type."));
+                viewer.sendMessage(lang().get("engraving.wrong_item_type"));
                 viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
                 return;
             }
@@ -315,7 +316,7 @@ public class EngravingTableMenu extends Menu {
         targetInstance.setEngravings(updated);
         MagicItemStack.writeInstance(targetStack, targetInstance);
 
-        viewer.sendMessage(ColorFormat.format("&cUnequipped: &f" + removed.engravingKey().getKey()));
+        viewer.sendMessage(lang().get("engraving.unequipped", "value", removed.engravingKey().getKey()));
         viewer.playSound(viewer.getLocation(), Sound.ENTITY_ITEM_BREAK, 1.0f, 1.0f);
         refresh();
     }
@@ -334,7 +335,7 @@ public class EngravingTableMenu extends Menu {
         Object rawMax = session.targetDefinition().staticConfig().get("max_engravings");
         int maxEngravings = parseMaxEngravings(rawMax);
         if (currentEngravings >= maxEngravings) {
-            viewer.sendMessage(ColorFormat.format("&cEngraving slots are full!"));
+            viewer.sendMessage(lang().get("engraving.slots_full"));
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             return false;
         }
@@ -344,7 +345,7 @@ public class EngravingTableMenu extends Menu {
         MagicProfile profile = ProfileManager.getProfile(viewer.getUniqueId(), MagicProfile.class);
         if (profile == null) return false;
         if (profile.getMana() < manaCost) {
-            viewer.sendMessage(ColorFormat.format("&cNot enough mana! Need &b" + manaCost + " &cmana, you have &b" + (int) profile.getMana()));
+            viewer.sendMessage(lang().get("engraving.not_enough_mana", "cost", manaCost, "available", (int) profile.getMana()));
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             return false;
         }
@@ -356,7 +357,7 @@ public class EngravingTableMenu extends Menu {
             if (invItem != null && invItem.isSimilar(session.targetStack())) { targetPresent = true; break; }
         }
         if (!targetPresent) {
-            viewer.sendMessage(ColorFormat.format("&cThat item is no longer in your inventory."));
+            viewer.sendMessage(lang().get("engraving.target_missing"));
             return false;
         }
 
@@ -372,7 +373,7 @@ public class EngravingTableMenu extends Menu {
             }
         }
         if (runeSlot < 0) {
-            viewer.sendMessage(ColorFormat.format("&cThat rune is no longer in your inventory."));
+            viewer.sendMessage(lang().get("engraving.rune_missing"));
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             return false;
         }
@@ -392,7 +393,7 @@ public class EngravingTableMenu extends Menu {
         Engraving engraving = new Engraving(session.selectedEngravingKey(), session.selectedTriggerKey());
 
         if (ThreadLocalRandom.current().nextDouble() >= SUCCESS_CHANCE) {
-            viewer.sendMessage(ColorFormat.format("&cThe engraving failed! The rune was consumed."));
+            viewer.sendMessage(lang().get("engraving.failed"));
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
             ItemStack stack = session.targetStack();
             MagicItemInstance instance = session.targetInstance();
@@ -405,9 +406,10 @@ public class EngravingTableMenu extends Menu {
         session.targetInstance().addEngraving(engraving);
         MagicItemStack.writeInstance(session.targetStack(), session.targetInstance());
 
-        viewer.sendMessage(ColorFormat.format("&aInstalled engraving: &f"
-                + session.selectedEngravingKey().getKey() + " &8(" + session.selectedTriggerKey().getKey() + ")"));
-        viewer.sendMessage(ColorFormat.format("&aUsed &b" + manaCost + " &amana."));
+        viewer.sendMessage(lang().get("engraving.installed",
+                "engraving", session.selectedEngravingKey().getKey(),
+                "trigger", session.selectedTriggerKey().getKey()));
+        viewer.sendMessage(lang().get("engraving.mana_used", "cost", manaCost));
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.0f);
 
         ItemStack stack = session.targetStack();

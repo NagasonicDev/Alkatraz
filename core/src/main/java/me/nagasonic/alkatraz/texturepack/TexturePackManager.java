@@ -67,19 +67,16 @@ public class TexturePackManager {
     private static String resourcePackUrl = "";
     private static String resourcePackHash = "";
     private static String resourcePackPrompt = "";
-    private static String resourcePackMessage = "";
 
     private static void loadResourcePackSettings() {
         resourcePackUrl = config.getString("resource_pack.url", "");
         resourcePackHash = config.getString("resource_pack.hash", "");
         resourcePackPrompt = config.getString("resource_pack.prompt", "");
-        resourcePackMessage = config.getString("resource_pack.message", "");
     }
 
     public static String getResourcePackUrl() { return resourcePackUrl; }
     public static String getResourcePackHash() { return resourcePackHash; }
     public static String getResourcePackPrompt() { return resourcePackPrompt; }
-    public static String getResourcePackMessage() { return resourcePackMessage; }
     
     private static void loadAsciiCodes() {
         // Jar defaults first so a stale on-disk texturepack.yml still gets new menu glyphs.
@@ -148,10 +145,16 @@ public class TexturePackManager {
     }
 
     private static void loadConnectorCMDs() {
-        ConfigurationSection section = config.getConfigurationSection("connector_textures");
+        loadConnectorCMDs(ConfigManager.getDefault(CONFIG_NAME));
+        loadConnectorCMDs(config);
+    }
+
+    private static void loadConnectorCMDs(YamlConfiguration source) {
+        if (source == null) return;
+        ConfigurationSection section = source.getConfigurationSection("connector_textures");
         if (section == null) return;
         for (String key : section.getKeys(false)) {
-            connectorCMDCache.put(key, section.getInt(key));
+            connectorCMDCache.put(key.toLowerCase(), section.getInt(key));
         }
     }
 

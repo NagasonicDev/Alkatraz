@@ -113,7 +113,7 @@ public class RecipeListMenu extends PagedMenu<AlkatrazRecipe> {
             snapshot = new UnlockSnapshot(ConcurrentHashMap.newKeySet(), now);
             UNLOCK_CACHE.put(uuid, snapshot);
         } else if (now - cached.stamp() >= UNLOCK_CACHE_TTL_MS) {
-            snapshot = new UnlockSnapshot(cached.keys(), now);
+            snapshot = new UnlockSnapshot(ConcurrentHashMap.newKeySet(), now);
             UNLOCK_CACHE.put(uuid, snapshot);
         } else {
             snapshot = cached;

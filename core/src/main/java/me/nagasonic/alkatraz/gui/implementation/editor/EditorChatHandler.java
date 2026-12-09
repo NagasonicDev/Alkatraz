@@ -2,7 +2,6 @@ package me.nagasonic.alkatraz.gui.implementation.editor;
 
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.lang.LangManager;
-import me.nagasonic.alkatraz.util.ColorFormat;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -34,7 +33,6 @@ public class EditorChatHandler implements Listener {
             instance = new EditorChatHandler();
             Bukkit.getPluginManager().registerEvents(instance, Alkatraz.getInstance());
         }
-        awaitingInput.add(player.getUniqueId());
         EditorSession session = EditorSession.get(player.getUniqueId());
         if (session != null) {
             callbacks.put(player.getUniqueId(), (p, msg) -> {
@@ -51,8 +49,9 @@ public class EditorChatHandler implements Listener {
                 menu.markNeedsSave();
                 Bukkit.getScheduler().runTask(Alkatraz.getInstance(), onComplete);
             });
+            awaitingInput.add(player.getUniqueId());
         }
-        player.sendMessage(ColorFormat.format("&7[Editor] " + message));
+        player.sendMessage(lang().get("editor.chat_prefix", "message", message));
         player.sendMessage(lang().get("editor.chat_prompt"));
     }
 
@@ -82,7 +81,10 @@ public class EditorChatHandler implements Listener {
         if (!awaitingInput.contains(player.getUniqueId())) return;
         event.setCancelled(true);
         BiConsumer<Player, String> callback = callbacks.remove(player.getUniqueId());
-        if (callback == null) return;
+        if (callback == null) {
+            awaitingInput.remove(player.getUniqueId());
+            return;
+        }
         String message = event.getMessage();
         Bukkit.getScheduler().runTask(Alkatraz.getInstance(), () -> callback.accept(player, message));
     }
@@ -91,26 +93,26 @@ public class EditorChatHandler implements Listener {
         value = value.trim();
         if (action.equals("edit_display_name")) {
             session.config().set("display_name", value);
-            player.sendMessage(ColorFormat.format("&aSet display name to: &f" + value));
+            player.sendMessage(lang().get("editor.chat.set_display_name", "value", value));
             return;
         }
         if (action.equals("edit_material")) {
             org.bukkit.Material mat = me.nagasonic.alkatraz.util.MaterialCompat.resolve(value);
             if (mat == null) {
-                player.sendMessage(ColorFormat.format("&cInvalid material: " + value));
+                player.sendMessage(lang().get("editor.chat.invalid_material", "value", value));
                 return;
             }
             session.config().set("material", mat.name());
-            player.sendMessage(ColorFormat.format("&aSet material to: &f" + mat.name()));
+            player.sendMessage(lang().get("editor.chat.set_material", "value", mat.name()));
             return;
         }
         if (action.equals("edit_dye_color")) {
             if (value.equalsIgnoreCase("none")) {
                 session.config().set("dye_color", null);
-                player.sendMessage(ColorFormat.format("&aRemoved dye color."));
+                player.sendMessage(lang().get("editor.chat.removed_dye_color"));
             } else {
                 session.config().set("dye_color", value.toUpperCase());
-                player.sendMessage(ColorFormat.format("&aSet dye color to: &f#" + value.toUpperCase()));
+                player.sendMessage(lang().get("editor.chat.set_dye_color", "value", value.toUpperCase()));
             }
             return;
         }
@@ -119,13 +121,13 @@ public class EditorChatHandler implements Listener {
                 int cmd = Integer.parseInt(value);
                 if (cmd <= 0) {
                     session.config().set("custom_model_data", null);
-                    player.sendMessage(ColorFormat.format("&aRemoved custom model data."));
+                    player.sendMessage(lang().get("editor.chat.removed_custom_model_data"));
                 } else {
                     session.config().set("custom_model_data", cmd);
-                    player.sendMessage(ColorFormat.format("&aSet custom model data to: &f" + cmd));
+                    player.sendMessage(lang().get("editor.chat.set_custom_model_data", "value", cmd));
                 }
             } catch (NumberFormatException e) {
-                player.sendMessage(ColorFormat.format("&cInvalid number: " + value));
+                player.sendMessage(lang().get("editor.chat.invalid_number", "value", value));
             }
             return;
         }
@@ -133,19 +135,19 @@ public class EditorChatHandler implements Listener {
             try {
                 int eng = Integer.parseInt(value);
                 session.config().set("max_engravings", Math.max(0, eng));
-                player.sendMessage(ColorFormat.format("&aSet max engravings to: &f" + Math.max(0, eng)));
+                player.sendMessage(lang().get("editor.chat.set_max_engravings", "value", Math.max(0, eng)));
             } catch (NumberFormatException e) {
-                player.sendMessage(ColorFormat.format("&cInvalid number: " + value));
+                player.sendMessage(lang().get("editor.chat.invalid_number", "value", value));
             }
             return;
         }
         if (action.equals("edit_spell_id")) {
             if (value.equalsIgnoreCase("none")) {
                 session.config().set("spell_id", null);
-                player.sendMessage(ColorFormat.format("&aRemoved spell ID."));
+                player.sendMessage(lang().get("editor.chat.removed_spell_id"));
             } else {
                 session.config().set("spell_id", value.toLowerCase());
-                player.sendMessage(ColorFormat.format("&aSet spell ID to: &f" + value.toLowerCase()));
+                player.sendMessage(lang().get("editor.chat.set_spell_id", "value", value.toLowerCase()));
             }
             return;
         }
@@ -153,7 +155,7 @@ public class EditorChatHandler implements Listener {
             List<String> lore = new ArrayList<>(session.config().getStringList("lore"));
             lore.add(value);
             session.config().set("lore", lore);
-            player.sendMessage(ColorFormat.format("&aAdded lore line: &f" + value));
+            player.sendMessage(lang().get("editor.chat.added_lore_line", "value", value));
             return;
         }
         if (action.startsWith("edit_lore_line_")) {
@@ -162,7 +164,7 @@ public class EditorChatHandler implements Listener {
             if (index >= 0 && index < lore.size()) {
                 lore.set(index, value);
                 session.config().set("lore", lore);
-                player.sendMessage(ColorFormat.format("&aUpdated lore line " + (index + 1) + ": &f" + value));
+                player.sendMessage(lang().get("editor.chat.updated_lore_line", "index", index + 1, "value", value));
             }
             return;
         }
@@ -175,12 +177,12 @@ public class EditorChatHandler implements Listener {
                 try {
                     double val = Double.parseDouble(attrVal);
                     session.config().set(section + "." + attrKey, val);
-                    player.sendMessage(ColorFormat.format("&aAdded attribute: &f" + attrKey + " = " + val));
+                    player.sendMessage(lang().get("editor.chat.added_attribute", "key", attrKey, "value", val));
                 } catch (NumberFormatException e) {
-                    player.sendMessage(ColorFormat.format("&cInvalid number: " + attrVal));
+                    player.sendMessage(lang().get("editor.chat.invalid_number", "value", attrVal));
                 }
             } else {
-                player.sendMessage(ColorFormat.format("&cInvalid format. Use key:value"));
+                player.sendMessage(lang().get("editor.chat.invalid_attr_format"));
             }
             return;
         }
@@ -193,9 +195,9 @@ public class EditorChatHandler implements Listener {
                 try {
                     double val = Double.parseDouble(value);
                     session.config().set(section + "." + attrKey, val);
-                    player.sendMessage(ColorFormat.format("&aSet &f" + attrKey + " &ato: &f" + val));
+                    player.sendMessage(lang().get("editor.chat.set_attribute", "key", attrKey, "value", val));
                 } catch (NumberFormatException e) {
-                    player.sendMessage(ColorFormat.format("&cInvalid number: " + value));
+                    player.sendMessage(lang().get("editor.chat.invalid_number", "value", value));
                 }
             }
             return;
@@ -204,11 +206,11 @@ public class EditorChatHandler implements Listener {
             char c = action.charAt("recipe_ingredient:".length());
             org.bukkit.Material mat = me.nagasonic.alkatraz.util.MaterialCompat.resolve(value);
             if (mat == null) {
-                player.sendMessage(ColorFormat.format("&cInvalid material: " + value));
+                player.sendMessage(lang().get("editor.chat.invalid_material", "value", value));
                 return;
             }
             session.config().set("recipe.ingredients." + c, mat.name());
-            player.sendMessage(ColorFormat.format("&aSet ingredient '" + c + "' to: &f" + mat.name()));
+            player.sendMessage(lang().get("editor.chat.set_ingredient", "char", c, "value", mat.name()));
             return;
         }
         if (action.equals("add_requirement")) {
@@ -247,9 +249,9 @@ public class EditorChatHandler implements Listener {
                 }
                 reqs.add(req);
                 session.config().set("requirements", reqs);
-                player.sendMessage(ColorFormat.format("&aAdded requirement: " + type));
+                player.sendMessage(lang().get("editor.chat.added_requirement", "type", type));
             } else {
-                player.sendMessage(ColorFormat.format("&cInvalid format. Use type:field=val,field=val"));
+                player.sendMessage(lang().get("editor.chat.invalid_requirement_format"));
             }
             return;
         }
@@ -291,14 +293,14 @@ public class EditorChatHandler implements Listener {
                 if (idx >= 0 && idx < reqs.size()) {
                     reqs.set(idx, req);
                     session.config().set("requirements", reqs);
-                    player.sendMessage(ColorFormat.format("&aUpdated requirement " + (idx + 1) + ": " + type));
+                    player.sendMessage(lang().get("editor.chat.updated_requirement", "index", idx + 1, "type", type));
                 }
             } else {
-                player.sendMessage(ColorFormat.format("&cInvalid format. Use type:field=val,field=val"));
+                player.sendMessage(lang().get("editor.chat.invalid_requirement_format"));
             }
             return;
         }
 
-        player.sendMessage(ColorFormat.format("&cUnknown action: " + action));
+        player.sendMessage(lang().get("editor.chat.unknown_action", "action", action));
     }
 }

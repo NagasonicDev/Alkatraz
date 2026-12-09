@@ -6,12 +6,17 @@ import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.bukkit.WorldGuardPlugin;
 import com.sk89q.worldguard.protection.flags.Flags;
 import com.sk89q.worldguard.protection.flags.StateFlag;
+import com.sk89q.worldguard.protection.regions.ProtectedRegion;
 import com.sk89q.worldguard.protection.regions.RegionContainer;
 import com.sk89q.worldguard.protection.regions.RegionQuery;
 import me.nagasonic.alkatraz.Alkatraz;
 import org.bukkit.Location;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Compile-time hook into the WorldGuard v7 region flag API.
@@ -61,6 +66,29 @@ public final class WorldGuardHook extends PluginHook {
         RegionQuery query = container.createQuery();
         LocalPlayer wgPlayer = subject == null ? null : WorldGuardPlugin.inst().wrapPlayer(subject);
         return query.testState(BukkitAdapter.adapt(loc), wgPlayer, flag);
+    }
+
+    /** IDs of the regions applicable at {@code loc}; empty when WorldGuard is absent. */
+    public Set<String> regionsAt(Location loc) {
+        if (!present || loc == null || loc.getWorld() == null) {
+            return Collections.emptySet();
+        }
+        RegionContainer container = regionContainer;
+        if (container == null) {
+            container = WorldGuard.getInstance().getPlatform().getRegionContainer();
+            regionContainer = container;
+        }
+        Set<ProtectedRegion> regions = container.createQuery()
+                .getApplicableRegions(BukkitAdapter.adapt(loc))
+                .getRegions();
+        if (regions.isEmpty()) {
+            return Collections.emptySet();
+        }
+        Set<String> ids = new HashSet<>(Math.max(2, regions.size() << 1));
+        for (ProtectedRegion region : regions) {
+            ids.add(region.getId());
+        }
+        return ids;
     }
 
     public boolean canBuild(LivingEntity doer, Location loc) {

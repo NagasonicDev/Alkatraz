@@ -264,11 +264,11 @@ public class RecipeEditMenu extends Menu {
             }
         }
         switch (slot) {
-            case FIELD_SLOT_DISPLAY_NAME -> promptField(RecipeField.DISPLAY_NAME, "Enter a display name (or \"none\" to clear):");
-            case FIELD_SLOT_AMOUNT -> promptField(RecipeField.RESULT_AMOUNT, "Enter a result amount (positive integer):");
+            case FIELD_SLOT_DISPLAY_NAME -> promptField(RecipeField.DISPLAY_NAME, lang().get("recipes.edit.prompt_display_name"));
+            case FIELD_SLOT_AMOUNT -> promptField(RecipeField.RESULT_AMOUNT, lang().get("recipes.edit.prompt_result_amount"));
             case FIELD_SLOT_OVERRIDE -> toggleField(RecipeField.OVERRIDE_VANILLA);
             case FIELD_SLOT_HIDDEN -> toggleField(RecipeField.HIDDEN_WHEN_LOCKED);
-            case FIELD_SLOT_UNLOCK_MSG -> promptField(RecipeField.UNLOCK_MESSAGE, "Enter an unlock message (or \"none\" to clear):");
+            case FIELD_SLOT_UNLOCK_MSG -> promptField(RecipeField.UNLOCK_MESSAGE, lang().get("recipes.edit.prompt_unlock_message"));
             case FIELD_SLOT_REQUIREMENTS -> openSubMenu(new RecipeRequirementsSubMenu(viewer, this));
             case FIELD_SLOT_PERMISSIONS -> openSubMenu(new RecipePermissionsSubMenu(viewer, this));
             case FIELD_SLOT_SPECIAL_A -> {
@@ -277,12 +277,12 @@ public class RecipeEditMenu extends Menu {
             }
             case FIELD_SLOT_SPECIAL_B -> {
                 if (RecipeField.EXPERIENCE.appliesTo().contains(type)) {
-                    promptField(RecipeField.EXPERIENCE, "Enter experience (number):");
+                    promptField(RecipeField.EXPERIENCE, lang().get("recipes.edit.prompt_experience"));
                 }
             }
             case FIELD_SLOT_SPECIAL_C -> {
                 if (RecipeField.COOKING_TIME.appliesTo().contains(type)) {
-                    promptField(RecipeField.COOKING_TIME, "Enter cooking time in ticks:");
+                    promptField(RecipeField.COOKING_TIME, lang().get("recipes.edit.prompt_cooking_time"));
                 }
             }
             default -> {}
@@ -344,9 +344,14 @@ public class RecipeEditMenu extends Menu {
     }
 
     private void promptField(RecipeField field, String message) {
+        // Item-editor pattern: suppress onClose cleanup so the session and staged
+        // items survive the chat close, then reopen this menu in the callback.
+        suppressCleanup = true;
+        viewer.closeInventory();
         RecipeChatHandler.prompt(viewer, message, (p, value) -> {
             if (value.equalsIgnoreCase("cancel")) {
                 p.sendMessage(lang().get("recipes.edit.chat_cancelled"));
+                open();
                 return;
             }
             String path = configPathFor(field);
@@ -362,12 +367,14 @@ public class RecipeEditMenu extends Menu {
                     try {
                         int parsed = Integer.parseInt(value.trim());
                         if (parsed < 0) {
-                            p.sendMessage(ColorFormat.format("&cValue must be 0 or greater."));
+                            p.sendMessage(lang().get("recipes.edit.value_negative"));
+                            open();
                             return;
                         }
                         config().set(path, parsed);
                     } catch (NumberFormatException e) {
-                        p.sendMessage(ColorFormat.format("&cInvalid number: " + value));
+                        p.sendMessage(lang().get("recipes.edit.invalid_number", "value", value));
+                        open();
                         return;
                     }
                 }
@@ -375,19 +382,24 @@ public class RecipeEditMenu extends Menu {
                     try {
                         double parsed = Double.parseDouble(value.trim());
                         if (parsed < 0) {
-                            p.sendMessage(ColorFormat.format("&cValue must be 0 or greater."));
+                            p.sendMessage(lang().get("recipes.edit.value_negative"));
+                            open();
                             return;
                         }
                         config().set(path, parsed);
                     } catch (NumberFormatException e) {
-                        p.sendMessage(ColorFormat.format("&cInvalid number: " + value));
+                        p.sendMessage(lang().get("recipes.edit.invalid_number", "value", value));
+                        open();
                         return;
                     }
                 }
-                default -> { return; }
+                default -> {
+                    open();
+                    return;
+                }
             }
             p.playSound(p.getLocation(), Sound.BLOCK_STONE_BUTTON_CLICK_ON, 1.0f, 1.0f);
-            refresh();
+            open();
         });
     }
 
@@ -410,6 +422,7 @@ public class RecipeEditMenu extends Menu {
             return;
         }
         session.save();
+        session.returnDropItems(viewer);
         RecipeRegistry.reload();
         UnlockManager.invalidateAll();
         RecipeEditorSession.remove(viewer.getUniqueId());

@@ -28,6 +28,13 @@ public abstract class Menu {
     // Track menu instances for event handling
     private static final Map<UUID, Menu> activeMenus = new ConcurrentHashMap<>();
 
+    /** True only while {@link #clearActiveMenus()} closes every menu, so close handlers must not reopen parents. */
+    private static volatile boolean clearingActiveMenus;
+
+    public static boolean isClearingActiveMenus() {
+        return clearingActiveMenus;
+    }
+
     public Menu(Player viewer, String title, int size) {
         this.viewer = viewer;
         this.title = title;
@@ -135,12 +142,17 @@ public abstract class Menu {
      * MenuListener stops cancelling clicks and display clones can be taken.
      */
     public static void clearActiveMenus() {
-        for (Menu menu : new java.util.ArrayList<>(activeMenus.values())) {
-            try {
-                menu.viewer.closeInventory();
-            } catch (Exception ignored) { }
+        clearingActiveMenus = true;
+        try {
+            for (Menu menu : new java.util.ArrayList<>(activeMenus.values())) {
+                try {
+                    menu.viewer.closeInventory();
+                } catch (Exception ignored) { }
+            }
+            activeMenus.clear();
+        } finally {
+            clearingActiveMenus = false;
         }
-        activeMenus.clear();
     }
 
     public Set<Integer> dropZoneSlots() {

@@ -21,6 +21,7 @@ public class RecipeRequirementsSubMenu extends Menu {
     private static final int BACK_SLOT = 40;
 
     private final RecipeEditMenu parent;
+    private boolean suppressCleanup;
 
     public RecipeRequirementsSubMenu(Player viewer, RecipeEditMenu parent) {
         super(viewer, packTitle("recipe_requirements", ColorFormat.format(Alkatraz.getLangManager().get("recipes.edit.requirements"))), 45);
@@ -91,14 +92,18 @@ public class RecipeRequirementsSubMenu extends Menu {
     }
 
     private void promptRequirement(int index) {
+        suppressCleanup = true;
+        viewer.closeInventory();
         RecipeChatHandler.prompt(viewer, lang().get("recipes.edit.requirement_prompt"), (p, input) -> {
             if (input.equalsIgnoreCase("cancel")) {
                 p.sendMessage(lang().get("recipes.edit.chat_cancelled"));
+                open();
                 return;
             }
             Map<String, Object> req = parseRequirement(input);
             if (req == null) {
-                p.sendMessage(ColorFormat.format("&cInvalid requirement format."));
+                p.sendMessage(lang().get("recipes.edit.invalid_requirement_format"));
+                open();
                 return;
             }
             List<Map<String, Object>> requirements = new ArrayList<>();
@@ -115,7 +120,7 @@ public class RecipeRequirementsSubMenu extends Menu {
                 requirements.add(req);
             }
             parent.session().config().set("requirements", requirements);
-            refresh();
+            open();
         });
     }
 
@@ -153,6 +158,11 @@ public class RecipeRequirementsSubMenu extends Menu {
 
     @Override
     public void onClose() {
+        if (suppressCleanup) {
+            suppressCleanup = false;
+            return;
+        }
+        if (Menu.isClearingActiveMenus()) return;
         parent.open();
     }
 }

@@ -380,7 +380,7 @@ public class ResearchGraphMenu extends Menu {
         int nodeTexture = TexturePackManager.getResearchNodeCMD(node.getId());
         String cacheKey = node.getId() + "|" + state + "|" + nodeTexture;
         ItemStack cached = NODE_CACHE.get(cacheKey);
-        if (cached != null) return cached;
+        if (cached != null) return cached.clone();
 
         ItemBuilder builder = ItemBuilder.of(material);
         if (nodeTexture > 0) builder.customModelData(nodeTexture);
@@ -397,7 +397,7 @@ public class ResearchGraphMenu extends Menu {
             if (it.hasNext()) NODE_CACHE.remove(it.next());
         }
         NODE_CACHE.put(cacheKey, item);
-        return item;
+        return item.clone();
     }
 
 

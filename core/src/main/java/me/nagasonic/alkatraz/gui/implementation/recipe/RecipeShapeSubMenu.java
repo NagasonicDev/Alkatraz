@@ -25,6 +25,8 @@ public class RecipeShapeSubMenu extends Menu {
     private final RecipeEditMenu parent;
     /** Values placed from a player stack this session, so clearing them gives the item back. */
     private final List<String> placedThisSession = new ArrayList<>();
+    /** Placed clones aligned by index with {@link #placedThisSession}; config strings lose meta, so return these. */
+    private final List<ItemStack> placedStacks = new ArrayList<>();
 
     public RecipeShapeSubMenu(Player viewer, RecipeEditMenu parent) {
         super(viewer, packTitle("recipe_shape", ColorFormat.format(Alkatraz.getLangManager().get("recipes.edit.shape"))), 45);
@@ -167,6 +169,9 @@ public class RecipeShapeSubMenu extends Menu {
         parent.session().config().set("shape", shapeList);
         parent.session().config().set("ingredients." + letter, value);
         placedThisSession.add(value);
+        ItemStack placed = stack.clone();
+        placed.setAmount(1);
+        placedStacks.add(placed);
         refresh();
     }
 
@@ -186,15 +191,15 @@ public class RecipeShapeSubMenu extends Menu {
         refresh();
     }
 
-    /** Gives back a stack the player placed this session; config-only entries are not returned. */
+    /** Gives back the exact placed clone; config-only entries are not returned. */
     private void returnIfPlaced(String value) {
         if (value == null) return;
         int index = placedThisSession.lastIndexOf(value);
         if (index < 0) return;
         placedThisSession.remove(index);
-        ItemStack returned = RecipeEditorSession.deserializeItem(value);
+        ItemStack returned = index < placedStacks.size() ? placedStacks.remove(index) : null;
         if (returned == null) return;
-        viewer.getInventory().addItem(returned).values().forEach(leftover ->
+        viewer.getInventory().addItem(returned.clone()).values().forEach(leftover ->
                 viewer.getWorld().dropItemNaturally(viewer.getLocation(), leftover));
     }
 
@@ -223,6 +228,7 @@ public class RecipeShapeSubMenu extends Menu {
 
     @Override
     public void onClose() {
+        if (Menu.isClearingActiveMenus()) return;
         parent.open();
     }
 }

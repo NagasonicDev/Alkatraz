@@ -35,6 +35,7 @@ public class RecipeCreateMenu extends Menu {
     private ItemStack result;
     private String recipeKey;
     private boolean resultOwned;
+    private boolean suppressCleanup;
 
     private final AlkatrazRecipe source; // null = create; non-null = duplicate
 
@@ -135,23 +136,28 @@ public class RecipeCreateMenu extends Menu {
         if (action != null) {
             switch (action) {
                 case "key" -> {
+                    suppressCleanup = true;
+                    viewer.closeInventory();
                     RecipeChatHandler.prompt(viewer, lang().get("recipes.create.key_prompt"), (p, value) -> {
                         if (value.equalsIgnoreCase("cancel")) {
                             p.sendMessage(lang().get("recipes.edit.chat_cancelled"));
+                            open();
                             return;
                         }
                         String key = value.trim().toLowerCase();
                         if (!key.matches("[a-z0-9_]+")) {
                             p.sendMessage(lang().get("recipes.validation.key_invalid"));
+                            open();
                             return;
                         }
                         NamespacedKey parsed = MagicKeys.parse(key).orElse(null);
                         if (parsed == null || RecipeRegistry.get(parsed) != null) {
                             p.sendMessage(lang().get("recipes.validation.key_exists"));
+                            open();
                             return;
                         }
                         recipeKey = key;
-                        refresh();
+                        open();
                     });
                     return true;
                 }
@@ -219,6 +225,10 @@ public class RecipeCreateMenu extends Menu {
 
     @Override
     public void onClose() {
+        if (suppressCleanup) {
+            suppressCleanup = false;
+            return;
+        }
         returnResult();
     }
 
@@ -270,10 +280,7 @@ public class RecipeCreateMenu extends Menu {
             return;
         }
         ItemStack savedResult = result;
-        if (source == null) {
-            result = null;
-        }
-        resultOwned = false;
+        returnResult();
         RecipeRegistry.reload();
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.0f);
         viewer.sendMessage(lang().get(source != null ? "recipes.duplicated" : "recipes.created", "key", key.toString()));

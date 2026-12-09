@@ -134,10 +134,17 @@ public final class FocusManager implements Listener {
 
     private void tick() {
         cacheConfig();
-        if (!focusEnabled) return;
+        if (!focusEnabled) {
+            bossBar.hideAll();
+            return;
+        }
         long now = System.currentTimeMillis();
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID uuid = player.getUniqueId();
+            if (bossBar.isVisible(player)
+                    && !isCastingTool(player, player.getInventory().getItem(player.getInventory().getHeldItemSlot()))) {
+                bossBar.hide(player);
+            }
             MagicProfile profile = ProfileManager.getProfile(uuid, MagicProfile.class);
             if (profile == null) continue;
             boolean casting = profile.isCasting();
@@ -317,6 +324,7 @@ public final class FocusManager implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onDeath(PlayerDeathEvent event) {
         UUID uuid = event.getEntity().getUniqueId();
+        bossBar.hide(event.getEntity());
         lastMoveTime.remove(uuid);
         movementPenalty.remove(uuid);
     }

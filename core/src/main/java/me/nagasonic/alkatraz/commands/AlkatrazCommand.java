@@ -75,6 +75,9 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
     private static volatile List<String> giveItemIdCache;
     private static volatile List<String> cachedPlayerNames;
     private static volatile long cachedPlayerNamesStamp;
+    private static volatile java.util.UUID cachedProfilePagePlayer;
+    private static volatile int cachedProfilePageCount;
+    private static volatile long cachedProfilePageStamp;
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String s, @NotNull String[] args) {
@@ -1256,8 +1259,17 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
     }
 
     private List<String> pageNumbers(Player target) {
-        MagicProfile profile = ProfileManager.getOrLoadProfile(target.getUniqueId(), MagicProfile.class);
-        int total = new ProfilePages(key -> lang().get(key)).build(profile).size();
+        long now = System.currentTimeMillis();
+        int total;
+        if (target.getUniqueId().equals(cachedProfilePagePlayer) && now - cachedProfilePageStamp < 1000L) {
+            total = cachedProfilePageCount;
+        } else {
+            MagicProfile profile = ProfileManager.getOrLoadProfile(target.getUniqueId(), MagicProfile.class);
+            total = new ProfilePages(key -> lang().get(key)).build(profile).size();
+            cachedProfilePagePlayer = target.getUniqueId();
+            cachedProfilePageCount = total;
+            cachedProfilePageStamp = now;
+        }
         List<String> numbers = new java.util.ArrayList<>(total);
         for (int i = 1; i <= total; i++) numbers.add(String.valueOf(i));
         return numbers;
@@ -1375,5 +1387,6 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         spellIdCache = SpellRegistry.getAllSpells().values().stream().map(Spell::getId).collect(Collectors.toList());
         magicMobIdCache = Arrays.stream(MagicEntityType.values()).map(MagicEntityType::getId).collect(Collectors.toList());
         giveItemIdCache = null;
+        RecipesCommand.invalidateRecipeIdCache();
     }
 }

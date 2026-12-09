@@ -18,6 +18,10 @@ public class ResourcePackListener implements Listener {
 
         Player player = event.getPlayer();
         String hash = TexturePackManager.getResourcePackHash();
+        if (!isValidSha1Hash(hash)) {
+            Alkatraz.logWarning("Resource pack URL is set but hash is missing/invalid (expected 40 hex chars); skipping resource pack for " + player.getName());
+            return;
+        }
         String prompt = TexturePackManager.getResourcePackPrompt();
         boolean required = Alkatraz.isResourcePackForced();
 
@@ -50,6 +54,10 @@ public class ResourcePackListener implements Listener {
                 Alkatraz.getInstance().getLogger().warning(player.getName() + " failed to download the resource pack");
                 break;
         }
+    }
+
+    static boolean isValidSha1Hash(String hash) {
+        return hash != null && hash.trim().matches("[0-9a-fA-F]{40}");
     }
 
     private static final java.util.regex.Pattern NON_HEX = java.util.regex.Pattern.compile("[^0-9a-fA-F]");

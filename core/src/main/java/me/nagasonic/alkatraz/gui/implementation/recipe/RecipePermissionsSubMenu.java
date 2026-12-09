@@ -19,6 +19,7 @@ public class RecipePermissionsSubMenu extends Menu {
     private static final int BACK_SLOT = 40;
 
     private final RecipeEditMenu parent;
+    private boolean suppressCleanup;
 
     public RecipePermissionsSubMenu(Player viewer, RecipeEditMenu parent) {
         super(viewer, packTitle("recipe_permissions", ColorFormat.format(Alkatraz.getLangManager().get("recipes.edit.permissions"))), 45);
@@ -66,15 +67,18 @@ public class RecipePermissionsSubMenu extends Menu {
             return true;
         }
         if ("add".equals(action)) {
+            suppressCleanup = true;
+            viewer.closeInventory();
             RecipeChatHandler.prompt(viewer, lang().get("recipes.edit.permission_prompt"), (p, value) -> {
                 if (value.equalsIgnoreCase("cancel")) {
                     p.sendMessage(lang().get("recipes.edit.chat_cancelled"));
+                    open();
                     return;
                 }
                 List<String> permissions = new ArrayList<>(parent.session().config().getStringList("permissions"));
                 permissions.add(value.trim());
                 parent.session().config().set("permissions", permissions);
-                refresh();
+                open();
             });
             return true;
         }
@@ -100,6 +104,11 @@ public class RecipePermissionsSubMenu extends Menu {
 
     @Override
     public void onClose() {
+        if (suppressCleanup) {
+            suppressCleanup = false;
+            return;
+        }
+        if (Menu.isClearingActiveMenus()) return;
         parent.open();
     }
 }

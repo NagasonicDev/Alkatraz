@@ -25,6 +25,8 @@ public class RecipeShapelessIngredientsSubMenu extends Menu {
     private final RecipeEditMenu parent;
     /** Values placed from a player stack this session, so removing them gives the item back. */
     private final List<String> placedThisSession = new ArrayList<>();
+    /** Placed clones aligned by index with {@link #placedThisSession}; config strings lose meta, so return these. */
+    private final List<ItemStack> placedStacks = new ArrayList<>();
 
     public RecipeShapelessIngredientsSubMenu(Player viewer, RecipeEditMenu parent) {
         super(viewer, packTitle("recipe_shapeless", ColorFormat.format(Alkatraz.getLangManager().get("recipes.edit.ingredients"))), 45);
@@ -113,6 +115,9 @@ public class RecipeShapelessIngredientsSubMenu extends Menu {
                 parent.session().config().set("ingredients", ingredients);
                 placeOne(cursor);
                 placedThisSession.add(value);
+                ItemStack placed = cursor.clone();
+                placed.setAmount(1);
+                placedStacks.add(placed);
                 refresh();
             }
         }
@@ -152,21 +157,26 @@ public class RecipeShapelessIngredientsSubMenu extends Menu {
             consumed++;
         }
         parent.session().config().set("ingredients", ingredients);
-        for (int i = 0; i < consumed; i++) placedThisSession.add(value);
+        for (int i = 0; i < consumed; i++) {
+            placedThisSession.add(value);
+            ItemStack placed = dragged.clone();
+            placed.setAmount(1);
+            placedStacks.add(placed);
+        }
         ItemStack cursor = dragged.clone();
         cursor.setAmount(Math.max(0, cursor.getAmount() - consumed));
         viewer.setItemOnCursor(cursor.getAmount() > 0 ? cursor : null);
         refresh();
     }
 
-    /** Gives back a stack the player placed this session; config-only entries are not returned. */
+    /** Gives back the exact placed clone; config-only entries are not returned. */
     private void returnIfPlaced(String value) {
         int index = placedThisSession.lastIndexOf(value);
         if (index < 0) return;
         placedThisSession.remove(index);
-        ItemStack returned = RecipeEditorSession.deserializeItem(value);
+        ItemStack returned = index < placedStacks.size() ? placedStacks.remove(index) : null;
         if (returned == null) return;
-        viewer.getInventory().addItem(returned).values().forEach(leftover ->
+        viewer.getInventory().addItem(returned.clone()).values().forEach(leftover ->
                 viewer.getWorld().dropItemNaturally(viewer.getLocation(), leftover));
     }
 
@@ -179,6 +189,7 @@ public class RecipeShapelessIngredientsSubMenu extends Menu {
 
     @Override
     public void onClose() {
+        if (Menu.isClearingActiveMenus()) return;
         parent.open();
     }
 }
