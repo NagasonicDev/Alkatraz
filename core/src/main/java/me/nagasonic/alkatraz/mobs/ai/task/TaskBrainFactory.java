@@ -26,6 +26,7 @@ public final class TaskBrainFactory {
             "attack_target", MemoryKey.ATTACK_TARGET,
             "walk_target", MemoryKey.WALK_TARGET,
             "nearest_hostiles", MemoryKey.NEAREST_HOSTILES,
+            "nearest_players", SensorRunner.NEAREST_PLAYERS,
             "is_hurt", MemoryKey.IS_HURT);
 
     public record Result(TaskBrain brain, Map<String, GoalBrain> activityBrains) {}
@@ -89,8 +90,7 @@ public final class TaskBrainFactory {
         for (String key : section.getKeys(false)) {
             ConfigurationSection entry = section.getConfigurationSection(key);
             if (entry == null) continue;
-            if (target) entry.set("target", true);
-            GoalFactory.applyFromConfig(builder, entry);
+            GoalFactory.applyFromConfig(builder, entry, target);
         }
     }
 

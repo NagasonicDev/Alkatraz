@@ -76,6 +76,10 @@ public class CastSpellGoal implements Goal {
         CastState state = state(ctx);
         state.selectedSpell = null;
         state.windUpTimer = 0;
+        if (state.castTaskId != -1) {
+            Bukkit.getScheduler().cancelTask(state.castTaskId);
+            state.castTaskId = -1;
+        }
     }
 
     @Override
@@ -120,16 +124,20 @@ public class CastSpellGoal implements Goal {
         int circleTaskId = spell.circleAction(ctx.self(), event);
         float baseCastTime = spell.getFullCastTime(wand, spell.getCastTime());
         long finalCastTime = (long) (baseCastTime * 20.0f);
-        Bukkit.getScheduler().runTaskLater(Alkatraz.getInstance(), () -> {
+        CastState state = state(ctx);
+        org.bukkit.scheduler.BukkitTask castTask = Bukkit.getScheduler().runTaskLater(Alkatraz.getInstance(), () -> {
+            state.castTaskId = -1;
             Bukkit.getScheduler().cancelTask(circleTaskId);
-            if (ctx.self() == null || ctx.self().isDead()) return;
+            if (ctx.self() == null || ctx.self().isDead() || !ctx.self().isValid()) return;
             spell.mobCast(ctx.self(), wand);
         }, finalCastTime);
+        state.castTaskId = castTask != null ? castTask.getTaskId() : -1;
     }
 
     private static final class CastState {
         int cooldownTimer;
         int windUpTimer;
+        int castTaskId = -1;
         Spell selectedSpell;
     }
 }

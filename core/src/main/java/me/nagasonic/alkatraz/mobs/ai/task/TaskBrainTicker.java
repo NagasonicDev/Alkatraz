@@ -14,6 +14,7 @@ import org.bukkit.entity.Mob;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.Nullable;
 
@@ -37,8 +38,16 @@ public final class TaskBrainTicker implements Listener {
 
     public static final long TICK_INTERVAL = 20;
 
+    /** Consecutive tick failures tolerated before an engine is detached. */
+    public static final int MAX_CONSECUTIVE_FAILURES = 3;
+
     private static final TaskBrainTicker LISTENER = new TaskBrainTicker();
     private static final Map<UUID, TaskBrainEngine> attached = new ConcurrentHashMap<>();
+    private static final Map<UUID, Integer> consecutiveFailures = new ConcurrentHashMap<>();
+    // Every mob with a resolved brain id (task or flat), registered by
+    // attach()/track() so reloads iterate only tracked mobs instead of
+    // scanning every living entity in every world.
+    private static final java.util.Set<UUID> tracked = ConcurrentHashMap.newKeySet();
     private static final Object lock = new Object();
     private static int taskId = -1;
     private static long currentTick;
@@ -74,7 +83,12 @@ public final class TaskBrainTicker implements Listener {
         }
         detach(entity, true);
         String brainId = resolveBrainId(entity);
-        if (brainId == null || !MagicBrains.isTaskBrain(brainId)) return false;
+        if (brainId == null) {
+            tracked.remove(entity.getUniqueId());
+            return false;
+        }
+        tracked.add(entity.getUniqueId());
+        if (!MagicBrains.isTaskBrain(brainId)) return false;
         TaskBrain taskBrain = MagicBrains.taskBrain(brainId);
         Map<String, GoalBrain> activityBrains = MagicBrains.activityBrains(brainId);
         if (taskBrain == null || activityBrains == null) return false;
@@ -99,7 +113,32 @@ public final class TaskBrainTicker implements Listener {
         synchronized (lock) {
             engine = attached.remove(entity.getUniqueId());
         }
+        consecutiveFailures.remove(entity.getUniqueId());
         if (engine != null && persist) detachWithPersistence(engine);
+    }
+
+    /** Marks a mob as tracked for brain reloads (flat-brain mobs applied via NMS). Main thread. */
+    public static void track(LivingEntity entity) {
+        if (entity != null) tracked.add(entity.getUniqueId());
+    }
+
+    /** Stops tracking a mob (brain cleared). Main thread. */
+    public static void untrack(LivingEntity entity) {
+        if (entity != null) tracked.remove(entity.getUniqueId());
+    }
+
+    /** Snapshot of currently tracked, still-valid living mobs. Main thread. */
+    public static List<LivingEntity> trackedEntities() {
+        List<LivingEntity> result = new ArrayList<>();
+        for (UUID uuid : tracked) {
+            org.bukkit.entity.Entity entity = Bukkit.getEntity(uuid);
+            if (entity instanceof LivingEntity living && living.isValid() && !living.isDead()) {
+                result.add(living);
+            } else {
+                tracked.remove(uuid);
+            }
+        }
+        return result;
     }
 
     @Nullable
@@ -159,6 +198,7 @@ public final class TaskBrainTicker implements Listener {
             // Skip engines that have been detached since the snapshot was taken.
             if (attached.get(entity.getUniqueId()) != engine) continue;
             if (entity.isDead() || !entity.isValid()) {
+                untrack(entity);
                 try {
                     detach(entity, true);
                 } catch (Exception e) {
@@ -168,13 +208,21 @@ public final class TaskBrainTicker implements Listener {
             }
             try {
                 engine.tick(currentTick);
+                consecutiveFailures.remove(entity.getUniqueId());
             } catch (Exception e) {
-                // Detach after the first failure so a broken brain logs once per
-                // second forever no longer; the mob keeps its last applied goals.
-                synchronized (lock) {
-                    attached.remove(entity.getUniqueId(), engine);
+                // Detach only after MAX_CONSECUTIVE_FAILURES in a row, so one
+                // transient error does not permanently kill the task brain;
+                // the mob keeps its last applied goals while detached.
+                int failures = consecutiveFailures.merge(entity.getUniqueId(), 1, Integer::sum);
+                if (failures >= MAX_CONSECUTIVE_FAILURES) {
+                    synchronized (lock) {
+                        attached.remove(entity.getUniqueId(), engine);
+                    }
+                    consecutiveFailures.remove(entity.getUniqueId());
+                    Alkatraz.getInstance().getLogger().severe("Task brain tick failed " + failures + " times in a row for " + entity.getType() + " " + entity.getUniqueId() + "; engine detached, mob keeps last goals: " + e);
+                } else {
+                    Alkatraz.getInstance().getLogger().warning("Task brain tick failed (" + failures + "/" + MAX_CONSECUTIVE_FAILURES + ") for " + entity.getType() + " " + entity.getUniqueId() + "; engine kept attached: " + e);
                 }
-                Alkatraz.getInstance().getLogger().severe("Task brain tick failed for " + entity.getType() + " " + entity.getUniqueId() + "; engine detached, mob keeps last goals: " + e);
             }
         }
         currentTick += TICK_INTERVAL;
@@ -186,6 +234,13 @@ public final class TaskBrainTicker implements Listener {
         String magicType = NBT.getPersistentData(entity, nbt -> nbt.getString(MagicEntityType.NBT_KEY));
         if (magicType != null && !magicType.isBlank()) return magicType;
         return null;
+    }
+
+    @EventHandler
+    public void onDeath(EntityDeathEvent event) {
+        LivingEntity living = event.getEntity();
+        untrack(living);
+        detach(living, true);
     }
 
     @EventHandler
@@ -201,6 +256,8 @@ public final class TaskBrainTicker implements Listener {
         synchronized (lock) {
             attached.clear();
         }
+        consecutiveFailures.clear();
+        tracked.clear();
         currentTick = 0;
     }
 }

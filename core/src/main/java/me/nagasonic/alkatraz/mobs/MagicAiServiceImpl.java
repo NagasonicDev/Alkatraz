@@ -9,7 +9,6 @@ import me.nagasonic.alkatraz.api.mobs.MagicEntityType;
 import me.nagasonic.alkatraz.mobs.ai.task.TaskBrainEngine;
 import me.nagasonic.alkatraz.mobs.ai.task.TaskBrainTicker;
 import org.bukkit.Bukkit;
-import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.LivingEntity;
@@ -48,7 +47,7 @@ public final class MagicAiServiceImpl implements MagicAiService {
             ensureMainThread(() -> {
                 if (entity != null && entity.isValid()) setBrain(entity, brainId);
             });
-            return true;
+            return false;
         }
         GoalBrain brain = MagicBrains.brain(brainId);
         if (brain == null) {
@@ -62,6 +61,7 @@ public final class MagicAiServiceImpl implements MagicAiService {
         } else {
             TaskBrainTicker.detach(entity, true);
             Alkatraz.getNms().applyBrain(entity, brain);
+            TaskBrainTicker.track(entity);
         }
         return true;
     }
@@ -74,7 +74,7 @@ public final class MagicAiServiceImpl implements MagicAiService {
             ensureMainThread(() -> {
                 if (entity != null && entity.isValid()) reloadBrain(entity);
             });
-            return true;
+            return false;
         }
         String brainId = resolveBrainId(entity);
         if (brainId == null) return false;
@@ -86,6 +86,7 @@ public final class MagicAiServiceImpl implements MagicAiService {
         } else {
             TaskBrainTicker.detach(entity, true);
             Alkatraz.getNms().applyBrain(entity, brain);
+            TaskBrainTicker.track(entity);
         }
         return true;
     }
@@ -98,22 +99,24 @@ public final class MagicAiServiceImpl implements MagicAiService {
         }
         int count = 0;
         HashSet<String> reloaded = new HashSet<>();
-        for (World world : Bukkit.getWorlds()) {
-            for (LivingEntity entity : world.getLivingEntities()) {
-                if (!(entity instanceof Mob)) continue;
-                String brainId = resolveBrainId(entity);
-                if (brainId == null) continue;
-                if (reloaded.add(brainId)) MagicBrains.reload(brainId);
-                GoalBrain brain = MagicBrains.brain(brainId);
-                if (brain == null) continue;
-                if (MagicBrains.isTaskBrain(brainId)) {
-                    TaskBrainTicker.attach(entity);
-                } else {
-                    TaskBrainTicker.detach(entity, true);
-                    Alkatraz.getNms().applyBrain(entity, brain);
-                }
-                count++;
+        // Tracked mobs only (task-brain engines and flat brains applied via
+        // setBrain/reloadBrain/initMagic): scanning every living entity in
+        // every world on the main thread stalls the reload on large servers.
+        for (LivingEntity entity : TaskBrainTicker.trackedEntities()) {
+            if (!(entity instanceof Mob)) continue;
+            String brainId = resolveBrainId(entity);
+            if (brainId == null) continue;
+            if (reloaded.add(brainId)) MagicBrains.reload(brainId);
+            GoalBrain brain = MagicBrains.brain(brainId);
+            if (brain == null) continue;
+            if (MagicBrains.isTaskBrain(brainId)) {
+                TaskBrainTicker.attach(entity);
+            } else {
+                TaskBrainTicker.detach(entity, true);
+                Alkatraz.getNms().applyBrain(entity, brain);
+                TaskBrainTicker.track(entity);
             }
+            count++;
         }
         return count;
     }
@@ -124,6 +127,7 @@ public final class MagicAiServiceImpl implements MagicAiService {
         if (!(entity instanceof Mob)) return false;
         Runnable core = () -> {
             TaskBrainTicker.detach(entity, true);
+            TaskBrainTicker.untrack(entity);
             NBT.modifyPersistentData(entity, nbt -> {
                 nbt.removeKey(MagicBrains.BRAIN_KEY);
                 nbt.removeKey(TaskBrainTicker.ACTIVITY_KEY);
@@ -146,7 +150,7 @@ public final class MagicAiServiceImpl implements MagicAiService {
         if (entity == null || key == null || value == null) return false;
         if (!Bukkit.isPrimaryThread()) {
             ensureMainThread(() -> setMemory(entity, key, value));
-            return true;
+            return false;
         }
         TaskBrainEngine engine = TaskBrainTicker.engine(entity);
         if (engine == null) return false;
@@ -193,7 +197,7 @@ public final class MagicAiServiceImpl implements MagicAiService {
         if (entity == null) return false;
         if (!Bukkit.isPrimaryThread()) {
             ensureMainThread(() -> overrideActivity(entity, activityId));
-            return true;
+            return false;
         }
         return TaskBrainTicker.setPinnedActivity(entity, activityId);
     }

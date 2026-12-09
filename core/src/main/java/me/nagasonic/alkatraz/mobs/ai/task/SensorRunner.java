@@ -21,6 +21,14 @@ public final class SensorRunner {
     /** How long {@code IS_HURT} stays set after damage. */
     public static final long HURT_EXPIRE_TICKS = 200;
 
+    /**
+     * Players-only neighbourhood, kept separate from
+     * {@link MemoryKey#NEAREST_HOSTILES} so a {@code nearest_players} sensor
+     * never clobbers (or gets clobbered by) a {@code nearest_living} sensor
+     * in the same brain.
+     */
+    public static final MemoryKey<List<LivingEntity>> NEAREST_PLAYERS = new MemoryKey<>("nearest_players");
+
     private SensorRunner() {}
 
     public static void run(List<Sensor> sensors, TaskBrainContext ctx) {
@@ -56,6 +64,9 @@ public final class SensorRunner {
             if (candidate.equals(entity)) continue;
             if (!(candidate instanceof LivingEntity living)) continue;
             if (playersOnly && !(living instanceof Player)) continue;
+            // The living scan feeds NEAREST_HOSTILES: passive creatures
+            // (animals, ambient, water passives) must not count as hostiles.
+            if (!playersOnly && isPassive(living)) continue;
             org.bukkit.Location candidateLoc = candidate.getLocation();
             if (entityLoc != null && candidateLoc != null) {
                 double dx = candidateLoc.getX() - entityX, dy = candidateLoc.getY() - entityY,
@@ -65,12 +76,20 @@ public final class SensorRunner {
             nearby.add(living);
             nearbyIds.add(living.getUniqueId());
         }
+        MemoryKey<List<LivingEntity>> key = playersOnly ? NEAREST_PLAYERS : MemoryKey.NEAREST_HOSTILES;
         if (nearby.isEmpty()) {
-            ctx.eraseMemory(MemoryKey.NEAREST_HOSTILES);
+            ctx.eraseMemory(key);
             return;
         }
-        if (unchanged(ctx, nearby, nearbyIds)) return;
-        ctx.setMemory(MemoryKey.NEAREST_HOSTILES, List.copyOf(nearby));
+        if (unchanged(ctx, key, nearby, nearbyIds)) return;
+        ctx.setMemory(key, List.copyOf(nearby));
+    }
+
+    private static boolean isPassive(LivingEntity living) {
+        return living instanceof org.bukkit.entity.Animals
+                || living instanceof org.bukkit.entity.Ambient
+                || living instanceof org.bukkit.entity.Fish
+                || living instanceof org.bukkit.entity.Squid;
     }
 
     /**
@@ -80,8 +99,8 @@ public final class SensorRunner {
      * stored list is refreshed every heartbeat anyway, so skipping a redundant
      * write only saves the copy and the blackboard churn.
      */
-    private static boolean unchanged(TaskBrainContext ctx, List<LivingEntity> scanned, List<UUID> scannedIds) {
-        List<LivingEntity> stored = ctx.getMemory(MemoryKey.NEAREST_HOSTILES).orElse(null);
+    private static boolean unchanged(TaskBrainContext ctx, MemoryKey<List<LivingEntity>> key, List<LivingEntity> scanned, List<UUID> scannedIds) {
+        List<LivingEntity> stored = ctx.getMemory(key).orElse(null);
         if (stored == null || stored.size() != scanned.size()) return false;
         for (int i = 0; i < scanned.size(); i++) {
             if (!stored.get(i).getUniqueId().equals(scannedIds.get(i))) return false;

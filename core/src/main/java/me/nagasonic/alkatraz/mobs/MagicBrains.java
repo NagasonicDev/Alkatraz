@@ -67,9 +67,11 @@ public final class MagicBrains {
         TaskBrain taskBrain = null;
         Map<String, GoalBrain> activityBrains = null;
         boolean hasTasks;
+        boolean empty;
         try {
             Config cfg = ConfigManager.getConfig("brains/" + id + ".yml");
             var root = cfg.get();
+            empty = root.getKeys(false).isEmpty();
 
             displayName = root.getString("display-name", "&f" + id);
             meleeRange = root.getDouble("melee-range", 0);
@@ -90,6 +92,21 @@ public final class MagicBrains {
         } catch (Exception e) {
             if (Alkatraz.getInstance() != null) {
                 Alkatraz.logWarning("Failed to load brain '" + id + "'; keeping previous brain: " + e.getMessage());
+            }
+            return;
+        }
+
+        // Empty/missing YAML: never cache an empty brain. With a previous
+        // brain, keep it; without one, leave the id uncached so callers
+        // (e.g. setBrain) fail instead of applying an empty brain that
+        // wipes the mob's goals.
+        if (empty) {
+            if (Alkatraz.getInstance() != null) {
+                if (brainCache.containsKey(id) || displayNameCache.containsKey(id)) {
+                    Alkatraz.logWarning("Brain '" + id + "' loaded empty; keeping previous brain");
+                } else {
+                    Alkatraz.logWarning("Brain '" + id + "' has no previous brain and loaded empty; not caching");
+                }
             }
             return;
         }
@@ -126,15 +143,13 @@ public final class MagicBrains {
             for (String key : section.getKeys(false)) {
                 ConfigurationSection entry = section.getConfigurationSection(key);
                 if (entry == null) continue;
-                if (target) entry.set("target", true);
-                GoalFactory.applyFromConfig(builder, entry);
+                GoalFactory.applyFromConfig(builder, entry, target);
             }
         } else if (raw instanceof List<?> list) {
             for (Object item : list) {
                 ConfigurationSection entry = toEntry(item);
                 if (entry == null) continue;
-                if (target) entry.set("target", true);
-                GoalFactory.applyFromConfig(builder, entry);
+                GoalFactory.applyFromConfig(builder, entry, target);
             }
         }
     }

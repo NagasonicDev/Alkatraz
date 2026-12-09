@@ -97,9 +97,13 @@ public final class GoalFactory {
     }
 
     public static void applyFromConfig(GoalBrain.Builder builder, ConfigurationSection section) {
+        applyFromConfig(builder, section, false);
+    }
+
+    public static void applyFromConfig(GoalBrain.Builder builder, ConfigurationSection section, boolean targetSection) {
         int priority = section.getInt("priority", 1);
         String type = section.getString("type", "");
-        boolean target = section.getBoolean("target", false);
+        boolean target = targetSection || section.getBoolean("target", false);
 
         Function<ConfigurationSection, Goal> customFactory = CUSTOM.get(type);
         if (customFactory != null) {
