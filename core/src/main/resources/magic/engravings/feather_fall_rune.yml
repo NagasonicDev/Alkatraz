@@ -1,7 +1,8 @@
 key: feather_fall_rune
 allowed_item_types:
   - boots
-triggers: []
+triggers:
+  - on_damage_taken
 item:
   material: FEATHER
   custom_model_data: 3026

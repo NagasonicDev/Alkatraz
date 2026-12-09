@@ -44,7 +44,7 @@ options:
         value: 14
         requirements:
           - type: number_stat
-            stat: mastery_soullantern
+            stat: mastery_soul_lantern
             minimum: 50
             description: "Requires 50 Soul Lantern mastery"
         impacts:
@@ -99,7 +99,7 @@ options:
         value: 10
         requirements:
           - type: number_stat
-            stat: mastery_soullantern
+            stat: mastery_soul_lantern
             minimum: 50
             description: "Requires 50 Soul Lantern mastery"
         impacts:

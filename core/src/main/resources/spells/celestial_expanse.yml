@@ -1,12 +1,12 @@
-id: 'starfall_cataclysm'
+id: 'celestial_expanse'
 # WHETHER THE PLUGIN SHOULD LOAD THE SPELL. DEFAULT: TRUE
 enabled: true
 
 # NONE MEANS ITS DAMAGE DOES NOT SCALE WITH ELEMENTAL DAMAGE, ONLY MAGIC DAMAGE
-element: 'FIRE'
+element: 'AIR'
 
 # THE CASTING CODE. 'R' FOR RIGHT CLICK, 'L' FOR LEFT CLICK, 'S' FOR HAND SWAP
-code: 'SLSRL'
+code: 'SLRSL'
 
 # THE MAGIC CIRCLE REQUIRED TO CAST
 level: 9
@@ -14,7 +14,7 @@ required_circle: 9
 required_focus: 161
 
 # COOLDOWN BEFORE CASTING AGAIN
-cooldown: 150
+cooldown: 120
 
 # BASE CAST TIME (SECONDS)
 cast_time: 3.50
@@ -25,27 +25,17 @@ mana_cost: 600
 # MAXIMUM MASTERY ACHIEVABLE. NOT RECOMMENDED TO CHANGE
 maximum_mastery: 100
 
-# RADIUS THE FRAGMENTS STRIKE WITHIN
-radius: 32
+# HOW FAR THE WIND PASSAGE REACHES
+length: 96
 
-# HOW MANY STAR-FRAGMENTS FALL
-fragments: 3
-
-# DAMAGE PER FRAGMENT BEFORE TOTAL CAP AND ELEMENTAL SCALING
-power: 10
-
-# HOW MANY FRAGMENTS MAY HIT ONE TARGET
-hit_count: 3
-
-# BURST - the fragments fall, then the storm clears
+# UTILITY - the passage carries the caster and their allies
 role: 'DOMAIN'
 
 #THE COLOR OF THE SPELL MASTERY BOSSBAR. OPTIONS ARE: RED, BLUE, YELLOW, PINK, PURPLE, WHITE AND GREEN
-mastery_bar_color: 'RED'
+mastery_bar_color: 'WHITE'
 
 #THE ITEM THAT APPEARS IN THE /SPELLS GUI
-gui_item: 'MAGMA_BLOCK'
-gui_custom_model_data: 4230
+gui_item: 'FIREWORK_ROCKET'
+gui_custom_model_data: 4233
 
-cast_sound: 'ENTITY_GENERIC_EXPLODE'
-cast_sound_pitch: 0.7
+cast_sound: 'ITEM_TRIDENT_RIPTIDE_3'

@@ -35,7 +35,7 @@ options:
         value: 3
         requirements:
           - type: number_stat
-            stat: mastery_wraithboundretinue
+            stat: mastery_wraithbound_retinue
             minimum: 50
             description: "Requires 50 Wraithbound Retinue mastery"
         impacts:
@@ -86,7 +86,7 @@ options:
         value: 60
         requirements:
           - type: number_stat
-            stat: mastery_wraithboundretinue
+            stat: mastery_wraithbound_retinue
             minimum: 50
             description: "Requires 50 Wraithbound Retinue mastery"
         impacts:
@@ -132,7 +132,7 @@ options:
         value: 12
         requirements:
           - type: number_stat
-            stat: mastery_wraithboundretinue
+            stat: mastery_wraithbound_retinue
             minimum: 50
             description: "Requires 50 Wraithbound Retinue mastery"
         impacts:

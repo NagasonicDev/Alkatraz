@@ -1,12 +1,12 @@
-id: 'empyrean_passage'
+id: 'abyssal_dominion'
 # WHETHER THE PLUGIN SHOULD LOAD THE SPELL. DEFAULT: TRUE
 enabled: true
 
 # NONE MEANS ITS DAMAGE DOES NOT SCALE WITH ELEMENTAL DAMAGE, ONLY MAGIC DAMAGE
-element: 'AIR'
+element: 'WATER'
 
 # THE CASTING CODE. 'R' FOR RIGHT CLICK, 'L' FOR LEFT CLICK, 'S' FOR HAND SWAP
-code: 'SLRSL'
+code: 'LSSSR'
 
 # THE MAGIC CIRCLE REQUIRED TO CAST
 level: 9
@@ -14,7 +14,7 @@ required_circle: 9
 required_focus: 161
 
 # COOLDOWN BEFORE CASTING AGAIN
-cooldown: 120
+cooldown: 150
 
 # BASE CAST TIME (SECONDS)
 cast_time: 3.50
@@ -25,20 +25,23 @@ mana_cost: 600
 # MAXIMUM MASTERY ACHIEVABLE. NOT RECOMMENDED TO CHANGE
 maximum_mastery: 100
 
-# HOW FAR THE WIND PASSAGE REACHES
-length: 96
+# HOW LONG THE TIDAL FRONT REACHES
+length: 60
 
-# HOW MANY ALLIES MAY RIDE
-allies: 7
+# DAMAGE TO ONE TARGET
+power: 12
 
-# UTILITY - the passage carries the caster and their allies
+# HOW MANY TIMES ONE TARGET MAY BE HIT
+hit_count: 1
+
+# BURST - the front crashes forward, then the water settles
 role: 'DOMAIN'
 
 #THE COLOR OF THE SPELL MASTERY BOSSBAR. OPTIONS ARE: RED, BLUE, YELLOW, PINK, PURPLE, WHITE AND GREEN
-mastery_bar_color: 'WHITE'
+mastery_bar_color: 'BLUE'
 
 #THE ITEM THAT APPEARS IN THE /SPELLS GUI
-gui_item: 'FIREWORK_ROCKET'
-gui_custom_model_data: 4233
+gui_item: 'TRIDENT'
+gui_custom_model_data: 4234
 
-cast_sound: 'ITEM_TRIDENT_RIPTIDE_3'
+cast_sound: 'ITEM_TRIDENT_RIPTIDE_1'

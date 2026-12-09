@@ -1,88 +1,88 @@
 # ---------------------------------------------------------------------------
-# tidal_reservoir - length and duration of the water channel
+# tidal_reservoir - reach and breadth of the leviathan's surge
 # ---------------------------------------------------------------------------
 
 options:
   # -------------------------------------------------------------------------
-  # length - how far the channel runs
+  # reach - how far the leviathan surges
   # -------------------------------------------------------------------------
-  length:
-    description: 'How far the channel runs, in blocks.'
+  reach:
+    description: 'How far the leviathan surges, in blocks.'
     icon: 'WATER_BUCKET'
     default_index: 1
     values:
-      short:
-        display_name: '&9Stream'
-        description: 'Twenty-eight blocks.'
+      surge:
+        display_name: '&9Surge'
+        description: 'Twenty-four blocks.'
         icon: 'WATER_BUCKET'
         value_type: int
-        value: 28
+        value: 24
         impacts:
           - type: stat_modifier
-            stat: channel_length
-            value: 28
+            stat: wave_reach
+            value: 24
             modifier: SET
-      standard:
-        display_name: '&9Channel'
-        description: 'Thirty-six blocks.'
+      wake:
+        display_name: '&9Wake'
+        description: 'Thirty blocks.'
         icon: 'WATER_BUCKET'
+        value_type: int
+        value: 30
+        impacts:
+          - type: stat_modifier
+            stat: wave_reach
+            value: 30
+            modifier: SET
+      maelstrom:
+        display_name: '&3Maelstrom'
+        description: 'Thirty-six blocks.'
+        icon: 'HEART_OF_THE_SEA'
         value_type: int
         value: 36
         impacts:
           - type: stat_modifier
-            stat: channel_length
+            stat: wave_reach
             value: 36
-            modifier: SET
-      long:
-        display_name: '&3Reservoir'
-        description: 'Forty-four blocks.'
-        icon: 'HEART_OF_THE_SEA'
-        value_type: int
-        value: 44
-        impacts:
-          - type: stat_modifier
-            stat: channel_length
-            value: 44
             modifier: SET
 
   # -------------------------------------------------------------------------
-  # duration - how long the channel flows
+  # breadth - how wide the leviathan's body is
   # -------------------------------------------------------------------------
-  duration:
-    description: 'How long the channel flows, in seconds.'
-    icon: 'CLOCK'
+  breadth:
+    description: 'How wide the leviathan is, in blocks.'
+    icon: 'WATER_BUCKET'
     default_index: 1
     values:
-      brief:
-        display_name: '&9Brief'
-        description: 'Forty seconds.'
-        icon: 'CLOCK'
-        value_type: int
-        value: 40
-        impacts:
-          - type: stat_modifier
-            stat: channel_duration
-            value: 40
-            modifier: SET
-      standard:
-        display_name: '&9Flowing'
-        description: 'Fifty-five seconds.'
+      narrow:
+        display_name: '&9Narrow'
+        description: 'Four blocks.'
         icon: 'WATER_BUCKET'
         value_type: int
-        value: 55
+        value: 4
         impacts:
           - type: stat_modifier
-            stat: channel_duration
-            value: 55
+            stat: wave_breadth
+            value: 4
             modifier: SET
-      lasting:
-        display_name: '&3Enduring'
-        description: 'Seventy seconds.'
+      broad:
+        display_name: '&9Broad'
+        description: 'Five blocks.'
+        icon: 'WATER_BUCKET'
+        value_type: int
+        value: 5
+        impacts:
+          - type: stat_modifier
+            stat: wave_breadth
+            value: 5
+            modifier: SET
+      abyssal:
+        display_name: '&3Abyssal'
+        description: 'Six blocks.'
         icon: 'HEART_OF_THE_SEA'
         value_type: int
-        value: 70
+        value: 6
         impacts:
           - type: stat_modifier
-            stat: channel_duration
-            value: 70
+            stat: wave_breadth
+            value: 6
             modifier: SET

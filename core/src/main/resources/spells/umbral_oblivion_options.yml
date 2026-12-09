@@ -1,0 +1,46 @@
+# ---------------------------------------------------------------------------
+# umbral_oblivion - reach of the shadow court
+# ---------------------------------------------------------------------------
+
+options:
+  # -------------------------------------------------------------------------
+  # radius - how far the shadow domain reaches
+  # -------------------------------------------------------------------------
+  radius:
+    description: 'The radius of the shadow domain, in blocks.'
+    icon: 'WITHER_ROSE'
+    default_index: 1
+    values:
+      close:
+        display_name: '&5Dim Court'
+        description: 'Fourteen blocks.'
+        icon: 'WITHER_ROSE'
+        value_type: int
+        value: 14
+        impacts:
+          - type: stat_modifier
+            stat: court_radius
+            value: 14
+            modifier: SET
+      standard:
+        display_name: '&5Shadow Court'
+        description: 'Eighteen blocks.'
+        icon: 'SOUL_LANTERN'
+        value_type: int
+        value: 18
+        impacts:
+          - type: stat_modifier
+            stat: court_radius
+            value: 18
+            modifier: SET
+      wide:
+        display_name: '&5Hollow Throne'
+        description: 'Twenty-two blocks.'
+        icon: 'WITHER_SKELETON_SKULL'
+        value_type: int
+        value: 22
+        impacts:
+          - type: stat_modifier
+            stat: court_radius
+            value: 22
+            modifier: SET

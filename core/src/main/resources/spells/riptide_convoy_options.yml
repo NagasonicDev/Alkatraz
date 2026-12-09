@@ -34,7 +34,7 @@ options:
         value: 36
         requirements:
           - type: number_stat
-            stat: mastery_riptideconvoy
+            stat: mastery_riptide_convoy
             minimum: 50
             description: '&cRequires 50 riptide convoy mastery'
 

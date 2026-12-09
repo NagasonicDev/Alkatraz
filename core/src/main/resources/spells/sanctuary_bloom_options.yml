@@ -44,7 +44,7 @@ options:
         value: 10
         requirements:
           - type: number_stat
-            stat: mastery_sanctuarybloom
+            stat: mastery_sanctuary_bloom
             minimum: 50
             description: "Requires 50 Sanctuary Bloom mastery"
         impacts:
@@ -99,7 +99,7 @@ options:
         value: 8.0
         requirements:
           - type: number_stat
-            stat: mastery_sanctuarybloom
+            stat: mastery_sanctuary_bloom
             minimum: 50
             description: "Requires 50 Sanctuary Bloom mastery"
         impacts:

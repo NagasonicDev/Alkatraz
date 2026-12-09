@@ -1,4 +1,4 @@
-id: 'covenant_of_the_first_dawn'
+id: 'empyrean_ascendance'
 # WHETHER THE PLUGIN SHOULD LOAD THE SPELL. DEFAULT: TRUE
 enabled: true
 
@@ -27,9 +27,6 @@ maximum_mastery: 100
 
 # RADIUS THE COVENANT REACHES
 radius: 24
-
-# HOW LONG THE DAWN WARD HOLDS
-ward_seconds: 45
 
 # HEALTH RESTORED TO EACH RECIPIENT
 heal: 10.0

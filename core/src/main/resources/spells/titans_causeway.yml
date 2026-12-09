@@ -14,7 +14,7 @@ required_circle: 8
 required_focus: 153
 
 # COOLDOWN BEFORE CASTING AGAIN
-cooldown: 75
+cooldown: 90
 
 # BASE CAST TIME (SECONDS)
 cast_time: 3.00
@@ -25,21 +25,36 @@ mana_cost: 450
 # MAXIMUM MASTERY ACHIEVABLE. NOT RECOMMENDED TO CHANGE
 maximum_mastery: 100
 
-# HOW LONG THE CAUSEWAY STANDS BEFORE IT IS RESTORED (SECONDS)
-duration: 120
+# HOW FAR THE CASTER MAY AIM THE VERDICT, IN BLOCKS
+range: 28
 
-# THE MOST BLOCKS ONE CAUSEWAY MAY PLACE
-block_budget: 420
+# DAMAGE OF THE ERUPTING PILLARS BEFORE ELEMENTAL SCALING
+power: 9.5
 
-# THE BLOCK THE CAUSEWAY IS MADE OF
-material: 'POLISHED_ANDESITE'
+# DAMAGE OF THE FINAL COLLAPSE - THE HEAVIEST BLOW
+collapse_power: 12.5
 
-# TERRAIN - the causeway shapes land but deals no damage, so it carries no power: key.
-role: 'TERRAIN'
+# THE MOST TEMPORARY PILLAR BLOCKS ONE CAST MAY PLACE
+block_budget: 260
+
+# THE ROCK LAYERS THE PILLARS ARE BUILT FROM, CYCLED PER PILLAR
+materials:
+  - 'TUFF'
+  - 'DEEPSLATE'
+  - 'ANDESITE'
+  - 'COBBLED_DEEPSLATE'
+  - 'STONE'
+
+# BURST - one devastating geological event, not a claimed domain
+role: 'BURST'
 
 #THE COLOR OF THE SPELL MASTERY BOSSBAR. OPTIONS ARE: RED, BLUE, YELLOW, PINK, PURPLE, WHITE AND GREEN
 mastery_bar_color: 'GREEN'
 
 #THE ITEM THAT APPEARS IN THE /SPELLS GUI
-gui_item: 'POLISHED_ANDESITE'
+gui_item: 'TUFF'
 gui_custom_model_data: 4222
+
+# THE ROAR THAT OPENS THE FAULTLINE
+cast_sound: 'ENTITY_RAVAGER_ROAR'
+cast_sound_pitch: 0.6

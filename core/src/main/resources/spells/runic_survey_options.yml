@@ -97,7 +97,7 @@ options:
         value: 16
         requirements:
           - type: number_stat
-            stat: mastery_runicsurvey
+            stat: mastery_runic_survey
             minimum: 50
             description: "Requires 50 Runic Survey mastery"
         impacts:

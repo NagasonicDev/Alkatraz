@@ -34,7 +34,7 @@ options:
         value: 36
         requirements:
           - type: number_stat
-            stat: mastery_dragonswake
+            stat: mastery_dragons_wake
             minimum: 50
             description: '&cRequires 50 dragon''s wake mastery'
 

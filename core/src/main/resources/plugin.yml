@@ -15,9 +15,6 @@ commands:
   recipes:
     description: Opens the Recipe Book
     usage: /recipes
-  cast:
-    description: Cast a spell from the grimoire
-    usage: /cast <token>
 permissions:
   alkatraz.recipebook:
     description: Access to the Recipe Book
@@ -75,4 +72,73 @@ permissions:
     default: op
   alkatraz.command.diagnose:
     description: Use the /alkatraz diagnostics command
+    default: op
+  alkatraz.command.discoverspell:
+    description: Use /alkatraz discoverspell
+    default: op
+  alkatraz.command.undiscoverspell:
+    description: Use /alkatraz undiscoverspell
+    default: op
+  alkatraz.command.give:
+    description: Use /alkatraz give
+    default: op
+  alkatraz.command.experience:
+    description: Use /alkatraz arcaneknowledge
+    default: op
+  alkatraz.command.circle:
+    description: Use /alkatraz circle
+    default: op
+  alkatraz.command.mastery:
+    description: Use /alkatraz mastery
+    default: op
+  alkatraz.command.stats.other:
+    description: View another player's stats
+    default: op
+  alkatraz.command.reload:
+    description: Use /alkatraz reload
+    default: op
+  alkatraz.command.summon:
+    description: Use /alkatraz summon
+    default: op
+  alkatraz.command.convert:
+    description: Use /alkatraz convert
+    default: op
+  alkatraz.command.equipment:
+    description: Open the equipment menu
+    default: true
+  alkatraz.command.profile:
+    description: View another player's profile
+    default: op
+  alkatraz.command.editor:
+    description: Open the item editor
+    default: op
+  alkatraz.command.debug:
+    description: Run debug and test commands
+    default: op
+  alkatraz.recipe.unlock:
+    description: Use /recipes unlock
+    default: op
+  alkatraz.recipe.lock:
+    description: Use /recipes lock
+    default: op
+  alkatraz.recipe.give:
+    description: Use /recipes give
+    default: op
+  alkatraz.recipe.check:
+    description: Use /recipes check
+    default: op
+  alkatraz.recipe.reload:
+    description: Use /recipes reload
+    default: op
+  alkatraz.command.spells.other:
+    description: View another player's spell menu
+    default: op
+  alkatraz.allspells:
+    description: Access all spells regardless of discovery
+    default: op
+  alkatraz.nocooldown:
+    description: Cast spells without a cooldown
+    default: op
+  alkatraz.bypass.regions:
+    description: Bypass WorldGuard region constraints for spells and engravings
     default: op

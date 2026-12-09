@@ -1,88 +1,137 @@
 # ---------------------------------------------------------------------------
-# soul_reclamation - search range and age limit of the death trail
+# soul_reclamation - Eventide Collapse: how wide the anomaly is, how hard it
+# drags its victims in, and how long the convergence holds.
 # ---------------------------------------------------------------------------
 
 options:
   # -------------------------------------------------------------------------
-  # range - how far the caster may be from their death site
+  # radius - reach of the convergence and the final implosion
   # -------------------------------------------------------------------------
-  range:
-    description: 'How far from the death site the spell still reaches.'
-    icon: 'SOUL_TORCH'
+  radius:
+    description: 'How far the convergence reaches, in blocks.'
+    icon: 'ENDER_EYE'
     default_index: 1
     values:
-      close:
-        display_name: '&5Close'
-        description: 'Ninety-six blocks.'
+      tight:
+        display_name: '&5Tight Eventide'
+        description: 'Six blocks.'
+        icon: 'ENDER_PEARL'
+        value_type: int
+        value: 6
+        impacts:
+          - type: stat_modifier
+            stat: collapse_radius
+            value: 6
+            modifier: SET
+      standard:
+        display_name: '&5Eventide'
+        description: 'Eight blocks, the tuned radius.'
+        icon: 'ENDER_EYE'
+        value_type: int
+        value: 8
+        impacts:
+          - type: stat_modifier
+            stat: collapse_radius
+            value: 8
+            modifier: SET
+      wide:
+        display_name: '&dAbyssal Eventide'
+        description: 'Ten blocks.'
         icon: 'SOUL_LANTERN'
-        value_type: int
-        value: 96
-        impacts:
-          - type: stat_modifier
-            stat: reclaim_range
-            value: 96
-            modifier: SET
-      standard:
-        display_name: '&5Trail'
-        description: 'One hundred twenty-eight blocks.'
-        icon: 'SOUL_TORCH'
-        value_type: int
-        value: 128
-        impacts:
-          - type: stat_modifier
-            stat: reclaim_range
-            value: 128
-            modifier: SET
-      far:
-        display_name: '&dLong Trail'
-        description: 'One hundred sixty blocks.'
-        icon: 'SOUL_CAMPFIRE'
-        value_type: int
-        value: 160
-        impacts:
-          - type: stat_modifier
-            stat: reclaim_range
-            value: 160
-            modifier: SET
-
-  # -------------------------------------------------------------------------
-  # minutes - how old the death trail may be
-  # -------------------------------------------------------------------------
-  minutes:
-    description: 'How old the death trail may be, in minutes.'
-    icon: 'CLOCK'
-    default_index: 1
-    values:
-      fresh:
-        display_name: '&5Fresh'
-        description: 'Five minutes.'
-        icon: 'CLOCK'
-        value_type: int
-        value: 5
-        impacts:
-          - type: stat_modifier
-            stat: reclaim_minutes
-            value: 5
-            modifier: SET
-      standard:
-        display_name: '&5Remembered'
-        description: 'Ten minutes.'
-        icon: 'SOUL_TORCH'
         value_type: int
         value: 10
         impacts:
           - type: stat_modifier
-            stat: reclaim_minutes
+            stat: collapse_radius
             value: 10
             modifier: SET
-      old:
-        display_name: '&dCold Trail'
-        description: 'Fifteen minutes.'
-        icon: 'SOUL_CAMPFIRE'
-        value_type: int
-        value: 15
+          - type: mana_cost
+            change: 20
+
+  # -------------------------------------------------------------------------
+  # pull - how hard the anomaly drags its victims inward
+  # -------------------------------------------------------------------------
+  pull:
+    description: 'How hard the anomaly drags its victims inward.'
+    icon: 'SOUL_SAND'
+    default_index: 1
+    values:
+      gentle:
+        display_name: '&5Drift'
+        description: 'A light inward drag.'
+        icon: 'SOUL_SAND'
+        value_type: double
+        value: 0.3
         impacts:
           - type: stat_modifier
-            stat: reclaim_minutes
-            value: 15
+            stat: collapse_pull
+            value: 0.3
             modifier: SET
+      standard:
+        display_name: '&5Convergence'
+        description: 'The tuned inward drag.'
+        icon: 'SOUL_SOIL'
+        value_type: double
+        value: 0.45
+        impacts:
+          - type: stat_modifier
+            stat: collapse_pull
+            value: 0.45
+            modifier: SET
+      crushing:
+        display_name: '&dAbyssal Grip'
+        description: 'A crushing inward drag.'
+        icon: 'SOUL_FIRE'
+        value_type: double
+        value: 0.6
+        impacts:
+          - type: stat_modifier
+            stat: collapse_pull
+            value: 0.6
+            modifier: SET
+          - type: mana_cost
+            change: 20
+
+  # -------------------------------------------------------------------------
+  # convergence - how long the anomaly holds before it implodes
+  # -------------------------------------------------------------------------
+  convergence:
+    description: 'How long the anomaly holds before it implodes.'
+    icon: 'CLOCK'
+    default_index: 1
+    values:
+      brief:
+        display_name: '&5Brief'
+        description: 'Twenty-four ticks of convergence.'
+        icon: 'CLOCK'
+        value_type: int
+        value: 24
+        impacts:
+          - type: stat_modifier
+            stat: convergence_ticks
+            value: 24
+            modifier: SET
+      standard:
+        display_name: '&5Eventide'
+        description: 'Thirty ticks of convergence.'
+        icon: 'CLOCK'
+        value_type: int
+        value: 30
+        impacts:
+          - type: stat_modifier
+            stat: convergence_ticks
+            value: 30
+            modifier: SET
+      prolonged:
+        display_name: '&dProlonged'
+        description: 'Forty ticks of convergence.'
+        icon: 'CLOCK'
+        value_type: int
+        value: 40
+        impacts:
+          - type: stat_modifier
+            stat: convergence_ticks
+            value: 40
+            modifier: SET
+          - type: mana_cost
+            change: 20

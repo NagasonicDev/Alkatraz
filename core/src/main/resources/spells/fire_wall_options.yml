@@ -94,7 +94,7 @@ options:
         requirements:
           - type: number_stat
             stat: mastery_fire_wall
-            minumum: 40
+            minimum: 40
             description: "Requires at least 40 mastery in Fire Wall"
         impacts:
           - type: stat_modifier
@@ -123,7 +123,7 @@ options:
         requirements:
           - type: number_stat
             stat: mastery_fire_wall
-            minumum: 40
+            minimum: 40
             description: "Requires at least 40 mastery in Fire Wall"
         impacts:
           - type: stat_modifier

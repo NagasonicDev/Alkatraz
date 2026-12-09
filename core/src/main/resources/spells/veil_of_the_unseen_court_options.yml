@@ -31,7 +31,7 @@ options:
         value: 5
         requirements:
           - type: number_stat
-            stat: mastery_veiloftheunseencourt
+            stat: mastery_veil_of_the_unseen_court
             minimum: 50
             description: '&cRequires 50 veil of the unseen court mastery'
 
@@ -63,6 +63,6 @@ options:
         value: 30
         requirements:
           - type: number_stat
-            stat: mastery_veiloftheunseencourt
+            stat: mastery_veil_of_the_unseen_court
             minimum: 50
             description: '&cRequires 50 veil of the unseen court mastery'

@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# atlas_unbound - size and height of the raised terraces
+# primordial_bastion - size of the raised terraces
 # ---------------------------------------------------------------------------
 
 options:
@@ -43,50 +43,6 @@ options:
           - type: stat_modifier
             stat: terrace_radius
             value: 40
-            modifier: SET
-          - type: mana_cost
-            change: 15
-
-  # -------------------------------------------------------------------------
-  # elevation - how far the terraces rise
-  # -------------------------------------------------------------------------
-  elevation:
-    description: 'How far the terraces rise, in blocks.'
-    icon: 'STONE'
-    default_index: 1
-    values:
-      low:
-        display_name: '&2Low Rise'
-        description: 'Eight blocks.'
-        icon: 'COBBLESTONE'
-        value_type: int
-        value: 8
-        impacts:
-          - type: stat_modifier
-            stat: terrace_elevation
-            value: 8
-            modifier: SET
-      standard:
-        display_name: '&2Ridge'
-        description: 'Twelve blocks.'
-        icon: 'STONE'
-        value_type: int
-        value: 12
-        impacts:
-          - type: stat_modifier
-            stat: terrace_elevation
-            value: 12
-            modifier: SET
-      high:
-        display_name: '&aSummit'
-        description: 'Sixteen blocks.'
-        icon: 'DEEPSLATE'
-        value_type: int
-        value: 16
-        impacts:
-          - type: stat_modifier
-            stat: terrace_elevation
-            value: 16
             modifier: SET
           - type: mana_cost
             change: 15

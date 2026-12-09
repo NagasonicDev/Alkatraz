@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# covenant_of_the_first_dawn - reach and duration of the dawn ward
+# empyrean_ascendance - reach of the covenant
 # ---------------------------------------------------------------------------
 
 options:
@@ -43,46 +43,4 @@ options:
           - type: stat_modifier
             stat: covenant_radius
             value: 28
-            modifier: SET
-
-  # -------------------------------------------------------------------------
-  # ward - how long the dawn ward holds
-  # -------------------------------------------------------------------------
-  ward:
-    description: 'How long the dawn ward holds, in seconds.'
-    icon: 'CLOCK'
-    default_index: 1
-    values:
-      brief:
-        display_name: '&eEmber Ward'
-        description: 'Thirty seconds.'
-        icon: 'CLOCK'
-        value_type: int
-        value: 30
-        impacts:
-          - type: stat_modifier
-            stat: covenant_ward
-            value: 30
-            modifier: SET
-      standard:
-        display_name: '&eDawn Ward'
-        description: 'Forty-five seconds.'
-        icon: 'GOLDEN_APPLE'
-        value_type: int
-        value: 45
-        impacts:
-          - type: stat_modifier
-            stat: covenant_ward
-            value: 45
-            modifier: SET
-      lasting:
-        display_name: '&6Unbroken Dawn'
-        description: 'Sixty seconds.'
-        icon: 'BEACON'
-        value_type: int
-        value: 60
-        impacts:
-          - type: stat_modifier
-            stat: covenant_ward
-            value: 60
             modifier: SET

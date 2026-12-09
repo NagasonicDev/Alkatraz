@@ -48,7 +48,7 @@ options:
         value: 60
         requirements:
           - type: number_stat
-            stat: mastery_phoenixreprieve
+            stat: mastery_phoenix_reprieve
             minimum: 50
             description: "Requires 50 Phoenix Reprieve mastery"
         impacts:
@@ -103,7 +103,7 @@ options:
         value: 5.0
         requirements:
           - type: number_stat
-            stat: mastery_phoenixreprieve
+            stat: mastery_phoenix_reprieve
             minimum: 50
             description: "Requires 50 Phoenix Reprieve mastery"
         impacts:

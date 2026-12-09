@@ -1930,6 +1930,7 @@ nodes:
     visibility:
       hidden_until_available: false
   healing_current:
+    display_name: '&bHealing Current'
     category: water
     icon: GLISTERING_MELON_SLICE
     research_points_cost: 75

@@ -31,7 +31,7 @@ options:
         value: 13
         requirements:
           - type: number_stat
-            stat: mastery_stonebastion
+            stat: mastery_stone_bastion
             minimum: 50
             description: '&cRequires 50 stone bastion mastery'
 

@@ -91,8 +91,6 @@ circle:
       magic_affinity: 9
       magic_resistance: 7
       requirements:
-        - type: arcane_knowledge
-          amount: 0
         - type: mastered_spell_count
           circle: 3
           count: 3
@@ -108,8 +106,6 @@ circle:
       magic_affinity: 13
       magic_resistance: 10
       requirements:
-        - type: arcane_knowledge
-          amount: 0
         - type: mastered_spell_count
           circle: 4
           count: 4
@@ -125,8 +121,6 @@ circle:
       magic_affinity: 18
       magic_resistance: 14
       requirements:
-        - type: arcane_knowledge
-          amount: 0
         - type: mastered_spell_count
           count: 21
           description: "Requires 21 max-mastered spells"
@@ -141,8 +135,6 @@ circle:
       magic_affinity: 24
       magic_resistance: 18
       requirements:
-        - type: arcane_knowledge
-          amount: 0
         - type: mastered_spell_count
           count: 28
           description: "Requires 28 max-mastered spells"
@@ -157,8 +149,6 @@ circle:
       magic_affinity: 30
       magic_resistance: 24
       requirements:
-        - type: arcane_knowledge
-          amount: 0
         - type: mastered_spell_count
           count: 35
           description: "Requires 35 max-mastered spells"

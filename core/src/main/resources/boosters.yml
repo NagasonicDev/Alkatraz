@@ -4,22 +4,6 @@
 # Definitions here are read by the booster foundation (Wave 3+); invalid
 # entries are skipped with a warning instead of aborting the load.
 
-limits:
-  name_max_length: 64
-  multiplier_min: 0.1
-  multiplier_max: 100.0
-  duration_min_seconds: 1
-  duration_max_seconds: 2592000
-  scope_values:
-    - server
-    - world
-    - group
-    - player
-  stack_policies:
-    - replace
-    - stack
-    - strongest
-
 defaults:
   type: progression
   multiplier: 2.0

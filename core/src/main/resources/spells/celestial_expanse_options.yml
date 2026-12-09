@@ -1,0 +1,52 @@
+# ---------------------------------------------------------------------------
+# celestial_expanse - reach of the wind passage
+# ---------------------------------------------------------------------------
+
+options:
+  # -------------------------------------------------------------------------
+  # length - how far the passage carries its riders
+  # -------------------------------------------------------------------------
+  length:
+    description: 'How far the wind passage reaches, in blocks.'
+    icon: 'FIREWORK_ROCKET'
+    default_index: 1
+    values:
+      short:
+        display_name: '&fGust'
+        description: 'Seventy-two blocks.'
+        icon: 'FEATHER'
+        value_type: int
+        value: 72
+        impacts:
+          - type: stat_modifier
+            stat: passage_length
+            value: 72
+            modifier: SET
+          - type: mana_cost
+            change: -80
+      standard:
+        display_name: '&fPassage'
+        description: 'Ninety-six blocks.'
+        icon: 'FIREWORK_ROCKET'
+        value_type: int
+        value: 96
+        impacts:
+          - type: stat_modifier
+            stat: passage_length
+            value: 96
+            modifier: SET
+          - type: mana_cost
+            change: 0
+      long:
+        display_name: '&fEmpyrean Road'
+        description: 'One hundred and twenty blocks.'
+        icon: 'ELYTRA'
+        value_type: int
+        value: 120
+        impacts:
+          - type: stat_modifier
+            stat: passage_length
+            value: 120
+            modifier: SET
+          - type: mana_cost
+            change: 80

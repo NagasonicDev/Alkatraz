@@ -14,7 +14,7 @@ required_circle: 8
 required_focus: 153
 
 # COOLDOWN BEFORE CASTING AGAIN
-cooldown: 120
+cooldown: 90
 
 # BASE CAST TIME (SECONDS)
 cast_time: 3.00
@@ -25,11 +25,34 @@ mana_cost: 450
 # MAXIMUM MASTERY ACHIEVABLE. NOT RECOMMENDED TO CHANGE
 maximum_mastery: 100
 
-# HOW FAR FROM THE DEATH SITE THE CASTER'S OWN DROPS ARE PULLED
-pull_radius: 10.0
+# BASE POWER OF THE FINAL IMPLOSION, BEFORE ELEMENTAL SCALING AND THE PVP CAP
+power: 22.7
 
-# UTILITY - reclaims the caster's own drops without dealing damage, so it carries no power: key.
-role: 'UTILITY'
+# HOW FAR IN FRONT OF THE CASTER THE CONVERGENCE MAY FORM
+range: 26
+
+# RADIUS OF THE CONVERGENCE AND OF THE FINAL IMPLOSION, IN BLOCKS
+radius: 8.0
+
+# INWARD VELOCITY ADDED PER TICK WHILE THE ANOMALY DRAGS ITS VICTIMS
+pull_strength: 0.45
+
+# OUTWARD VELOCITY OF THE FINAL SHOCKWAVE
+knockback: 1.6
+
+# PHASE LENGTHS IN TICKS: GLOAMING -> CONVERGENCE -> IMPLOSION (THEN A BRIEF FADE)
+gather_ticks: 20
+convergence_ticks: 30
+implosion_ticks: 12
+
+# SLOWNESS DURATION APPLIED TO ANYTHING CAUGHT IN THE PULL, IN TICKS
+slow_ticks: 45
+
+# MAXIMUM DAMAGE ONE PLAYER MAY TAKE FROM A SINGLE IMPLOSION
+pvp_damage_cap: 9.0
+
+# BURST - one brief anomaly that converges and implodes; it claims no terrain and leaves no darkness behind.
+role: 'BURST'
 
 #THE COLOR OF THE SPELL MASTERY BOSSBAR. OPTIONS ARE: RED, BLUE, YELLOW, PINK, PURPLE, WHITE AND GREEN
 mastery_bar_color: 'PURPLE'
@@ -40,7 +63,7 @@ gui_custom_model_data: 4225
 
 prepare_sound: 'BLOCK_SOUL_SAND_BREAK'
 prepare_sound_volume: 0.5
-prepare_sound_pitch: 0.7
-cast_sound: 'ENTITY_ENDERMAN_TELEPORT'
-cast_sound_volume: 0.8
-cast_sound_pitch: 0.6
+prepare_sound_pitch: 0.6
+cast_sound: 'ENTITY_ENDERMAN_SCREAM'
+cast_sound_volume: 1.0
+cast_sound_pitch: 0.5

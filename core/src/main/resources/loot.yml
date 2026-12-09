@@ -41,8 +41,8 @@ loot:
 
   # --- Element spellbook circle caps ---
   # A random ELEMENT spellbook is otherwise uncapped: it can roll any spell of that
-  # element at any circle. Without these, a blaze could hand over starfall_cataclysm
-  # (circle 9, 600 mana), a stronghold library a 0.585% chance of hollow_kings_court,
+  # element at any circle. Without these, a blaze could hand over infernal_sovereignty
+  # (circle 9, 600 mana), a stronghold library a 0.585% chance of umbral_oblivion,
   # and a desert pyramid both emberforge (circle 5) and dragons_wake (circle 6).
   #
   # RULE: the cap equals the top circle of that source's own non-element sibling band, so
@@ -303,7 +303,7 @@ loot:
       spellbook_7_9_weight: 20
       # Empyrean's Passage carries the caster and seven allies through the air, and the
       # dragon is the mob that flies.
-      specific_spell: 'empyrean_passage'
+      specific_spell: 'celestial_expanse'
       specific_spellbook_weight: 25
       # NO filler, deliberately. The ender dragon is a once-per-world-event boss, so
       # there is no farm to protect against and ballast would only reduce the guaranteed
@@ -317,7 +317,7 @@ loot:
       spellbook_7_9_weight: 20
       # Umbral Oblivion raises a shadow domain of spectral knights, which is the
       # wither's whole necromantic theme, and dark's circle-9 capstone has no other mob source.
-      specific_spell: 'hollow_kings_court'
+      specific_spell: 'umbral_oblivion'
       specific_spellbook_weight: 25
       # NEW ballast, same reasoning as the elder guardian - a wither fight is repeatable
       # on any end-stone platform. P(book) falls 100% -> 45.000%.

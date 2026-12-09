@@ -14,10 +14,10 @@ required_circle: 8
 required_focus: 153
 
 # COOLDOWN BEFORE CASTING AGAIN
-cooldown: 85
+cooldown: 90
 
-# BASE CAST TIME (SECONDS)
-cast_time: 2.75
+# BASE CAST TIME (SECONDS) - the long gathering swell before the leviathan rises
+cast_time: 3.0
 
 # MANA COST
 mana_cost: 450
@@ -25,17 +25,26 @@ mana_cost: 450
 # MAXIMUM MASTERY ACHIEVABLE. NOT RECOMMENDED TO CHANGE
 maximum_mastery: 100
 
-# FALLBACK DURATION IN SECONDS WHEN THE OPTION FILE IS ABSENT
-duration: 90
+# DAMAGE OF THE ADVANCE. EACH ENEMY CAUGHT IN THE WAVE TAKES THIS ONCE
+power: 16
 
-# HOW WIDE THE CHANNEL IS, IN BLOCKS
-width: 6
+# DAMAGE OF THE FINAL BREAKER. THE HEAVIEST HIT OF THE SPELL
+breaker_power: 32
 
-# THE MOST BLOCKS ONE CHANNEL MAY PLACE
-block_budget: 1400
+# MAXIMUM DAMAGE ONE HIT MAY DEAL TO A PLAYER
+pvp_damage_cap: 10.0
 
-# TERRAIN - the reservoir shapes land but deals no damage, so it carries no power: key.
-role: 'TERRAIN'
+# HOW FAR THE LEVIATHAN SURGES, IN BLOCKS
+wave_length: 30
+
+# RADIUS OF THE LEVIATHAN'S BODY, IN BLOCKS
+wave_radius: 5.0
+
+# BLOCKS THE WAVE ADVANCES PER TICK
+wave_speed: 1.0
+
+# BURST - one devastating surge, then the water disperses
+role: 'BURST'
 
 #THE COLOR OF THE SPELL MASTERY BOSSBAR. OPTIONS ARE: RED, BLUE, YELLOW, PINK, PURPLE, WHITE AND GREEN
 mastery_bar_color: 'BLUE'

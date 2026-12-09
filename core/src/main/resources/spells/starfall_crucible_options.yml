@@ -34,7 +34,7 @@ options:
         value: 26
         requirements:
           - type: number_stat
-            stat: mastery_starfallcrucible
+            stat: mastery_starfall_crucible
             minimum: 50
             description: '&cRequires 50 starfall crucible mastery'
 
@@ -46,26 +46,26 @@ options:
     icon: 'FIRE_CHARGE'
     default_index: 1
     values:
-      pair:
-        display_name: '&cTwo Comets'
-        description: 'Two impacts over six seconds.'
+      shower:
+        display_name: '&cTen Comets'
+        description: 'Ten impacts over six seconds, the lowest fall.'
         icon: 'FIRE_CHARGE'
         value_type: int
-        value: 2
+        value: 10
       standard:
-        display_name: '&cThree Comets'
-        description: 'Three impacts, the tuned count.'
+        display_name: '&cFifteen Comets'
+        description: 'Fifteen impacts, the tuned count.'
         icon: 'FIRE_CHARGE'
         value_type: int
-        value: 3
+        value: 15
       storm:
-        display_name: '&4Four Comets'
-        description: 'Four impacts over six seconds.'
-        icon: 'FIRE_CHARGE'
+        display_name: '&4Twenty Comets'
+        description: 'Twenty impacts over six seconds.'
+        icon: 'NETHER_STAR'
         value_type: int
-        value: 4
+        value: 20
         requirements:
           - type: number_stat
-            stat: mastery_starfallcrucible
+            stat: mastery_starfall_crucible
             minimum: 50
             description: '&cRequires 50 starfall crucible mastery'

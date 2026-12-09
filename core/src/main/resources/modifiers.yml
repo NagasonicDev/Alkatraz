@@ -1,10 +1,8 @@
-# modifiers.yml - reusable temporary modifier definitions for Alkatraz
+# modifiers.yml - limits and defaults for Alkatraz temporary modifiers
 #
 # `/alkatraz reload` regenerates/merges defaults and reloads this file.
-# Definitions here are read by the modifier foundation (Wave 1+); invalid
-# entries are skipped with a warning instead of aborting the load.
 
-# Validation limits applied to every definition below. These also document the
+# Validation limits applied to every modifier definition. These also document the
 # accepted ranges for administrators editing this file by hand.
 limits:
   stat_id_pattern: "^[a-z][a-z0-9_]*$"
@@ -15,6 +13,8 @@ limits:
 
 # Accepted operations per modifier kind. Bukkit attribute operations use the
 # org.bukkit.attribute.AttributeModifier.Operation names (case-insensitive).
+# Legacy aliases MULTIPLY (= ADD_SCALAR) and MULTIPLY_SCALAR (= MULTIPLY_SCALAR_1)
+# are still accepted for old spell configs; DIVIDE has no Bukkit equivalent.
 operations:
   stat:
     - ADD
@@ -23,10 +23,7 @@ operations:
   attribute:
     - ADD_NUMBER
     - ADD_SCALAR
-    - MULTIPLY
-    - MULTIPLY_SCALAR
     - MULTIPLY_SCALAR_1
-    - DIVIDE
 
 # Accepted stack policies when two modifiers touch the same target.
 stack_policies:
@@ -43,27 +40,3 @@ defaults:
   stack_policy: replace
   persistent: false
   scope: player
-
-# Reusable modifier definitions. Keys are modifier ids.
-modifiers:
-  example_magic_affinity:
-    kind: stat
-    stat: magic_affinity
-    operation: ADD
-    amount: 5.0
-    duration_seconds: 300
-    stack_policy: replace
-    persistent: false
-    scope: player
-    source: admin
-
-  example_max_health:
-    kind: attribute
-    attribute: generic_max_health
-    operation: ADD_NUMBER
-    amount: 4.0
-    duration_seconds: 120
-    stack_policy: strongest
-    persistent: false
-    scope: player
-    source: admin

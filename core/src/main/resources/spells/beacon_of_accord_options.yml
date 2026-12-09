@@ -44,7 +44,7 @@ options:
         value: 14
         requirements:
           - type: number_stat
-            stat: mastery_beaconofaccord
+            stat: mastery_beacon_of_accord
             minimum: 50
             description: "Requires 50 Beacon of Accord mastery"
         impacts:
@@ -99,7 +99,7 @@ options:
         value: 10.0
         requirements:
           - type: number_stat
-            stat: mastery_beaconofaccord
+            stat: mastery_beacon_of_accord
             minimum: 50
             description: "Requires 50 Beacon of Accord mastery"
         impacts:

@@ -1,0 +1,49 @@
+# ---------------------------------------------------------------------------
+# abyssal_dominion - reach of the tidal front
+# ---------------------------------------------------------------------------
+
+# Total PvP damage one player may take from a single cast (one tide hit).
+pvp_damage_cap: 6.0
+
+options:
+  # -------------------------------------------------------------------------
+  # length - how far the tidal front travels
+  # -------------------------------------------------------------------------
+  length:
+    description: 'How far the tidal front travels, in blocks.'
+    icon: 'TRIDENT'
+    default_index: 1
+    values:
+      short:
+        display_name: '&9Surge'
+        description: 'Forty-eight blocks.'
+        icon: 'TRIDENT'
+        value_type: int
+        value: 48
+        impacts:
+          - type: stat_modifier
+            stat: tide_length
+            value: 48
+            modifier: SET
+      standard:
+        display_name: '&9Tidal Front'
+        description: 'Sixty blocks.'
+        icon: 'WATER_BUCKET'
+        value_type: int
+        value: 60
+        impacts:
+          - type: stat_modifier
+            stat: tide_length
+            value: 60
+            modifier: SET
+      long:
+        display_name: '&9Leviathan'
+        description: 'Seventy-two blocks.'
+        icon: 'HEART_OF_THE_SEA'
+        value_type: int
+        value: 72
+        impacts:
+          - type: stat_modifier
+            stat: tide_length
+            value: 72
+            modifier: SET

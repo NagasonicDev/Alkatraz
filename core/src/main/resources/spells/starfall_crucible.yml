@@ -28,8 +28,8 @@ maximum_mastery: 100
 # DAMAGE PER COMET BEFORE TOTAL CAP AND ELEMENTAL SCALING
 power: 8
 
-# HOW MANY COMETS STRIKE IN A SINGLE CAST
-hit_count: 3
+# FALLBACK COMET COUNT WHEN THE COMETS OPTION IS NOT LOADED
+hit_count: 15
 
 # BURST - comets strike; safe ascent belongs to Circle 9 Infernal Sovereignty
 role: 'BURST'
