@@ -165,6 +165,8 @@ public final class TriggerContext {
      * @return a new context with the updated source
      */
     public TriggerContext withSource(MagicItemInstance item, EquipmentSlot slot) {
-        return new TriggerContext(actor, target, triggerType, item, slot, parameters);
+        TriggerContext next = new TriggerContext(actor, target, triggerType, item, slot, parameters);
+        next.cancelled = cancelled;
+        return next;
     }
 }

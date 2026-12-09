@@ -20,8 +20,9 @@ import java.util.UUID;
  */
 public final class SpellAPI {
 
-    private static SpellRegistryProvider spellRegistry;
-    private static ProfileProvider profileProvider;
+    private static volatile SpellRegistryProvider spellRegistry;
+    private static volatile ProfileProvider profileProvider;
+    private static volatile StatsProvider statsProvider;
 
     private SpellAPI() {}
 
@@ -29,8 +30,12 @@ public final class SpellAPI {
 
     /**
      * Checks whether the given player is allowed to cast the specified spell.
-     * A player can cast a spell if it is enabled and the player's circle level
-     * meets or exceeds the spell's required circle.
+     * A player can cast a spell if it is enabled and the player's magic circle
+     * level meets or exceeds the spell's required circle.
+     * <p>
+     * The circle level is resolved through the injected {@link StatsProvider},
+     * falling back to the injected {@link ProfileProvider}. If neither can
+     * resolve the player's circle, the check fails closed.
      *
      * @param player the player to check
      * @param spell  the spell to check against
@@ -39,7 +44,13 @@ public final class SpellAPI {
     public static boolean canCast(Player player, Spell spell) {
         if (spell == null) return false;
         if (!spell.isEnabled()) return false;
-        return player.getLevel() >= spell.getRequiredCircle();
+        if (statsProvider != null) {
+            PlayerStats stats = statsProvider.getStats(player);
+            if (stats != null) return stats.getCircleLevel() >= spell.getRequiredCircle();
+        }
+        MagicProfileView profile = getProfile(player);
+        if (profile != null) return profile.getCircleLevel() >= spell.getRequiredCircle();
+        return false;
     }
 
     /**
@@ -57,9 +68,12 @@ public final class SpellAPI {
      * @param spell the spell to register
      */
     public static void registerSpell(Spell spell) {
-        if (spellRegistry != null) {
-            spellRegistry.registerSpell(spell);
+        if (spellRegistry == null) {
+            java.util.logging.Logger.getLogger("Alkatraz").warning(
+                    "SpellAPI.registerSpell(" + (spell == null ? "null" : spell.getType()) + ") ignored: no spell registry provider injected");
+            return;
         }
+        spellRegistry.registerSpell(spell);
     }
 
     /**
@@ -140,5 +154,16 @@ public final class SpellAPI {
         if (profileProvider != null) {
             profileProvider.saveProfile(profile);
         }
+    }
+
+    // ── Stats Provider ───────────────────────────────────────────────
+
+    /**
+     * Injects the stats provider implementation used by this facade.
+     *
+     * @param provider the stats provider implementation
+     */
+    public static void setStatsProvider(StatsProvider provider) {
+        statsProvider = provider;
     }
 }

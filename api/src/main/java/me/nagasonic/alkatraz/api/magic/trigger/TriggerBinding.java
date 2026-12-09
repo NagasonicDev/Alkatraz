@@ -26,6 +26,12 @@ public record TriggerBinding(
         int priority
 ) implements Keyed {
 
+    /** Copies the lists so later mutations by the caller cannot change this binding. */
+    public TriggerBinding {
+        conditions = List.copyOf(conditions);
+        effects = List.copyOf(effects);
+    }
+
     /**
      * {@inheritDoc}
      */

@@ -195,7 +195,9 @@ public abstract class Spell {
      *
      * @return an unmodifiable list of description lines
      */
-    public List<String> getDescription() { return description; }
+    public List<String> getDescription() {
+        return description == null ? List.of() : Collections.unmodifiableList(description);
+    }
 
     /**
      * Returns the cooldown duration in milliseconds.

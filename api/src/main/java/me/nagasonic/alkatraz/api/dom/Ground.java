@@ -244,6 +244,14 @@ public enum Ground {
 
     private final Material type;
 
+    private static final java.util.Set<Material> GROUND_MATERIALS = java.util.EnumSet.noneOf(Material.class);
+
+    static {
+        for (Ground ground : values()) {
+            GROUND_MATERIALS.add(ground.type);
+        }
+    }
+
     Ground(Material type) {
         this.type = type;
     }
@@ -264,10 +272,7 @@ public enum Ground {
      * @return {@code true} if the material is a known ground type, {@code false} otherwise
      */
     public static boolean isGround(Material material) {
-        for (Ground ground : Ground.values()) {
-            if (ground.type.equals(material)) return true;
-        }
-        return false;
+        return GROUND_MATERIALS.contains(material);
     }
 
     /**
@@ -338,7 +343,8 @@ public enum Ground {
      * @return the default ground material for that biome, or {@link Material#DIRT} if no specific mapping exists
      */
     public static Material getGround(Biome biome) {
-        return switch (biome.name()) {
+        // Biome is an enum on 1.19/1.20 but an interface since 1.21; name() would throw there.
+        return switch (biome.getKey().getKey().toUpperCase(java.util.Locale.ROOT)) {
             case "DESERT"                -> SAND.getType();
             case "BADLANDS",
                  "WOODED_BADLANDS",

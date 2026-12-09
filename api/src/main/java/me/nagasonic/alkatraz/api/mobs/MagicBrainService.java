@@ -79,7 +79,7 @@ public interface MagicBrainService {
 
     /** Holds the singleton; mirrors {@code AttributeService} holder semantics. */
     final class Holder {
-        private static MagicBrainService INSTANCE;
+        private static volatile MagicBrainService INSTANCE;
         private Holder() {}
     }
 }

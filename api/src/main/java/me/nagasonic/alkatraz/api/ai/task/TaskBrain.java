@@ -1,6 +1,7 @@
 package me.nagasonic.alkatraz.api.ai.task;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -21,7 +22,7 @@ public final class TaskBrain {
     private TaskBrain(List<ActivitySpec> activities, Set<MemoryKey<?>> coreMemories,
                       List<Sensor> coreSensors, String defaultActivity) {
         this.activities = List.copyOf(activities);
-        this.coreMemories = Set.copyOf(coreMemories);
+        this.coreMemories = Collections.unmodifiableSet(new LinkedHashSet<>(coreMemories));
         this.coreSensors = List.copyOf(coreSensors);
         this.defaultActivity = defaultActivity;
     }

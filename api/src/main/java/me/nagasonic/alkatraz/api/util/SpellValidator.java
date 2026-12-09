@@ -1,5 +1,6 @@
 package me.nagasonic.alkatraz.api.util;
 
+import me.nagasonic.alkatraz.api.SpellAPI;
 import me.nagasonic.alkatraz.api.spells.Spell;
 import org.bukkit.entity.Player;
 
@@ -17,8 +18,7 @@ public final class SpellValidator {
      * Checks whether the given player is allowed to cast the specified spell.
      * <p>
      * Validates that the spell is not {@code null}, that it is enabled, and
-     * that the player's magic circle level meets the requirement. Sends an
-     * appropriate error message to the player on failure.
+     * that the player's magic circle level meets the requirement.
      *
      * @param player the player attempting to cast
      * @param spell  the spell to validate
@@ -27,14 +27,9 @@ public final class SpellValidator {
     public static boolean canCast(Player player, Spell spell) {
         if (spell == null) return false;
         if (!spell.isEnabled()) {
-            player.sendMessage("§cThis spell is not enabled.");
             return false;
         }
-        if (player.getLevel() < spell.getRequiredCircle()) {
-            player.sendMessage("§cToo low Magic Circle");
-            return false;
-        }
-        return true;
+        return SpellAPI.canCast(player, spell);
     }
 
     /**
@@ -45,7 +40,10 @@ public final class SpellValidator {
      * @return {@code true} if the player has enough mana
      */
     public static boolean hasMana(Player player, int cost) {
-        return true;
+        if (player == null) return false;
+        me.nagasonic.alkatraz.api.playerdata.MagicProfileView profile = SpellAPI.getProfile(player);
+        // No injected provider (API used standalone): keep the old permissive result.
+        return profile == null || profile.getMana() >= cost;
     }
 
     /**

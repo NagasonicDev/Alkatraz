@@ -2,7 +2,9 @@ package me.nagasonic.alkatraz.api.events;
 
 import me.nagasonic.alkatraz.api.spells.Spell;
 import org.bukkit.entity.Player;
+import org.bukkit.event.HandlerList;
 import org.bukkit.inventory.ItemStack;
+import org.jetbrains.annotations.NotNull;
 
 /**
  * Called when a {@link Player} casts a spell.
@@ -12,8 +14,12 @@ import org.bukkit.inventory.ItemStack;
  * </p>
  *
  * @see CastEvent
+ * @deprecated This event is never fired by the plugin; the dispatched event
+ *             hierarchy lives in {@code me.nagasonic.alkatraz.events}.
  */
+@Deprecated
 public class PlayerCastEvent extends CastEvent {
+    private static final HandlerList HANDLERS = new HandlerList();
     private final Player caster;
 
     /**
@@ -35,4 +41,18 @@ public class PlayerCastEvent extends CastEvent {
      */
     @Override
     public Player getCaster() { return caster; }
+
+    /**
+     * Gets the static {@link HandlerList} for this event.
+     *
+     * @return the handler list
+     */
+    public static HandlerList getHandlerList() { return HANDLERS; }
+
+    /**
+     * Gets the {@link HandlerList} for this event instance.
+     *
+     * @return the handler list
+     */
+    @Override public @NotNull HandlerList getHandlers() { return HANDLERS; }
 }

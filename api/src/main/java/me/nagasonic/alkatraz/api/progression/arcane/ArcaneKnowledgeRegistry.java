@@ -20,12 +20,12 @@ public final class ArcaneKnowledgeRegistry {
      * @param source the source to register
      * @throws IllegalArgumentException if the source or its ID is null/blank
      */
-    public static void register(ArcaneKnowledgeSource source) {
+    public static synchronized void register(ArcaneKnowledgeSource source) {
         if (source == null || source.getId() == null || source.getId().isBlank()) {
             throw new IllegalArgumentException("Arcane Knowledge source must have an id");
         }
         Map<String, ArcaneKnowledgeSource> next = new HashMap<>(sources);
-        next.put(source.getId().toLowerCase(), source);
+        next.put(source.getId().toLowerCase(java.util.Locale.ROOT), source);
         sources = Collections.unmodifiableMap(next);
     }
 
@@ -37,7 +37,7 @@ public final class ArcaneKnowledgeRegistry {
      */
     public static Optional<ArcaneKnowledgeSource> get(String id) {
         if (id == null) return Optional.empty();
-        return Optional.ofNullable(sources.get(id.toLowerCase()));
+        return Optional.ofNullable(sources.get(id.toLowerCase(java.util.Locale.ROOT)));
     }
 
     /**

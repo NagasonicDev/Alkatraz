@@ -28,7 +28,7 @@ public final class MagicKeys {
         if (path == null || path.isBlank()) {
             throw new IllegalArgumentException("Invalid namespaced key: " + path);
         }
-        String trimmed = path.trim();
+        String trimmed = path.trim().toLowerCase(Locale.ROOT);
         if (trimmed.indexOf(':') >= 0) {
             return require(trimmed);
         }
@@ -50,15 +50,19 @@ public final class MagicKeys {
         }
         String trimmed = raw.trim();
         int separator = trimmed.indexOf(':');
-        if (separator >= 0) {
-            String ns = trimmed.substring(0, separator);
-            String key = trimmed.substring(separator + 1);
-            if (ns.isBlank() || key.isBlank()) {
-                return Optional.empty();
+        try {
+            if (separator >= 0) {
+                String ns = trimmed.substring(0, separator);
+                String key = trimmed.substring(separator + 1);
+                if (ns.isBlank() || key.isBlank()) {
+                    return Optional.empty();
+                }
+                return Optional.of(new NamespacedKey(ns.toLowerCase(Locale.ROOT), key.toLowerCase(Locale.ROOT)));
             }
-            return Optional.of(new NamespacedKey(ns.toLowerCase(Locale.ROOT), key.toLowerCase(Locale.ROOT)));
+            return Optional.of(alkatraz(trimmed.toLowerCase(Locale.ROOT)));
+        } catch (IllegalArgumentException invalidKey) {
+            return Optional.empty();
         }
-        return Optional.of(alkatraz(trimmed.toLowerCase(Locale.ROOT)));
     }
 
     /**

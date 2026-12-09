@@ -24,12 +24,12 @@ public final class ResearchProgressRegistry {
      * @param provider the progress provider
      * @throws IllegalArgumentException if the namespace or provider is null/blank
      */
-    public static void register(String namespace, ResearchProgressProvider provider) {
+    public static synchronized void register(String namespace, ResearchProgressProvider provider) {
         if (namespace == null || namespace.isBlank() || provider == null) {
             throw new IllegalArgumentException("Research provider namespace and provider are required");
         }
         Map<String, ResearchProgressProvider> next = new HashMap<>(providers);
-        next.put(namespace.toLowerCase(), provider);
+        next.put(namespace.toLowerCase(java.util.Locale.ROOT), provider);
         providers = Collections.unmodifiableMap(next);
     }
 
@@ -41,7 +41,7 @@ public final class ResearchProgressRegistry {
      */
     public static Optional<ResearchProgressProvider> get(String namespace) {
         if (namespace == null) return Optional.empty();
-        return Optional.ofNullable(providers.get(namespace.toLowerCase()));
+        return Optional.ofNullable(providers.get(namespace.toLowerCase(java.util.Locale.ROOT)));
     }
 
     /**

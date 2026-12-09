@@ -11,6 +11,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Central service that collects {@link AttributeContribution contributions} from all
@@ -23,7 +24,7 @@ import java.util.Map;
  */
 public final class AttributeService {
 
-    private static AttributeService instance;
+    private static volatile AttributeService instance;
 
     /** Private constructor; use {@link #getInstance()}. */
     private AttributeService() {}
@@ -34,8 +35,16 @@ public final class AttributeService {
      * @return the current {@link AttributeService} instance
      */
     public static AttributeService getInstance() {
-        if (instance == null) instance = new AttributeService();
-        return instance;
+        AttributeService local = instance;
+        if (local == null) {
+            synchronized (AttributeService.class) {
+                local = instance;
+                if (local == null) {
+                    instance = local = new AttributeService();
+                }
+            }
+        }
+        return local;
     }
 
     /**
@@ -48,7 +57,7 @@ public final class AttributeService {
         instance = service;
     }
 
-    private final List<AttributeSource> sources = new ArrayList<>();
+    private final List<AttributeSource> sources = new CopyOnWriteArrayList<>();
 
     /**
      * Registers an {@link AttributeSource} whose contributions will be included in
@@ -75,7 +84,7 @@ public final class AttributeService {
      * @return the resolved attribute value, or the attribute's default if not present
      */
     public double get(LivingEntity entity, NamespacedKey attribute) {
-        return snapshot(entity, TriggerContext.empty(entity)).get(attribute, defaultFor(attribute));
+        return get(entity, attribute, TriggerContext.empty(entity));
     }
 
     /**
@@ -87,7 +96,8 @@ public final class AttributeService {
      * @return the resolved attribute value, or the attribute's default if not present
      */
     public double get(LivingEntity entity, NamespacedKey attribute, TriggerContext context) {
-        return snapshot(entity, context).get(attribute, defaultFor(attribute));
+        List<AttributeContribution> contributions = collect(entity, context, attribute).get(attribute);
+        return contributions == null ? defaultFor(attribute) : resolve(contributions);
     }
 
     /**
@@ -99,18 +109,7 @@ public final class AttributeService {
      * @return an immutable snapshot of all resolved attribute values
      */
     public AttributeSnapshot snapshot(LivingEntity entity, TriggerContext context) {
-        Map<NamespacedKey, List<AttributeContribution>> grouped = new HashMap<>();
-
-        for (AttributeSource source : sources) {
-            try {
-                for (AttributeContribution contribution : source.collect(entity, context)) {
-                    grouped.computeIfAbsent(contribution.attribute(), k -> new ArrayList<>()).add(contribution);
-                }
-            } catch (Exception e) {
-                java.util.logging.Logger.getLogger("Alkatraz").warning(
-                    "AttributeSource " + source.getClass().getSimpleName() + " failed for " + entity.getName() + ": " + e.getMessage());
-            }
-        }
+        Map<NamespacedKey, List<AttributeContribution>> grouped = collect(entity, context, null);
 
         Map<NamespacedKey, Double> resolved = new HashMap<>();
         for (Map.Entry<NamespacedKey, List<AttributeContribution>> entry : grouped.entrySet()) {
@@ -119,8 +118,30 @@ public final class AttributeService {
         return new AttributeSnapshot(resolved);
     }
 
-    private static double resolve(List<AttributeContribution> contributions) {
-        contributions.sort(Comparator
+    /**
+     * Collects contributions from every source, optionally for one attribute only.
+     *
+     * @param only when non-null, contributions for other attributes are dropped
+     */
+    private Map<NamespacedKey, List<AttributeContribution>> collect(LivingEntity entity, TriggerContext context, NamespacedKey only) {
+        Map<NamespacedKey, List<AttributeContribution>> grouped = new HashMap<>();
+
+        for (AttributeSource source : sources) {
+            try {
+                for (AttributeContribution contribution : source.collect(entity, context, only)) {
+                    grouped.computeIfAbsent(contribution.attribute(), k -> new ArrayList<>()).add(contribution);
+                }
+            } catch (Exception e) {
+                java.util.logging.Logger.getLogger("Alkatraz").warning(
+                    "AttributeSource " + source.getClass().getSimpleName() + " failed for " + entity.getName() + ": " + e.getMessage());
+            }
+        }
+        return grouped;
+    }
+
+    static double resolve(List<AttributeContribution> contributions) {
+        List<AttributeContribution> sorted = new ArrayList<>(contributions);
+        sorted.sort(Comparator
                 .comparing((AttributeContribution c) -> c.sourceType())
                 .thenComparingInt(AttributeContribution::priority));
 
@@ -129,19 +150,15 @@ public final class AttributeService {
 
         Map<AttributeContribution.AttributeOperation, Double> pending = new EnumMap<>(AttributeContribution.AttributeOperation.class);
 
-        for (AttributeContribution contribution : contributions) {
+        for (AttributeContribution contribution : sorted) {
             switch (contribution.operation()) {
                 case SET -> pending.put(AttributeContribution.AttributeOperation.SET, contribution.value());
                 case ADD -> {
                     double addValue = contribution.value();
                     pending.merge(AttributeContribution.AttributeOperation.ADD, addValue, Double::sum);
                 }
-                case MULTIPLY -> {
-                    double multiplyValue = contribution.value();
-                    if (multiplyValue != 0) {
-                        pending.merge(AttributeContribution.AttributeOperation.MULTIPLY, multiplyValue, (a, b) -> a * b);
-                    }
-                }
+                case MULTIPLY -> pending.merge(AttributeContribution.AttributeOperation.MULTIPLY,
+                        contribution.value(), (a, b) -> a * b);
             }
         }
 
@@ -151,7 +168,9 @@ public final class AttributeService {
         }
 
         if (!initialized) {
-            value = 0;
+            // A multiplier without an additive base scales 1.0, not 0 (0 * 0.7 = 0).
+            value = pending.containsKey(AttributeContribution.AttributeOperation.MULTIPLY)
+                    && !pending.containsKey(AttributeContribution.AttributeOperation.ADD) ? 1.0 : 0;
         }
 
         if (pending.containsKey(AttributeContribution.AttributeOperation.ADD)) {

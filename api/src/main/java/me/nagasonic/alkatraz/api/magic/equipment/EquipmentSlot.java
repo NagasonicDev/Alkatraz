@@ -13,9 +13,11 @@ import org.bukkit.NamespacedKey;
 public final class EquipmentSlot implements Keyed {
 
     /** The player's main hand. */
-    public static final EquipmentSlot MAIN_HAND = of("main_hand");
+    public static final EquipmentSlot MAIN_HAND =
+            new EquipmentSlot(MagicKeys.alkatraz("main_hand"), org.bukkit.inventory.EquipmentSlot.HAND);
     /** The player's off hand. */
-    public static final EquipmentSlot OFF_HAND = of("off_hand");
+    public static final EquipmentSlot OFF_HAND =
+            new EquipmentSlot(MagicKeys.alkatraz("off_hand"), org.bukkit.inventory.EquipmentSlot.OFF_HAND);
     /** The helmet/head slot. */
     public static final EquipmentSlot HEAD = vanilla(org.bukkit.inventory.EquipmentSlot.HEAD);
     /** The chestplate slot. */
@@ -68,6 +70,7 @@ public final class EquipmentSlot implements Keyed {
      * @return a new {@link EquipmentSlot} backed by the given vanilla slot
      */
     public static EquipmentSlot vanilla(org.bukkit.inventory.EquipmentSlot slot) {
+        if (slot == org.bukkit.inventory.EquipmentSlot.HAND) return MAIN_HAND;
         NamespacedKey key = MagicKeys.alkatraz(slot.name().toLowerCase());
         return new EquipmentSlot(key, slot);
     }
@@ -96,6 +99,16 @@ public final class EquipmentSlot implements Keyed {
      */
     public boolean isVirtual() {
         return vanillaSlot == null;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof EquipmentSlot slot && key.equals(slot.key);
+    }
+
+    @Override
+    public int hashCode() {
+        return key.hashCode();
     }
 
     static {

@@ -26,8 +26,7 @@ public abstract class Profile {
      * @param owner the UUID of the player this profile belongs to
      */
     public Profile(UUID owner) {
-        if (owner == null) return;
-        this.owner = owner;
+        this.owner = Objects.requireNonNull(owner, "owner");
     }
 
     /**
@@ -42,7 +41,7 @@ public abstract class Profile {
      *
      * @return collection of all stat names
      */
-    public Collection<String> getAllStatNames() { return allStatNames; }
+    public Collection<String> getAllStatNames() { return Collections.unmodifiableCollection(allStatNames); }
 
     /**
      * Returns the names of all registered integer stats.
@@ -326,7 +325,7 @@ public abstract class Profile {
      * @param stat the stat name
      * @param values the new string collection
      */
-    public void setStringSet(String stat, Collection<String> values) { stringSets.put(stat, values); }
+    public void setStringSet(String stat, Collection<String> values) { stringSets.put(stat, values == null ? new HashSet<>() : new HashSet<>(values)); }
 
     /**
      * Registers a new integer stat with a default value of {@code 0}.
@@ -465,7 +464,7 @@ public abstract class Profile {
     public void stringSetStat(String name, Set<String> def) {
         if (allStatNames.contains(name)) return;
         allStatNames.add(name);
-        stringSets.put(name, def);
+        stringSets.put(name, def == null ? new HashSet<>() : new HashSet<>(def));
     }
 
     /**

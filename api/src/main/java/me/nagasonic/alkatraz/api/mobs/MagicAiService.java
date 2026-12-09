@@ -95,7 +95,7 @@ public interface MagicAiService extends MagicBrainService {
 
     /** Holds the singleton; mirrors {@code MagicBrainService} holder semantics. */
     final class Holder {
-        private static MagicAiService INSTANCE;
+        private static volatile MagicAiService INSTANCE;
         private Holder() {}
     }
 }

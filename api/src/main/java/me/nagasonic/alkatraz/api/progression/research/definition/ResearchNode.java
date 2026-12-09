@@ -75,7 +75,11 @@ public class ResearchNode {
         this.rewards = List.copyOf(rewards);
         this.hiddenUntilAvailable = hiddenUntilAvailable;
         this.researchPointsCost = researchPointsCost;
-        this.edgePaths = Map.copyOf(edgePaths.entrySet().stream()
+        this.edgePaths = copyEdgePaths(edgePaths);
+    }
+
+    private static Map<String, List<int[]>> copyEdgePaths(Map<String, List<int[]>> edgePaths) {
+        return Map.copyOf(edgePaths.entrySet().stream()
                 .collect(java.util.stream.Collectors.toMap(
                         Map.Entry::getKey,
                         e -> List.copyOf(e.getValue().stream()
@@ -209,6 +213,6 @@ public class ResearchNode {
      * @return an unmodifiable map of parent ID to waypoints
      */
     public Map<String, List<int[]>> getEdgePaths() {
-        return edgePaths;
+        return copyEdgePaths(edgePaths);
     }
 }

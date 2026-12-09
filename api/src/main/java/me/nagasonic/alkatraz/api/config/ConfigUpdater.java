@@ -1,5 +1,6 @@
 package me.nagasonic.alkatraz.api.config;
 
+import org.bukkit.configuration.Configuration;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -31,28 +32,28 @@ public class ConfigUpdater {
      * @throws IOException If an IOException occurs
      */
     public static void update(Plugin plugin, String resourceName, File toUpdate, List<String> ignoredSections) throws IOException {
-        if (plugin.getResource(resourceName) == null) {
-            throw new IOException("Missing resource: " + resourceName);
+        String resource;
+        try (InputStream in = plugin.getResource(resourceName)) {
+            if (in == null) {
+                throw new IOException("Missing resource: " + resourceName);
+            }
+            resource = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
-        BufferedReader newReader = new BufferedReader(new InputStreamReader(plugin.getResource(resourceName), StandardCharsets.UTF_8));
-        List<String> newLines = newReader.lines().collect(Collectors.toList());
-        newReader.close();
+        List<String> newLines = resource.lines().collect(Collectors.toList());
 
         FileConfiguration oldConfig = YamlConfiguration.loadConfiguration(toUpdate);
-        FileConfiguration newConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(plugin.getResource(resourceName), StandardCharsets.UTF_8));
+        FileConfiguration newConfig = YamlConfiguration.loadConfiguration(new StringReader(resource));
 
         List<String> ignoredSectionsArrayList = new ArrayList<>(ignoredSections);
-        //ignoredSections can ONLY contain configurations sections
-        ignoredSectionsArrayList.removeIf(ignoredSection -> !newConfig.isConfigurationSection(ignoredSection));
 
         Yaml yaml = new Yaml();
         Map<String, String> comments = parseComments(newLines, ignoredSectionsArrayList, oldConfig, yaml);
 
         File tmp = new File(toUpdate.getParentFile(), toUpdate.getName() + ".tmp");
         try {
-            BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8));
-            write(newConfig, oldConfig, comments, ignoredSectionsArrayList, writer, yaml);
-            // writer is closed by write(...)
+            try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
+                write(newConfig, oldConfig, comments, ignoredSectionsArrayList, writer, yaml);
+            }
             try {
                 java.nio.file.Files.move(tmp.toPath(), toUpdate.toPath(),
                         java.nio.file.StandardCopyOption.REPLACE_EXISTING,
@@ -77,91 +78,22 @@ public class ConfigUpdater {
      * @throws IOException if an I/O error occurs while reading or writing
      */
     public static void updateWithFilter(Plugin plugin, String resourceName, File toUpdate, List<String> onlyUpdateTheseSections) throws IOException {
-        if (plugin.getResource(resourceName) == null) {
-            throw new IOException("Missing resource: " + resourceName);
-        }
-        BufferedReader newReader = new BufferedReader(new InputStreamReader(plugin.getResource(resourceName), StandardCharsets.UTF_8));
-        List<String> newLines = newReader.lines().collect(Collectors.toList());
-        newReader.close();
-
-        FileConfiguration oldConfig = YamlConfiguration.loadConfiguration(toUpdate);
-        FileConfiguration newConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(plugin.getResource(resourceName), StandardCharsets.UTF_8));
-
-        List<String> includedSectionsArrayList = new ArrayList<>(onlyUpdateTheseSections);
-        //ignoredSections can ONLY contain configurations sections
-        includedSectionsArrayList.removeIf(ignoredSection -> !newConfig.isConfigurationSection(ignoredSection));
-
-        Yaml yaml = new Yaml();
-        Map<String, String> comments = parseComments(newLines, includedSectionsArrayList, oldConfig, yaml);
-
-        File tmp = new File(toUpdate.getParentFile(), toUpdate.getName() + ".tmp");
-        try {
-            BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8));
-            write(newConfig, oldConfig, comments, includedSectionsArrayList, writer, yaml);
-            // writer is closed by write(...)
-            try {
-                java.nio.file.Files.move(tmp.toPath(), toUpdate.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
-                java.nio.file.Files.move(tmp.toPath(), toUpdate.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        FileConfiguration newConfig;
+        try (InputStream in = plugin.getResource(resourceName)) {
+            if (in == null) {
+                throw new IOException("Missing resource: " + resourceName);
             }
-        } finally {
-            try { java.nio.file.Files.deleteIfExists(tmp.toPath()); } catch (IOException ignored) { }
+            newConfig = YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
-    }
-
-    private static void writeWithFilter(FileConfiguration newConfig, FileConfiguration oldConfig, Map<String, String> comments, List<String> includedSections, BufferedWriter writer, Yaml yaml) throws IOException {
-        outer: for (String key : newConfig.getKeys(true)) {
-            String[] keys = key.split("\\.");
-            String actualKey = keys[keys.length - 1];
-            String comment = comments.remove(key);
-
-            StringBuilder prefixBuilder = new StringBuilder();
-            int indents = keys.length - 1;
-            appendPrefixSpaces(prefixBuilder, indents);
-            String prefixSpaces = prefixBuilder.toString();
-
-            if (comment != null) {
-                writer.write(comment);//No \n character necessary, new line is automatically at end of comment
-            }
-
-            for (String ignoredSection : includedSections) {
-                if (!key.startsWith(ignoredSection)) {
-                    continue outer;
-                }
-            }
-
-            Object newObj = newConfig.get(key);
-            Object oldObj = oldConfig.get(key);
-            if (newObj instanceof ConfigurationSection && oldObj instanceof ConfigurationSection) {
-                //write the old section
-                writeSection(writer, actualKey, prefixSpaces, (ConfigurationSection) oldObj);
-            } else if (newObj instanceof ConfigurationSection) {
-                //write the new section, old value is no more
-                writeSection(writer, actualKey, prefixSpaces, (ConfigurationSection) newObj);
-            } else if (oldObj != null) {
-                //write the old object
-                write(oldObj, actualKey, prefixSpaces, yaml, writer);
-            } else {
-                //write new object
-                write(newObj, actualKey, prefixSpaces, yaml, writer);
-            }
-        }
-
-        String danglingComments = comments.get(null);
-
-        if (danglingComments != null) {
-            writer.write(danglingComments);
-        }
-
-        writer.close();
+        // update() preserves every ignored section, so ignore everything that must stay untouched.
+        List<String> ignoredSections = new ArrayList<>(newConfig.getKeys(false));
+        ignoredSections.removeAll(onlyUpdateTheseSections);
+        update(plugin, resourceName, toUpdate, ignoredSections);
     }
 
     //Write method doing the work.
     //It checks if key has a comment associated with it and writes comment then the key and value
-    private static void write(FileConfiguration newConfig, FileConfiguration oldConfig, Map<String, String> comments, List<String> ignoredSections, BufferedWriter writer, Yaml yaml) throws IOException {
+    static void write(Configuration newConfig, Configuration oldConfig, Map<String, String> comments, List<String> ignoredSections, BufferedWriter writer, Yaml yaml) throws IOException {
         outer: for (String key : newConfig.getKeys(true)) {
             String[] keys = key.split("\\.");
             String actualKey = keys[keys.length - 1];
@@ -176,14 +108,20 @@ public class ConfigUpdater {
                 writer.write(comment);//No \n character necessary, new line is automatically at end of comment
             }
 
+            Object oldObj = oldConfig.get(key);
+
             for (String ignoredSection : ignoredSections) {
-                if (key.startsWith(ignoredSection)) {
+                if (key.equals(ignoredSection) || key.startsWith(ignoredSection + ".")) {
+                    // Ignored sections are re-written as comments from the old config by parseComments;
+                    // an ignored non-section key keeps its old value instead of the jar default.
+                    if (key.equals(ignoredSection) && oldObj != null && !(oldObj instanceof ConfigurationSection)) {
+                        write(oldObj, actualKey, prefixSpaces, yaml, writer);
+                    }
                     continue outer;
                 }
             }
 
             Object newObj = newConfig.get(key);
-            Object oldObj = oldConfig.get(key);
 
             if (newObj instanceof ConfigurationSection && oldObj instanceof ConfigurationSection) {
                 //write the old section
@@ -191,11 +129,11 @@ public class ConfigUpdater {
             } else if (newObj instanceof ConfigurationSection) {
                 //write the new section, old value is no more
                 writeSection(writer, actualKey, prefixSpaces, (ConfigurationSection) newObj);
-            } else if (oldObj != null) {
+            } else if (oldObj != null && !(oldObj instanceof ConfigurationSection)) {
                 //write the old object
                 write(oldObj, actualKey, prefixSpaces, yaml, writer);
             } else {
-                //write new object
+                //write new object, the old value (if any) was a section that no longer exists
                 write(newObj, actualKey, prefixSpaces, yaml, writer);
             }
         }
@@ -205,25 +143,34 @@ public class ConfigUpdater {
         if (danglingComments != null) {
             writer.write(danglingComments);
         }
-
-        writer.close();
     }
 
     //Doesn't work with configuration sections, must be an actual object
     //Auto checks if it is serializable and writes to file
     private static void write(Object obj, String actualKey, String prefixSpaces, Yaml yaml, BufferedWriter writer) throws IOException {
-        if (obj instanceof ConfigurationSerializable) {
-            writer.write(prefixSpaces + actualKey + ": " + yaml.dump(((ConfigurationSerializable) obj).serialize()));
-        } else if (obj instanceof String) {
-            String s = ((String) obj).replace("\n", "\\n");
-            writer.write(prefixSpaces + actualKey + ": " + formatStringValue(s) + "\n");
+        if (obj instanceof ConfigurationSerializable serializable) {
+            writeDumped(serializable.serialize(), actualKey, prefixSpaces, yaml, writer);
         } else if (obj instanceof Character) {
             writer.write(prefixSpaces + actualKey + ": '" + obj + "'\n");
         } else if (obj instanceof List) {
             writeList((List<?>) obj, actualKey, prefixSpaces, yaml, writer);
         } else {
-            writer.write(prefixSpaces + actualKey + ": " + yaml.dump(obj));
+            writeDumped(obj, actualKey, prefixSpaces, yaml, writer);
         }
+    }
+
+    //Writes a value through the YAML dumper, indenting every continuation line so
+    //multi-line dumps (block scalars, mapping dumps) stay valid YAML.
+    private static void writeDumped(Object value, String actualKey, String prefixSpaces, Yaml yaml, BufferedWriter writer) throws IOException {
+        writer.write(prefixSpaces + actualKey + ": " + dump(value, prefixSpaces + "  ", yaml) + "\n");
+    }
+
+    private static String dump(Object value, String continuationPrefix, Yaml yaml) {
+        String dumped = yaml.dump(value);
+        if (dumped.endsWith("\n")) {
+            dumped = dumped.substring(0, dumped.length() - 1);
+        }
+        return dumped.replace("\n", "\n" + continuationPrefix);
     }
 
     //Writes a configuration section
@@ -251,23 +198,15 @@ public class ConfigUpdater {
         }
 
         builder.append("\n");
+        String continuationPrefix = prefixSpaces + "  ";
 
-        for (int i = 0; i < list.size(); i++) {
-            Object o = list.get(i);
-
-            if (o instanceof String value) {
-                builder.append(prefixSpaces).append("- ").append(formatStringValue(value));
-            } else if (o instanceof Character) {
+        for (Object o : list) {
+            if (o instanceof Character) {
                 builder.append(prefixSpaces).append("- '").append(o).append("'");
-            } else if (o instanceof List) {
-                builder.append(prefixSpaces).append("- ").append(yaml.dump(o));
             } else {
-                builder.append(prefixSpaces).append("- ").append(o);
+                builder.append(prefixSpaces).append("- ").append(dump(o, continuationPrefix, yaml));
             }
-
-            if (i != list.size()) {
-                builder.append("\n");
-            }
+            builder.append("\n");
         }
 
         return builder.toString();
@@ -337,7 +276,8 @@ public class ConfigUpdater {
             } else if (value instanceof List) {
                 builder.append(getListAsString((List<?>) value, actualKey, prefixSpaces.toString(), yaml));
             } else {
-                builder.append(prefixSpaces.toString()).append(actualKey).append(": ").append(yaml.dump(value));
+                builder.append(prefixSpaces).append(actualKey).append(": ")
+                        .append(dump(value, prefixSpaces + "  ", yaml)).append("\n");
             }
         }
     }
@@ -418,13 +358,5 @@ public class ConfigUpdater {
 
     private static void appendPrefixSpaces(StringBuilder builder, int indents) {
         builder.append(getPrefixSpaces(indents));
-    }
-
-    private static String formatStringValue(String value) {
-        if (value.contains("'") || value.contains("\"")) {
-            return "'" + value.replace("'", "''") + "'";
-        } else {
-            return "'" + value + "'";
-        }
     }
 }

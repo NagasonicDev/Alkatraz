@@ -26,7 +26,7 @@ public final class Registry<T extends Keyed> {
      * @throws IllegalArgumentException if the entry or its key is null
      * @throws IllegalStateException if an entry with the same key is already registered
      */
-    public void register(T entry) {
+    public synchronized void register(T entry) {
         if (entry == null || entry.getKey() == null) {
             throw new IllegalArgumentException("Registry entry and its key must not be null");
         }
@@ -135,7 +135,7 @@ public final class Registry<T extends Keyed> {
     /**
      * Removes all entries from this registry.
      */
-    public void clear() {
+    public synchronized void clear() {
         entries = Map.of();
     }
 }

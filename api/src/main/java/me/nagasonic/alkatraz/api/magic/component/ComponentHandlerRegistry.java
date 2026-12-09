@@ -2,9 +2,9 @@ package me.nagasonic.alkatraz.api.magic.component;
 
 import org.bukkit.NamespacedKey;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Central registry that maps {@link ComponentType} keys to their {@link ComponentHandler} implementations.
@@ -15,7 +15,7 @@ import java.util.Optional;
  */
 public final class ComponentHandlerRegistry {
 
-    private static final Map<NamespacedKey, ComponentHandler> HANDLERS = new HashMap<>();
+    private static final Map<NamespacedKey, ComponentHandler> HANDLERS = new ConcurrentHashMap<>();
 
     private ComponentHandlerRegistry() {}
 
@@ -30,12 +30,30 @@ public final class ComponentHandlerRegistry {
     }
 
     /**
+     * Removes the handler registered for the given component type, if any.
+     *
+     * @param componentType the key identifying the component type
+     */
+    public static void unregister(NamespacedKey componentType) {
+        if (componentType != null) HANDLERS.remove(componentType);
+    }
+
+    /**
+     * Removes every registered handler. Handlers are registered again on the
+     * next plugin enable; call this on disable so addon classloaders can be freed.
+     */
+    public static void clear() {
+        HANDLERS.clear();
+    }
+
+    /**
      * Looks up a handler by its {@link NamespacedKey}.
      *
      * @param componentType the key identifying the component type
      * @return an {@link Optional} containing the handler, or empty if none is registered
      */
     public static Optional<ComponentHandler> get(NamespacedKey componentType) {
+        if (componentType == null) return Optional.empty();
         return Optional.ofNullable(HANDLERS.get(componentType));
     }
 
