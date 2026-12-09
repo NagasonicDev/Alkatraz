@@ -22,9 +22,9 @@ class BoosterSchedulerTest {
                 BoosterScheduler.StackPolicy.REPLACE, true, now, 0L);
         BoosterScheduler.register(schedule);
         BoosterScheduler.tick(now);
-        assertEquals(1, BoosterScheduler.listActive().size());
+        assertEquals(1, BoosterScheduler.getActive().size());
         BoosterScheduler.tick(now + 1_500L);
-        assertEquals(0, BoosterScheduler.listActive().size());
+        assertEquals(0, BoosterScheduler.getActive().size());
     }
 
     @Test

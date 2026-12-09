@@ -28,13 +28,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>Direction matters. Registry -&gt; resource and saveConfig -&gt; resource hold from the
  * moment a spell yml lands. Resource -&gt; registry only holds once the final batch has
  * registered the last of the 35 new spells, so that one direction self-activates off
- * the sentinel id {@code leviathans_testament} - the last of the 35 banded additions in
+ * the sentinel id {@code abyssal_dominion} - the last of the 35 banded additions in
  * the custom model data allocation, so it cannot be registered before the rest.
  */
 class SpellRegistryParityTest {
 
     /** Added by the final batch; see the class javadoc for why this is the sentinel. */
-    private static final String REGISTRATION_COMPLETE_SENTINEL = "leviathans_testament";
+    private static final String REGISTRATION_COMPLETE_SENTINEL = "abyssal_dominion";
 
     private static List<String> bundled;
     private static List<String> registered;

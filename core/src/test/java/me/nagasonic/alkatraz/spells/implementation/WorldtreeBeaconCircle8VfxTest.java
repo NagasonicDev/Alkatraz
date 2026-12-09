@@ -22,10 +22,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Task 8 (eighth-circle redesign): Worldtree Beacon rides the shared presentation policy
- * (CastCircle + drawCastMotif + drawAftermath) and adds bespoke multi-stage VFX
- * (sapling -> orbit canopy -> per-second heart + END_ROD -> settle), while preserving every
- * spell key, lang key, heal/absorption number, cleanup guarantee and "no damage".
+ * Task 8 (eighth-circle redesign), second pass: Worldtree Beacon rides the shared presentation
+ * policy (CastCircle + drawCastMotif + drawAftermath) and grows a real radiating tree
+ * (sapling -> trunk/branches/canopy -> per-second growth + healing rain + per-healed-player
+ * auras -> settle), while preserving every spell key, lang key, heal/absorption number,
+ * cleanup guarantee and "no damage".
+ *
+ * <p>The old repeated "Worldtree" mark label is gone: the tree itself and the per-player
+ * healing aura are the feedback now.
  *
  * <p>Source assertions strip comments first, in the FireVfxMigrationTest style. No Bukkit
  * mock is needed: source is read from disk, YAML from bundled resources.
@@ -43,7 +47,7 @@ class WorldtreeBeaconCircle8VfxTest {
             "spells.worldtreebeacon.description",
             "spells.worldtreebeacon.aided_by",
             "spells.worldtreebeacon.expired",
-            "spells.worldtreebeacon.mark"
+            "spells.worldtreebeacon.planted"
     );
 
     // ================================================================
@@ -59,23 +63,23 @@ class WorldtreeBeaconCircle8VfxTest {
         assertFalse(code.contains("ParticleUtils.magicCircle"), "must not reimplement the cast circle");
         assertTrue(code.contains("drawCastMotif"), "per-spell cast motif stage present");
         assertTrue(code.contains("drawAftermath"), "settle stage on top of shared CastAftermath present");
-        assertTrue(code.contains("SpellVfx.orbit"), "orbit canopy through SpellVfx.orbit");
-        assertTrue(code.contains("SpellVfx.column"), "pillars/trunk through SpellVfx.column");
-        assertTrue(code.contains("SpellVfx.field"), "canopy/ground field through SpellVfx.field");
+        assertTrue(code.contains("SpellVfx.orbit"), "sapling buds through SpellVfx.orbit");
+        assertTrue(code.contains("SpellVfx.column"), "trunk through SpellVfx.column");
+        assertTrue(code.contains("SpellVfx.field"), "canopy through SpellVfx.field");
+        assertTrue(code.contains("SpellVfx.beam"), "branches and player beams through SpellVfx.beam");
+        assertTrue(code.contains("SpellVfx.selfAura"), "per-player aura through SpellVfx.selfAura");
         assertTrue(code.contains("SpellVfx.nova"), "sapling/settle pulses through SpellVfx.nova");
         assertTrue(code.contains("SpellVfx.ring"), "ground rings through SpellVfx.ring");
         assertTrue(code.contains("ParticleCaster.spawn"), "extra particles through ParticleCaster");
-        assertTrue(code.contains("Utils.END_ROD"), "light motes use END_ROD, never a raw Particle constant");
+        assertTrue(code.contains("ParticleCaster.spawnForPlayer"), "the healed player sees their own heart");
         assertTrue(code.contains("ElementPalette.of(Element.LIGHT)"), "colours from ElementPalette LIGHT");
         assertTrue(Pattern.compile("static final ElementPalette\\.Palette PALETTE\\b").matcher(code).find(),
                 "PALETTE resolved once");
-        assertTrue(code.contains("SpellMarks.mark"), "persistent mark through SpellMarks");
-        assertTrue(code.contains("SpellMarks.clear"), "marks cleared through SpellMarks");
         assertTrue(code.contains("extends Spell"), "extends Spell, not a shared VFX class");
     }
 
     // ================================================================
-    // Multi-stage order: sapling -> orbit canopy -> per-second heart + END_ROD -> settle
+    // Multi-stage order: sapling -> canopy -> per-second heart -> settle
     // ================================================================
 
     @Test
@@ -86,7 +90,7 @@ class WorldtreeBeaconCircle8VfxTest {
         int heart = code.indexOf("heartPulse(owner, beacon);");
         int settle = code.indexOf("private void settle(UUID ownerId)");
         assertTrue(sapling >= 0, "Stage 1 sapling called at cast");
-        assertTrue(canopy > sapling, "Stage 2 orbit canopy after sapling");
+        assertTrue(canopy > sapling, "Stage 2 canopy after sapling");
         assertTrue(heart >= 0, "Stage 3 per-second heart called in the aura ticker");
         assertTrue(settle >= 0, "Stage 4 settle present");
         assertTrue(code.contains("private void sapling"), "named sapling stage");
@@ -100,22 +104,68 @@ class WorldtreeBeaconCircle8VfxTest {
         assertTrue(body.contains("SpellVfx.column"), "trunk");
         assertTrue(body.contains("SpellVfx.orbit"), "canopy buds");
         assertTrue(body.contains("SpellVfx.nova"), "planting pulse");
+        assertTrue(body.contains("SpellVfx.ring"), "root ring");
     }
 
     @Test
-    void orbitCanopyStageDrawsCanopyFieldAndColumn() {
-        String body = body("private void orbitCanopy");
-        assertTrue(body.contains("SpellVfx.orbit"), "orbiting canopy");
-        assertTrue(body.contains("SpellVfx.field"), "canopy field");
-        assertTrue(body.contains("SpellVfx.column"), "trunk column");
+    void canopyStageDrawsTrunkBranchesAndCanopy() {
+        String canopy = body("private void orbitCanopy");
+        assertTrue(canopy.contains("SpellVfx.column"), "trunk column");
+        assertTrue(canopy.contains("SpellVfx.field"), "canopy dome");
+        assertTrue(canopy.contains("branch("), "branches radiate from the trunk");
+        String branch = body("private void branch");
+        assertTrue(branch.contains("SpellVfx.beam"), "each branch is a tapered beam");
+        assertTrue(branch.indexOf("Math.cos(angle)") >= 0 && branch.indexOf("Math.sin(angle)") >= 0,
+                "branches spread around the trunk");
+        assertTrue(branch.contains("height + 0.4"), "branches rise above their trunk anchor");
     }
 
     @Test
-    void perSecondHeartEmitsEndRodAndPulse() {
+    void perSecondHeartGrowsTheTreeAndRainsHealing() {
         String body = body("private void heartPulse");
-        assertTrue(body.contains("Utils.END_ROD"), "END_ROD light motes per second");
-        assertTrue(body.contains("ParticleCaster.spawn"), "END_ROD via ParticleCaster");
-        assertTrue(body.contains("SpellVfx.ring") || body.contains("SpellVfx.field"), "per-second pulse");
+        assertTrue(body.contains("SpellVfx.column"), "trunk redrawn every second");
+        assertTrue(body.contains("SpellVfx.field"), "canopy redrawn every second");
+        assertTrue(body.contains("branch("), "branches redrawn every second");
+        assertTrue(body.contains("healingRain("), "canopy rains healing particles");
+        assertTrue(body.contains("SpellVfx.ring"), "aura ring pulse");
+        String code = code();
+        assertTrue(code.indexOf("beacon.elapsedTicks = elapsed;") < code.indexOf("aura(beacon, owner);"),
+                "elapsed time is recorded before the pulse so the tree can grow");
+    }
+
+    @Test
+    void healingRainUsesDifferentParticlesThanTheTree() {
+        String rain = body("private void healingRain");
+        assertTrue(rain.contains("Utils.ENTITY_EFFECT"), "green healing swirls");
+        assertTrue(rain.contains("Utils.HEART"), "occasional falling hearts");
+        assertTrue(rain.contains("HEAL_PALETTE.core()"), "rain colour is the healing palette, not the tree palette");
+        assertFalse(rain.contains("Utils.DUST"), "rain must not reuse the tree's dust");
+        assertFalse(rain.contains("PALETTE.accent()"), "rain must not reuse the LIGHT tree colour");
+        String tree = body("private void heartPulse");
+        assertTrue(tree.contains("PALETTE.core()"), "the tree itself is LIGHT dust");
+        assertTrue(tree.contains("PALETTE.accent()"), "canopy detail is LIGHT dust");
+    }
+
+    @Test
+    void perHealedPlayerAura() {
+        String aura = body("private void healAura");
+        assertTrue(aura.contains("SpellVfx.selfAura"), "green rings around the healed player");
+        assertTrue(aura.contains("SpellVfx.beam"), "beam from the canopy to the healed player");
+        assertTrue(aura.contains("Utils.HEART"), "rising heart on the healed player");
+        assertTrue(aura.contains("ParticleCaster.spawnForPlayer"), "the healed player is guaranteed to see it");
+        assertTrue(aura.contains("HEAL_COLOR"), "aura uses the healing colour");
+        String code = code();
+        assertTrue(code.contains("if (healed || absorbed)"), "aura only for players actually mended");
+        assertTrue(code.contains("healAura(owner, participant, canopy, pulse);"), "aura is called per healed player");
+    }
+
+    @Test
+    void repeatedWorldtreeSubtitleIsGone() {
+        String code = code();
+        assertFalse(code.contains("SpellMarks"), "no mark label display");
+        assertFalse(code.contains("worldtreebeacon.mark"), "no repeated 'Worldtree' label");
+        assertFalse(code.contains("markTask"), "no mark refresh task");
+        assertFalse(code.contains("MARK_REFRESH_TICKS"), "no mark refresh constant");
     }
 
     @Test
@@ -156,8 +206,7 @@ class WorldtreeBeaconCircle8VfxTest {
         assertTrue(code.contains("participant.setAbsorptionAmount(beacon.absorption)"), "hold absorption");
         assertTrue(code.contains("participant.getAbsorptionAmount() < beacon.absorption"), "never lower existing");
         assertTrue(code.contains("priorAbsorption"), "remember prior absorption");
-        assertTrue(code.contains("priorAbsorption.computeIfAbsent(id, key -> participant.getAbsorptionAmount())")
-                || code.contains("beacon.priorAbsorption.computeIfAbsent(id, key -> participant.getAbsorptionAmount())"),
+        assertTrue(code.contains("beacon.priorAbsorption.computeIfAbsent(id, key -> participant.getAbsorptionAmount())"),
                 "record prior absorption once");
         assertTrue(code.contains("releaseParticipant"), "restore absorption on leave/end");
         assertTrue(code.contains("participant.setAbsorptionAmount(prior);"), "restore prior absorption value");
@@ -211,7 +260,7 @@ class WorldtreeBeaconCircle8VfxTest {
         assertFalse(Pattern.compile("sendActionBar\\([^,]+,\\s*\"").matcher(code).find(),
                 "actionbar text must be a lang key");
         assertFalse(Pattern.compile("SpellMarks\\.mark\\([^;]*,\\s*\"").matcher(code).find(),
-                "mark label must be a lang key");
+                "no hardcoded mark label");
     }
 
     @Test
@@ -288,7 +337,7 @@ class WorldtreeBeaconCircle8VfxTest {
     }
 
     // ================================================================
-    // Cleanup: cancel tasks, clear marks, restore absorption, listeners
+    // Cleanup: cancel tasks, restore absorption, listeners
     // ================================================================
 
     @Test
@@ -301,16 +350,13 @@ class WorldtreeBeaconCircle8VfxTest {
     }
 
     @Test
-    void settleCancelsBothTasksRestoresAbsorptionClearsMarks() {
+    void settleCancelsTaskRestoresAbsorption() {
         String code = code();
         int start = code.indexOf("private void settle(UUID ownerId)");
         String body = code.substring(start);
-        assertTrue(code.contains("markTask"), "mark task tracked");
         assertTrue(body.contains("beacon.task.cancel()"), "ticker cancelled");
-        assertTrue(body.contains("beacon.markTask.cancel()"), "mark task cancelled");
         assertTrue(body.contains("LIVE.remove(ownerId)"), "beacon removed");
         assertTrue(body.contains("releaseParticipant(beacon, id)"), "every participant released");
-        assertTrue(body.contains("SpellMarks.clear(owner)"), "marks cleared");
     }
 
     @Test

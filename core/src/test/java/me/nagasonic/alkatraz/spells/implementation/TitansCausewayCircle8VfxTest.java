@@ -17,8 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Titans Causeway circle-8 redesign guard: identity preserved, terrain restoration safe,
- * multi-stage VFX present, no raw particles / NMS / hardcoded strings / power change.
+ * Tectonic Verdict (still {@code titans_causeway} internally) circle-8 guard: identity and
+ * click code preserved, BURST role, faultline -> upheaval -> collapse -> rubble staging,
+ * shared VFX library, and temporary terrain restored on every exit.
  *
  * <p>Source-text assertions are used because constructing {@link TitansCauseway} would
  * initialise {@code Utils}'s static chain, which needs a live server; the bundled YAML
@@ -30,62 +31,64 @@ class TitansCausewayCircle8VfxTest {
     private static final String TERRAIN = "me/nagasonic/alkatraz/spells/util/TemporaryTerrain";
 
     // ================================================================
-    // Identity + YAML parity - no power change
+    // Identity + YAML
     // ================================================================
 
     @Test
     void identityKeysArePreserved() throws IOException {
         YamlConfiguration yml = loadSpell();
-        assertEquals("titans_causeway", yml.getString("id"));
-        assertEquals("SSLSL", yml.getString("code"));
+        assertEquals("titans_causeway", yml.getString("id"), "internal id keys player mastery");
+        assertEquals("SSLSL", yml.getString("code"), "click code is unchanged");
         assertEquals("EARTH", yml.getString("element"));
-        assertEquals("TERRAIN", yml.getString("role"));
+        assertEquals("BURST", yml.getString("role"), "a concentrated attack, not a domain");
         assertEquals(8, yml.getInt("level"));
         assertEquals(8, yml.getInt("required_circle"));
         assertEquals(153, yml.getInt("required_focus"));
-        assertEquals(75, yml.getInt("cooldown"));
+        assertEquals(90, yml.getInt("cooldown"));
         assertEquals(3.00, yml.getDouble("cast_time"), 1e-9);
         assertEquals(450, yml.getInt("mana_cost"));
         assertEquals(100, yml.getInt("maximum_mastery"));
         assertEquals("GREEN", yml.getString("mastery_bar_color"));
-        assertEquals("POLISHED_ANDESITE", yml.getString("material"));
-        assertEquals("POLISHED_ANDESITE", yml.getString("gui_item"));
         assertEquals(4222, yml.getInt("gui_custom_model_data"));
-        assertEquals(120, yml.getInt("duration"));
-        assertEquals(420, yml.getInt("block_budget"));
     }
 
     @Test
-    void noCircleEightKeyNoHardcodedCircleNoPower() throws IOException {
+    void circleEightOffenseIsDeclared() throws IOException {
         YamlConfiguration yml = loadSpell();
         assertFalse(yml.contains("circle"), "must use required_circle, never a `circle` key");
-        assertFalse(yml.contains("power"), "TERRAIN carries no power");
-        String raw = rawSpell();
-        assertFalse(raw.contains("\ncircle: 8"), "must use required_circle: 8, not circle: 8");
-        assertFalse(raw.contains("\n" + "power:"), "no power rebalance");
+        assertFalse(rawSpell().contains("\ncircle: 8"), "must use required_circle: 8, not circle: 8");
+        assertEquals(9.5, yml.getDouble("power"), 1e-9, "pillar eruption power");
+        assertEquals(12.5, yml.getDouble("collapse_power"), 1e-9, "the finishing blow is heavier");
+        assertTrue(yml.getDouble("collapse_power") > yml.getDouble("power"),
+                "collapse out-damages the eruption");
+        assertEquals(28, yml.getInt("range"), "medium-to-long casting range");
+        assertEquals(260, yml.getInt("block_budget"));
+        assertTrue(yml.getStringList("materials").contains("TUFF"), "layered geological materials");
+        assertFalse(rawSpell().contains("duration:"), "no persistent terrain lifetime");
     }
 
     @Test
-    void optionsArePreserved() throws IOException {
+    void optionsDriveRadiusAndPillarCount() throws IOException {
         YamlConfiguration opts = loadOptions();
-        // length option: 36 / 48 / 60, default 48, +mana on the long variant
-        assertEquals(1, opts.getInt("options.length.default_index"));
-        assertEquals(36, opts.getInt("options.length.values.short.value"));
-        assertEquals(48, opts.getInt("options.length.values.standard.value"));
-        assertEquals(60, opts.getInt("options.length.values.long.value"));
-        assertEquals("causeway_length", impactStat(opts, "options.length.values.short.impacts", 0));
-        assertEquals("causeway_length", impactStat(opts, "options.length.values.long.impacts", 0));
-        assertTrue(opts.getMapList("options.length.values.long.impacts").toString().contains("mana_cost"),
-                "long variant adds mana");
-        // width option: 3 / 5 / 7, default 5, +mana on the wide variant
-        assertEquals(1, opts.getInt("options.width.default_index"));
-        assertEquals(3, opts.getInt("options.width.values.narrow.value"));
-        assertEquals(5, opts.getInt("options.width.values.standard.value"));
-        assertEquals(7, opts.getInt("options.width.values.wide.value"));
-        assertEquals("causeway_width", impactStat(opts, "options.width.values.narrow.impacts", 0));
-        assertEquals("causeway_width", impactStat(opts, "options.width.values.wide.impacts", 0));
-        assertTrue(opts.getMapList("options.width.values.wide.impacts").toString().contains("mana_cost"),
-                "wide variant adds mana");
+        assertEquals(1, opts.getInt("options.radius.default_index"));
+        assertEquals(5.0, opts.getDouble("options.radius.values.focused.value"), 1e-9);
+        assertEquals(6.5, opts.getDouble("options.radius.values.standard.value"), 1e-9);
+        assertEquals(8.0, opts.getDouble("options.radius.values.cataclysmic.value"), 1e-9);
+        assertEquals("verdict_radius", impactStat(opts, "options.radius.values.focused.impacts", 0));
+        assertEquals("verdict_radius", impactStat(opts, "options.radius.values.cataclysmic.impacts", 0));
+        assertTrue(opts.getMapList("options.radius.values.cataclysmic.impacts").toString()
+                .contains("mana_cost"), "widest verdict costs more mana");
+
+        assertEquals(1, opts.getInt("options.pillars.default_index"));
+        assertEquals(8, opts.getInt("options.pillars.values.sparse.value"));
+        assertEquals(12, opts.getInt("options.pillars.values.standard.value"));
+        assertEquals(16, opts.getInt("options.pillars.values.cataclysmic.value"));
+        assertEquals("verdict_pillars", impactStat(opts, "options.pillars.values.sparse.impacts", 0));
+        assertEquals("verdict_pillars", impactStat(opts, "options.pillars.values.cataclysmic.impacts", 0));
+        assertTrue(opts.getMapList("options.pillars.values.cataclysmic.impacts").toString()
+                .contains("mana_cost"), "most pillars costs more mana");
+
+        assertTrue(opts.getDouble("pvp_damage_cap") > 0, "PvP cap stays a configured value");
     }
 
     private static String impactStat(YamlConfiguration root, String listPath, int index) {
@@ -96,60 +99,64 @@ class TitansCausewayCircle8VfxTest {
     }
 
     @Test
-    void modifiedStatsAreCausewayLengthAndWidth() throws IOException {
+    void modifiedStatsAreVerdictRadiusAndPillars() throws IOException {
         String source = sourceOf(SOURCE);
-        assertTrue(source.contains("getModifiedStat(p, \"causeway_length\", option(p, \"length\", 48))"),
-                "causeway_length stat preserved, default 48");
-        assertTrue(source.contains("getModifiedStat(p, \"causeway_width\", option(p, \"width\", 5))"),
-                "causeway_width stat preserved, default 5");
+        assertTrue(source.contains("getModifiedStat(p, \"verdict_radius\", option(p, \"radius\", 6.5))"),
+                "verdict_radius stat, default 6.5");
+        assertTrue(source.contains("getModifiedStat(p, \"verdict_pillars\", option(p, \"pillars\", 12))"),
+                "verdict_pillars stat, default 12");
     }
 
     // ================================================================
-    // Multi-stage VFX: ground resonance -> block glyphs -> causeway nova -> restore warning
+    // Four-stage attack: faultline -> upheaval -> collapse -> rubble
     // ================================================================
 
     @Test
-    void usesSharedCastCircleMotifAftermathSpellVfxParticleCasterAndMarks() throws IOException {
+    void usesSharedCastCircleMotifSpellVfxParticleCasterAndMarks() throws IOException {
         String source = sourceOf(SOURCE);
+        assertTrue(source.contains("extends AttackSpell"), "uses the shared damage path");
         assertTrue(source.contains("CastCircle.start(this, caster, e)"), "CastCircle shared cast circle");
         assertTrue(source.contains("int circleAction(LivingEntity caster, SpellPrepareEvent e)"), "circleAction kept");
         assertTrue(source.contains("void drawCastMotif(LivingEntity caster, Location origin, int frame, double scale"),
                 "drawCastMotif kept");
-        assertTrue(source.contains("void drawAftermath(LivingEntity caster, Location origin, int tick, int totalTicks"),
-                "drawAftermath kept");
         assertTrue(source.contains("SpellVfx."), "SpellVfx used");
         assertTrue(source.contains("ParticleCaster.spawn"), "ParticleCaster used");
-        assertTrue(source.contains("SpellMarks.mark("), "SpellMarks marks the causeway");
+        assertTrue(source.contains("SpellMarks.mark("), "SpellMarks marks the verdict");
         assertTrue(source.contains("SpellMarks.clear("), "SpellMarks cleared on cleanup");
+        assertTrue(source.contains("damageArea(owner, target, getBasePower()"), "eruption damages");
+        assertTrue(source.contains("damageArea(owner, target, collapsePower"), "collapse damages");
     }
 
     @Test
-    void multiStageVfxOrderedGroundResonanceBlockGlyphsCausewayNovaRestoreWarning() throws IOException {
+    void attackStagesAreOrderedFaultlineUpheavalCollapseRubble() throws IOException {
         String source = sourceOf(SOURCE);
-        // named stages
-        assertTrue(source.contains("Stage 1 - ground resonance"), "stage 1 named");
-        assertTrue(source.contains("Stage 2 - block glyphs"), "stage 2 named");
-        assertTrue(source.contains("Stage 3 - causeway nova"), "stage 3 named");
-        assertTrue(source.contains("Stage 4 - restore warning"), "stage 4 named");
-        // actual VFX per stage
-        assertTrue(source.contains("SpellVfx.ground("), "ground resonance uses SpellVfx.ground");
-        assertTrue(source.contains("SpellVfx.channelGlyphs("), "block glyphs uses SpellVfx.channelGlyphs");
-        assertTrue(source.contains("Utils.BLOCK"), "block glyphs use Utils.BLOCK block dust");
-        assertTrue(source.contains("SpellVfx.nova("), "causeway nova uses SpellVfx.nova");
-        assertTrue(source.contains("spells.titanscauseway.restore_warning"), "restore warning lang key");
-        // ordering
-        int s1 = source.indexOf("Stage 1 - ground resonance");
-        int s2 = source.indexOf("Stage 2 - block glyphs");
-        int s3 = source.indexOf("Stage 3 - causeway nova");
-        int s4 = source.indexOf("Stage 4 - restore warning");
+        int s1 = source.indexOf("Stage 1 - faultline");
+        int s2 = source.indexOf("Stage 2 - upheaval");
+        int s3 = source.indexOf("Stage 3 - collapse");
+        int s4 = source.indexOf("Stage 4 - rubble");
         assertTrue(s1 >= 0 && s1 < s2 && s2 < s3 && s3 < s4,
-                "stage order: ground resonance -> block glyphs -> causeway nova -> restore warning");
-        int ground = source.indexOf("SpellVfx.ground(");
-        int glyphs = source.indexOf("SpellVfx.channelGlyphs(");
-        int nova = source.indexOf("SpellVfx.nova(");
-        int warn = source.indexOf("spells.titanscauseway.restore_warning");
-        assertTrue(ground >= 0 && ground < glyphs && glyphs < nova && nova < warn,
-                "VFX order matches stage order");
+                "stage order: faultline -> upheaval -> collapse -> rubble");
+        int fault = source.indexOf("private void drawFaultline");
+        int raise = source.indexOf("private void raisePillar");
+        int converge = source.indexOf("private void drawCollapse");
+        int impact = source.indexOf("private void impact");
+        int rubble = source.indexOf("private void drawRubble");
+        assertTrue(fault >= 0 && fault < raise && raise < converge && converge < impact && impact < rubble,
+                "stage helpers are declared in stage order");
+    }
+
+    @Test
+    void everyStageUsesTheSharedVfxLibrary() throws IOException {
+        String source = sourceOf(SOURCE);
+        assertTrue(source.contains("SpellVfx.ground("), "faultline cracks the ground");
+        assertTrue(source.contains("SpellVfx.channelGlyphs("), "faultline glows in glyphs");
+        assertTrue(source.contains("SpellVfx.column("), "pillars rise as columns");
+        assertTrue(source.contains("SpellVfx.ring("), "rings mark the fault and shockwave");
+        assertTrue(source.contains("SpellVfx.beam("), "pillars converge toward the centre");
+        assertTrue(source.contains("SpellVfx.nova("), "collapse releases a nova");
+        assertTrue(source.contains("SpellVfx.field("), "collapse leaves a dust field");
+        assertTrue(source.contains("Utils.BLOCK"), "pillars scatter block debris");
+        assertTrue(source.contains("Utils.EXPLOSION_EMITTER"), "collapse reads as an impact");
     }
 
     @Test
@@ -166,16 +173,13 @@ class TitansCausewayCircle8VfxTest {
     @Test
     void noHardcodedUserFacingStrings() throws IOException {
         String source = sourceOf(SOURCE);
-        // every player-facing message resolves through LangManager keys
         assertTrue(source.contains("lang().get(\"spells.titanscauseway."), "lang keys used");
-        assertFalse(source.contains("&aThe causeway stands"), "no hardcoded message text");
-        assertFalse(source.contains("collapsing - move clear"), "no hardcoded restore warning text");
-        // no hardcoded colours
+        assertFalse(source.contains("&cAim at solid ground"), "no hardcoded message text");
         assertFalse(source.contains("Color.fromRGB"), "no hardcoded colours; use ElementPalette");
     }
 
     // ================================================================
-    // Terrain restoration safe
+    // Temporary terrain restoration safe
     // ================================================================
 
     @Test
@@ -185,27 +189,36 @@ class TitansCausewayCircle8VfxTest {
         assertTrue(source.contains("new TemporaryTerrain(p, blockBudget)"), "block budget honoured");
         assertTrue(source.contains("private static boolean isReplaceable(Block block)"), "isReplaceable kept");
         assertTrue(source.contains("block.isEmpty() || block.isLiquid()"), "isReplaceable = empty or liquid");
-        assertTrue(source.contains("restoreWhenClear("), "occupied-deferring restore used");
-        assertTrue(source.contains("restore_warning"), "restore warning key");
-        assertTrue(source.contains("isDeferred()"), "deferral respected");
-        assertTrue(source.contains("terrain.restore()"), "hard restore on cancellation/gone");
-        // cancellation safe
-        assertTrue(source.contains("void cancelTasks()"), "cancelTasks kept");
-        assertTrue(source.contains("sweep.cancel()"), "sweep cancelled");
-        assertTrue(source.contains("BukkitTask sweep"), "sweep task field kept");
-        assertTrue(source.contains("sweep = null"), "sweep reference cleared");
-        assertTrue(source.contains("live.clear()"), "live list cleared");
-        assertTrue(source.contains("clearMarks(causeway.owner)"), "marks cleared on cleanup");
+        assertTrue(source.contains("terrain.place(cell, material)"), "placement goes through TemporaryTerrain");
+        assertTrue(source.contains("terrain.restore()"), "hard restore");
+        assertTrue(source.contains("private void restoreTerrain()"), "one idempotent restore owner");
+        assertTrue(source.contains("if (restored) return;"), "restore is idempotent");
     }
 
     @Test
-    void occupiedGraceAndIsPlayerOccupiedPreservedInTemporaryTerrain() throws IOException {
-        String source = sourceOfClass(TERRAIN);
-        assertTrue(source.contains("OCCUPIED_RESTORE_GRACE_MS = 5_000L"), "5s occupied restore grace");
-        assertTrue(source.contains("isPlayerOccupied("), "isPlayerOccupied check");
-        assertTrue(source.contains("restoreWhenClear("), "restoreWhenClear API");
-        // cancellation restore in TitansCauseway is immediate, not occupancy-gated
-        assertTrue(sourceOf(SOURCE).contains("causeway.terrain.restore()"), "cancelTasks restores immediately");
+    void cancellationAndOwnerLossBothRestoreAndClear() throws IOException {
+        String source = sourceOf(SOURCE);
+        assertTrue(source.contains("implements Listener"), "listens for plugin disable");
+        assertTrue(source.contains("onPluginDisable(PluginDisableEvent"), "disable restores live terrain");
+        assertTrue(source.contains("void cancelTasks()"), "cancelTasks kept for reload/disable");
+        assertTrue(source.contains("verdict.finish()"), "cancelTasks finishes every live verdict");
+        assertTrue(source.contains("task.cancel()"), "timeline task cancelled");
+        assertTrue(source.contains("live.clear()"), "live list cleared");
+        assertTrue(source.contains("SpellMarks.clear(owner)"), "marks cleared on cleanup");
+
+        // Owner quit/death/world change is checked every tick of the timeline.
+        assertTrue(source.contains("!owner.isOnline()"), "quit stops the verdict");
+        assertTrue(source.contains("owner.isDead()"), "death stops the verdict");
+        assertTrue(source.contains("owner.getWorld() != world"), "world change stops the verdict");
+    }
+
+    @Test
+    void temporaryTerrainStillRefusesPlayerOccupiedPlacement() throws IOException {
+        String terrain = sourceOfClass(TERRAIN);
+        assertTrue(terrain.contains("isPlayerOccupied("), "player-occupied blocks are refused");
+        assertTrue(terrain.contains("if (isPlayerOccupied(key)) return 0;"),
+                "a pillar may not rise inside a player");
+        assertTrue(terrain.contains("public int restore()"), "restore API is the only restore path");
     }
 
     // ================================================================
@@ -254,4 +267,3 @@ class TitansCausewayCircle8VfxTest {
         throw new IOException("could not locate " + fqPath + ".java from " + Path.of("").toAbsolutePath());
     }
 }
-

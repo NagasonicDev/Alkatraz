@@ -61,7 +61,7 @@ class ElementArchetypeTest {
      * cannot land before the circle 7-9 spells that precede it. Used to activate the
      * full 0-9 ladder requirement only once that content exists.
      */
-    private static final String WAVE_FIVE_SENTINEL = "leviathans_testament";
+    private static final String WAVE_FIVE_SENTINEL = "abyssal_dominion";
 
     private static List<String> roster;
 
@@ -182,7 +182,7 @@ class ElementArchetypeTest {
      * <p>Two clauses, because the roster's top circle changes twice. Always: the
      * circles that are populated must be CONTIGUOUS from 0 to the highest one present,
      * so a ladder can never develop a hole. Then, once the final batch has landed
-     * (detected by the {@code leviathans_testament} sentinel rather than by a flag), the
+     * (detected by the {@code abyssal_dominion} sentinel rather than by a flag), the
      * full 0-9 requirement activates and a missing circle 7-9 spell fails the build.
      * Without the sentinel this clause would fail on a roster that legitimately stops
      * short of circle 9.

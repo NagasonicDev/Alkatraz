@@ -29,7 +29,7 @@ class CombatSafetyAffinityAndPvpTest {
 
     @Test
     void starfallPvpTotalStaysAtTwelveRegardlessOfAffinity() {
-        // starfall_cataclysm.yml: power 10, hit_count 3, PLAYER_DAMAGE_FACTOR 0.4.
+        // infernal_sovereignty.yml: power 10, hit_count 3, PLAYER_DAMAGE_FACTOR 0.4.
         double base = 10.0;
         double pvpFactor = 0.4;
         int hits = 3;
@@ -47,7 +47,7 @@ class CombatSafetyAffinityAndPvpTest {
 
     @Test
     void leviathanPvPHitStaysAtSixRegardlessOfAffinity() {
-        // leviathans_testament.yml: power 12, hit_count 1, PLAYER_DAMAGE_FACTOR 0.5.
+        // abyssal_dominion.yml: power 12, hit_count 1, PLAYER_DAMAGE_FACTOR 0.5.
         double base = 12.0;
         double fullHitAtMaxAffinity = base * 3.15; // 37.8
         assertEquals(6.0, AttackSpell.capPvpDamage(fullHitAtMaxAffinity, base, 0.5, true), 1e-9);

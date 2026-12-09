@@ -23,7 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Task 3 (eighth-circle redesign): Chronicle Anchor rides the shared presentation policy and adds
- * bespoke multi-stage VFX, while preserving every spell key, lang key and cleanup guarantee.
+ * bespoke multi-stage VFX, including its own portal/chain/anchor wind-up, while preserving every
+ * spell key, lang key and cleanup guarantee. The grimoire half pins that a plain right-click opens
+ * the chest page menu rather than the NMS lectern screen.
  *
  * <h2>What this suite can and cannot prove</h2>
  * VFX itself needs a live server; what is checkable offline is that {@code ChronicleAnchor} is
@@ -70,6 +72,7 @@ class ChronicleAnchorVfxTest {
         assertTrue(code.contains("SpellVfx.nova"), "must draw the recall pulse through SpellVfx.nova");
         assertTrue(code.contains("SpellVfx.orbit"), "must draw the spiral bloom / orbit mark through SpellVfx.orbit");
         assertTrue(code.contains("SpellVfx.channelGlyphs"), "must draw the anchor glyph through SpellVfx.channelGlyphs");
+        assertTrue(code.contains("SpellVfx.beam"), "must draw the portal rim / chain through SpellVfx.beam");
         assertTrue(code.contains("SpellMarks.mark"), "must place the persistent anchor mark through SpellMarks");
         assertTrue(code.contains("SpellMarks.clear"), "must clear the persistent anchor mark through SpellMarks");
         assertTrue(code.contains("ElementPalette.of(Element.NONE)"),
@@ -163,6 +166,41 @@ class ChronicleAnchorVfxTest {
     }
 
     // ================================================================
+    // Custom wind-up: portal -> chain -> anchor, private to this spell
+    // ================================================================
+
+    @Test
+    void customWindUpDrawsPortalChainAndAnchor() {
+        String code = code();
+        String motif = methodBody(code, "public void drawCastMotif");
+        assertTrue(motif.contains("drawPortal"), "wind-up opens a portal in front of the caster");
+        assertTrue(motif.contains("drawChain"), "wind-up flies a chain out of the portal");
+        assertTrue(motif.contains("teleportPoint"), "the chain aims at the teleportation point");
+        assertTrue(motif.indexOf("drawPortal") < motif.indexOf("drawChain"),
+                "the portal opens before the chain flies out of it");
+
+        String portal = methodBody(code, "private void drawPortal");
+        assertTrue(portal.contains("SpellVfx.beam"), "portal rim from shared beam segments");
+        assertTrue(portal.contains("SpellVfx.column"), "portal interior from the shared column");
+        assertTrue(portal.contains("SpellVfx.orbit"), "portal swirl from the shared orbit");
+        assertTrue(portal.contains("getDirection"), "portal faces the caster");
+
+        String chain = methodBody(code, "private void drawChain");
+        assertTrue(chain.contains("SpellVfx.beam"), "chain spine from the shared beam");
+        assertTrue(chain.contains("SpellVfx.ring"), "chain links from the shared ring");
+        assertTrue(chain.contains("drawAnchorHead"), "the anchor rides the chain head");
+        assertTrue(chain.contains("CHAIN_REACH"), "chain length is capped");
+
+        String anchor = methodBody(code, "private void drawAnchorHead");
+        assertTrue(anchor.contains("SpellVfx.column"), "anchor shaft from the shared column");
+        assertTrue(anchor.contains("SpellVfx.ring"), "anchor crown from the shared ring");
+
+        // Private to this spell: no shared wind-up class touched or reimplemented.
+        assertFalse(code.contains("WindUp.begin"), "must not start a second framework wind-up");
+        assertFalse(code.contains("new BukkitRunnable"), "no hand-rolled task; the motif hook is reused");
+    }
+
+    // ================================================================
     // No raw particles, no NMS, no hardcoded user-facing strings
     // ================================================================
 
@@ -209,6 +247,15 @@ class ChronicleAnchorVfxTest {
                     "lang key " + key + " is not an existing chronicleanchor key");
             assertTrue(resolve(lang, key) != null, key + " read by the spell is missing from english.lang");
         }
+    }
+
+    @Test
+    void anchorMarkShowsNoRepeatedLabel() {
+        String code = code();
+        assertTrue(code.contains("SpellMarks.mark(viewer, a.location(), PALETTE, null)"),
+                "the repeated anchor label is gone; the outline mark stays");
+        assertFalse(code.contains("lang().get(\"spells.chronicleanchor.mark\")"),
+                "the mark label is no longer displayed");
     }
 
     // ================================================================
@@ -327,22 +374,44 @@ class ChronicleAnchorVfxTest {
     }
 
     // ================================================================
+    // Grimoire GUI: chest menu, not the NMS lectern
+    // ================================================================
+
+    @Test
+    void grimoireRightClickOpensTheChestMenuInsteadOfTheLectern() {
+        String handler = grimoireCode();
+        String interact = methodBody(handler, "public void onInteract");
+        assertTrue(interact.contains("new GrimoirePageMenu"), "plain right-click opens the chest GUI");
+        assertFalse(interact.contains("openLectern"), "the grimoire click no longer routes to the NMS lectern");
+        assertFalse(interact.contains("isSneaking"), "sneaking is no longer needed to reach the chest GUI");
+    }
+
+    // ================================================================
     // Source access (FireVfxMigrationTest style)
     // ================================================================
 
     private static String code() {
-        Path source = sourceOf("ChronicleAnchor");
+        return readSource("src/main/java/me/nagasonic/alkatraz/spells/implementation/ChronicleAnchor.java",
+                "ChronicleAnchor");
+    }
+
+    private static String grimoireCode() {
+        return readSource("src/main/java/me/nagasonic/alkatraz/items/magic/component/handler/grimoire/GrimoireComponentHandler.java",
+                "GrimoireComponentHandler");
+    }
+
+    private static String readSource(String relative, String className) {
+        Path source = source(relative);
         Assumptions.assumeTrue(source != null,
-                "ChronicleAnchor.java source not reachable; source guards skipped");
+                className + ".java source not reachable; source guards skipped");
         try {
             return stripComments(Files.readString(source, StandardCharsets.UTF_8));
         } catch (IOException e) {
-            throw new AssertionError("ChronicleAnchor.java found at " + source + " but not readable", e);
+            throw new AssertionError(className + ".java found at " + source + " but not readable", e);
         }
     }
 
-    private static Path sourceOf(String className) {
-        String relative = "src/main/java/me/nagasonic/alkatraz/spells/implementation/" + className + ".java";
+    private static Path source(String relative) {
         Path[] candidates = {
                 Paths.get(relative),
                 Paths.get("core").resolve(relative),
@@ -352,6 +421,20 @@ class ChronicleAnchorVfxTest {
             if (Files.isRegularFile(candidate)) return candidate;
         }
         return null;
+    }
+
+    /** The body of a method, brace-balanced, so nested loops and conditionals do not truncate it. */
+    private static String methodBody(String code, String signature) {
+        int start = code.indexOf(signature);
+        assertTrue(start >= 0, signature + " present");
+        int open = code.indexOf('{', start);
+        int depth = 0;
+        for (int i = open; i < code.length(); i++) {
+            char c = code.charAt(i);
+            if (c == '{') depth++;
+            else if (c == '}' && --depth == 0) return code.substring(open + 1, i);
+        }
+        throw new AssertionError("unbalanced method " + signature);
     }
 
     private static YamlConfiguration load(String id) throws IOException {

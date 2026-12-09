@@ -125,7 +125,8 @@ class ActivitySchedulerTest {
         assertEquals(TimeOfDayPredicate.DUSK, ActivityScheduler.bucketOf(13000));
         assertEquals(TimeOfDayPredicate.NIGHT, ActivityScheduler.bucketOf(15000));
         assertEquals(TimeOfDayPredicate.MIDNIGHT, ActivityScheduler.bucketOf(18000));
-        assertEquals(TimeOfDayPredicate.NIGHT, ActivityScheduler.bucketOf(23000));
+        assertEquals(TimeOfDayPredicate.MIDNIGHT, ActivityScheduler.bucketOf(22999));
+        assertEquals(TimeOfDayPredicate.DAWN, ActivityScheduler.bucketOf(23000));
         assertEquals(TimeOfDayPredicate.DAY, ActivityScheduler.bucketOf(24000));
     }
 }

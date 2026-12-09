@@ -124,22 +124,22 @@ class MobMemoryStoreTest {
 
         store.writeTo(nbt, 0);
 
-        verify(isHurtSlot).setLong("expiry", 100L);
+        verify(isHurtSlot).setLong("remaining", 100L);
         verify(isHurtSlot).setString("type", "BOOLEAN");
         verify(isHurtValue).setBoolean("v", true);
-        verify(intSlot).setLong("expiry", -1L);
+        verify(intSlot).setLong("remaining", -1L);
         verify(intSlot).setString("type", "INTEGER");
         verify(intValue).setInteger("v", 42);
-        verify(longSlot).setLong("expiry", -1L);
+        verify(longSlot).setLong("remaining", -1L);
         verify(longSlot).setString("type", "LONG");
         verify(longValue).setLong("v", Long.MAX_VALUE);
-        verify(doubleSlot).setLong("expiry", -1L);
+        verify(doubleSlot).setLong("remaining", -1L);
         verify(doubleSlot).setString("type", "DOUBLE");
         verify(doubleValue).setDouble("v", 3.5);
-        verify(customSlot).setLong("expiry", -1L);
+        verify(customSlot).setLong("remaining", -1L);
         verify(customSlot).setString("type", "STRING");
         verify(customValue).setString("v", "hello");
-        verify(walkSlot).setLong("expiry", -1L);
+        verify(walkSlot).setLong("remaining", -1L);
         verify(walkSlot).setString("type", "LOCATION");
         verify(walkValue).setString("world", "world");
         verify(walkValue).setDouble("x", 1.0);
@@ -147,7 +147,7 @@ class MobMemoryStoreTest {
         verify(walkValue).setDouble("z", 3.0);
         verify(walkValue).setFloat("yaw", 90f);
         verify(walkValue).setFloat("pitch", 45f);
-        verify(attackSlot).setLong("expiry", 500L);
+        verify(attackSlot).setLong("remaining", 500L);
         verify(attackSlot).setString("type", "ENTITY");
         verify(attackValue).setUUID("uuid", targetId);
 
@@ -174,7 +174,7 @@ class MobMemoryStoreTest {
         NBTCompound isHurtValue = mock(NBTCompound.class);
         when(nbt.getCompound("is_hurt")).thenReturn(isHurtSlot);
         when(isHurtSlot.getString("type")).thenReturn("BOOLEAN");
-        when(isHurtSlot.getLong("expiry")).thenReturn(100L);
+        when(isHurtSlot.getLong("remaining")).thenReturn(100L);
         when(isHurtSlot.getCompound("value")).thenReturn(isHurtValue);
         when(isHurtValue.getBoolean("v")).thenReturn(true);
 
@@ -182,7 +182,7 @@ class MobMemoryStoreTest {
         NBTCompound intValue = mock(NBTCompound.class);
         when(nbt.getCompound("int")).thenReturn(intSlot);
         when(intSlot.getString("type")).thenReturn("INTEGER");
-        when(intSlot.getLong("expiry")).thenReturn(-1L);
+        when(intSlot.getLong("remaining")).thenReturn(-1L);
         when(intSlot.getCompound("value")).thenReturn(intValue);
         when(intValue.getInteger("v")).thenReturn(42);
 
@@ -190,7 +190,7 @@ class MobMemoryStoreTest {
         NBTCompound longValue = mock(NBTCompound.class);
         when(nbt.getCompound("long")).thenReturn(longSlot);
         when(longSlot.getString("type")).thenReturn("LONG");
-        when(longSlot.getLong("expiry")).thenReturn(-1L);
+        when(longSlot.getLong("remaining")).thenReturn(-1L);
         when(longSlot.getCompound("value")).thenReturn(longValue);
         when(longValue.getLong("v")).thenReturn(Long.MAX_VALUE);
 
@@ -198,7 +198,7 @@ class MobMemoryStoreTest {
         NBTCompound doubleValue = mock(NBTCompound.class);
         when(nbt.getCompound("double")).thenReturn(doubleSlot);
         when(doubleSlot.getString("type")).thenReturn("DOUBLE");
-        when(doubleSlot.getLong("expiry")).thenReturn(-1L);
+        when(doubleSlot.getLong("remaining")).thenReturn(-1L);
         when(doubleSlot.getCompound("value")).thenReturn(doubleValue);
         when(doubleValue.getDouble("v")).thenReturn(3.5);
 
@@ -206,7 +206,7 @@ class MobMemoryStoreTest {
         NBTCompound customValue = mock(NBTCompound.class);
         when(nbt.getCompound("custom")).thenReturn(customSlot);
         when(customSlot.getString("type")).thenReturn("STRING");
-        when(customSlot.getLong("expiry")).thenReturn(-1L);
+        when(customSlot.getLong("remaining")).thenReturn(-1L);
         when(customSlot.getCompound("value")).thenReturn(customValue);
         when(customValue.getString("v")).thenReturn("hello");
 
@@ -214,7 +214,7 @@ class MobMemoryStoreTest {
         NBTCompound walkValue = mock(NBTCompound.class);
         when(nbt.getCompound("walk_target")).thenReturn(walkSlot);
         when(walkSlot.getString("type")).thenReturn("LOCATION");
-        when(walkSlot.getLong("expiry")).thenReturn(-1L);
+        when(walkSlot.getLong("remaining")).thenReturn(-1L);
         when(walkSlot.getCompound("value")).thenReturn(walkValue);
         when(walkValue.getString("world")).thenReturn("world");
         when(walkValue.getDouble("x")).thenReturn(1.0);
@@ -227,7 +227,7 @@ class MobMemoryStoreTest {
         NBTCompound attackValue = mock(NBTCompound.class);
         when(nbt.getCompound("attack_target")).thenReturn(attackSlot);
         when(attackSlot.getString("type")).thenReturn("ENTITY");
-        when(attackSlot.getLong("expiry")).thenReturn(500L);
+        when(attackSlot.getLong("remaining")).thenReturn(500L);
         when(attackSlot.getCompound("value")).thenReturn(attackValue);
         when(attackValue.getUUID("uuid")).thenReturn(targetId);
 
@@ -245,13 +245,14 @@ class MobMemoryStoreTest {
         when(voidWorldSlot.getCompound("value")).thenReturn(voidWorldValue);
         when(voidWorldValue.getString("world")).thenReturn("void");
 
-        MobMemoryStore restored = MobMemoryStore.readFrom(nbt,
+        MobMemoryStore restored = MobMemoryStore.readFrom(nbt, 50,
                 uuid -> uuid.equals(targetId) ? target : null,
                 name -> name.equals("world") ? world : null);
 
-        assertEquals(Boolean.TRUE, restored.get(MemoryKey.IS_HURT, 0).orElseThrow());
-        assertTrue(restored.present(MemoryKey.IS_HURT, 99));
-        assertFalse(restored.present(MemoryKey.IS_HURT, 100));
+        assertEquals(Boolean.TRUE, restored.get(MemoryKey.IS_HURT, 50).orElseThrow());
+        // Remaining ticks are restored relative to the current clock, not as an absolute tick.
+        assertTrue(restored.present(MemoryKey.IS_HURT, 149));
+        assertFalse(restored.present(MemoryKey.IS_HURT, 150));
         assertEquals(42, restored.get(new MemoryKey<Integer>("int"), 0).orElseThrow());
         assertEquals(Long.MAX_VALUE, restored.get(new MemoryKey<Long>("long"), 0).orElseThrow());
         assertEquals(3.5, restored.get(new MemoryKey<Double>("double"), 0).orElseThrow());
@@ -272,7 +273,7 @@ class MobMemoryStoreTest {
 
     @Test
     void readFromNullCompoundIsEmpty() {
-        MobMemoryStore restored = MobMemoryStore.readFrom(null, uuid -> null, name -> null);
+        MobMemoryStore restored = MobMemoryStore.readFrom(null, 0, uuid -> null, name -> null);
         assertTrue(restored.liveValues(0).isEmpty());
     }
 }

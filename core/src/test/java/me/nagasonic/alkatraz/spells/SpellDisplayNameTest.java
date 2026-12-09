@@ -40,11 +40,12 @@ class SpellDisplayNameTest {
     private static final Pattern AMPERSAND_COLOR = Pattern.compile("&[0-9a-fk-orA-FK-ORxX]");
     private static final Pattern HEX_COLOR = Pattern.compile("&?#[0-9a-fA-F]{6}");
 
-    // The six elemental circle-9 capstones keep their ids stable but carry curated display
-    // names, so the id-as-words rule below does not apply to them. world_gate is not one.
+    // The six elemental circle-9 capstones and the three circle-8 redesigns carry curated
+    // display names, so the id-as-words rule below does not apply to them. world_gate is not one.
     private static final Set<String> CURATED_NAMES = Set.of(
-            "atlasunbound", "covenantofthefirstdawn", "empyreanpassage", "hollowkingscourt",
-            "leviathanstestament", "starfallcataclysm");
+            "primordialbastion", "empyreanascendance", "celestialexpanse", "umbraloblivion",
+            "abyssaldominion", "infernalsovereignty",
+            "titanscauseway", "tidalreservoir", "soulreclamation");
 
     private static List<String> roster;
     private static Map<String, String> messages;
@@ -95,12 +96,24 @@ class SpellDisplayNameTest {
     @Test
     void circleNineCapstonesUseTheirCuratedNames() {
         Map<String, String> expected = Map.of(
-                "atlasunbound", "&2Primordial Bastion",
-                "covenantofthefirstdawn", "&eEmpyrean Ascendance",
-                "empyreanpassage", "&fCelestial Expanse",
-                "hollowkingscourt", "&5Umbral Oblivion",
-                "leviathanstestament", "&9Abyssal Dominion",
-                "starfallcataclysm", "&cInfernal Sovereignty");
+                "primordialbastion", "&2Primordial Bastion",
+                "empyreanascendance", "&eEmpyrean Ascendance",
+                "celestialexpanse", "&fCelestial Expanse",
+                "umbraloblivion", "&5Umbral Oblivion",
+                "abyssaldominion", "&9Abyssal Dominion",
+                "infernalsovereignty", "&cInfernal Sovereignty");
+        for (Map.Entry<String, String> entry : expected.entrySet()) {
+            assertEquals(entry.getValue(), messages.get("spells." + entry.getKey() + ".name"));
+        }
+    }
+
+    /** The circle-8 redesigns are pinned for the same reason: their names are deliberate. */
+    @Test
+    void circleEightRedesignsUseTheirCuratedNames() {
+        Map<String, String> expected = Map.of(
+                "titanscauseway", "&aTectonic Verdict",
+                "tidalreservoir", "&9Leviathan's Wake",
+                "soulreclamation", "&5Eventide Collapse");
         for (Map.Entry<String, String> entry : expected.entrySet()) {
             assertEquals(entry.getValue(), messages.get("spells." + entry.getKey() + ".name"));
         }

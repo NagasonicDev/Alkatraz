@@ -32,16 +32,16 @@ class SpellBudgetsTest {
      * cannot be loosened by deleting a name.
      */
     private static final String[] SHIPPED_SPELL_FILES = {
-            "air_blades", "air_burst", "atlas_unbound", "barrier", "beacon_of_accord",
-            "blink", "buff", "chronicle_anchor", "covenant_of_the_first_dawn", "dark_tendrils",
+            "air_blades", "air_burst", "primordial_bastion", "barrier", "beacon_of_accord",
+            "blink", "buff", "chronicle_anchor", "empyrean_ascendance", "dark_tendrils",
             "dawn_chorus", "debuff", "detect", "disguise", "dispel",
             "dragons_wake", "earth_spike", "earth_throw", "earthen_wall", "emberforge",
-            "empyrean_passage", "eye_of_the_firmament", "fire_blast", "fire_wall", "fireball",
-            "flaming_volley", "foldstep", "geyser", "heal", "hollow_kings_court",
-            "lesser_heal", "leviathans_passage", "leviathans_testament", "light_bolt", "light_buff",
+            "celestial_expanse", "eye_of_the_firmament", "fire_blast", "fire_wall", "fireball",
+            "flaming_volley", "foldstep", "geyser", "heal", "umbral_oblivion",
+            "lesser_heal", "leviathans_passage", "abyssal_dominion", "light_bolt", "light_buff",
             "magic_missile", "phoenix_reprieve", "quarryheart", "riptide_convoy", "runic_survey",
             "sanctuary_bloom", "skyglass_glide", "skyhook", "soul_lantern", "soul_reclamation",
-            "starfall_cataclysm", "starfall_crucible", "stealth", "stone_bastion", "stonebridge",
+            "infernal_sovereignty", "starfall_crucible", "stealth", "stone_bastion", "stonebridge",
             "summon_zombies", "swift", "tempest_road", "tidal_reservoir", "titans_causeway",
             "tremor", "undertow_veil", "updraft", "veil_of_the_unseen_court", "water_pulse",
             "water_sphere", "wayfarers_call", "whirlpool", "wind_barrier", "wind_vortex",

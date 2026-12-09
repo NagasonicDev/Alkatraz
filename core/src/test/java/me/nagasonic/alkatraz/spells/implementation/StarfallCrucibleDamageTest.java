@@ -1,15 +1,23 @@
 package me.nagasonic.alkatraz.spells.implementation;
 
 import org.bukkit.Sound;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StarfallCrucibleDamageTest {
@@ -69,6 +77,51 @@ class StarfallCrucibleDamageTest {
     }
 
     @Test
+    void cometsLaunchFromAboveTheCasterAndFollowAnArc() throws IOException {
+        String source = source();
+
+        assertTrue(source.contains("cometOrigin("), "comets start above the caster");
+        assertTrue(source.contains("caster.getEyeLocation()"), "origin sits above the caster's head");
+        assertTrue(source.contains("arcPoint("), "comets travel along an arc");
+        assertTrue(source.contains("Math.sin(Math.PI * p)"), "the arc rises then falls");
+        assertTrue(source.contains("arcDirection("), "the trail follows the arc's travel direction");
+    }
+
+    @Test
+    void cometTiersAreTenFifteenAndTwentyAtFiftyMastery() {
+        YamlConfiguration options = optionsYaml();
+        ConfigurationSection comets = options.getConfigurationSection("options.comets");
+        assertNotNull(comets, "comets option");
+        ConfigurationSection values = comets.getConfigurationSection("values");
+        assertNotNull(values, "comets values");
+
+        List<Integer> counts = values.getKeys(false).stream()
+                .map(key -> values.getInt(key + ".value"))
+                .toList();
+        assertEquals(List.of(10, 15, 20), counts, "lowest tier 10, default 15, mastery tier 20");
+        assertEquals(1, comets.getInt("default_index"), "the default tier is 15");
+        assertEquals(15, counts.get(comets.getInt("default_index")));
+
+        String masteryTier = values.getKeys(false).stream()
+                .filter(key -> values.getInt(key + ".value") == 20)
+                .findFirst().orElseThrow();
+        List<Map<?, ?>> requirements = values.getMapList(masteryTier + ".requirements");
+        assertEquals(1, requirements.size(), "the twenty-comet tier gates on one requirement");
+        assertEquals("mastery_starfall_crucible", requirements.get(0).get("stat"));
+        assertEquals(50, ((Number) requirements.get(0).get("minimum")).intValue());
+    }
+
+    @Test
+    void cometCountFollowsThePlayersSelectedTier() throws IOException {
+        String source = source();
+
+        assertTrue(source.contains("optionInt(caster, \"comets\""));
+        assertTrue(source.contains("option.getSelectedValue(caster)"));
+        assertFalse(source.contains("option.getDefIndex()"),
+                "the count must follow the player's selection, not the default index");
+    }
+
+    @Test
     void areaFieldAdded() throws IOException {
         String source = source();
 
@@ -92,6 +145,18 @@ class StarfallCrucibleDamageTest {
 
     private static String source() throws IOException {
         return Files.readString(SOURCE, StandardCharsets.UTF_8);
+    }
+
+    private static YamlConfiguration optionsYaml() {
+        try (InputStream in = StarfallCrucibleDamageTest.class.getResourceAsStream(
+                "/spells/starfall_crucible_options.yml")) {
+            assertNotNull(in, "shipped options yml is on the classpath");
+            try (Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+                return YamlConfiguration.loadConfiguration(reader);
+            }
+        } catch (IOException e) {
+            throw new AssertionError("could not read shipped options yml", e);
+        }
     }
 
     private static final class TestStarfallCrucible extends StarfallCrucible {

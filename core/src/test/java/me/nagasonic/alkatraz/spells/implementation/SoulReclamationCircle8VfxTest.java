@@ -1,5 +1,6 @@
 package me.nagasonic.alkatraz.spells.implementation;
 
+import me.nagasonic.alkatraz.spells.util.SpellBudgets;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -17,134 +18,210 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Soul Reclamation circle-8 redesign guard: identity preserved, ordered multi-stage VFX
- * (death mark -> soul tether ring -> portal pull -> reclaim nova), owned-drop-only pull,
- * no teleport-safety own teleport, cleanup, no raw particles / NMS / hardcoded strings / power change.
+ * Eventide Collapse circle-8 guard: the internal identity survives while the spell becomes an
+ * offensive convergence/implosion, the three stages stay ordered, the pull and the burst use the
+ * shared combat path, and the anomaly cleans up on quit, death, world change, reload and disable.
  *
  * <p>Source-text assertions are used because constructing {@link SoulReclamation} would
- * initialise {@code Utils}'s static chain, which needs a live server; bundled YAML checks need no Bukkit mock.
+ * initialise {@code Utils}'s static chain, which needs a live server; the bundled YAML checks
+ * need no Bukkit mock.
  */
 class SoulReclamationCircle8VfxTest {
 
     private static final String SOURCE = "SoulReclamation";
 
     // ================================================================
-    // Identity + YAML parity - no power change
+    // Identity + circle-8 budgets
     // ================================================================
 
     @Test
-    void identityKeysArePreserved() throws IOException {
+    void identityIsPreservedWhileTheRoleBecomesBurst() throws IOException {
         YamlConfiguration yml = loadSpell();
-        assertEquals("soul_reclamation", yml.getString("id"));
-        assertEquals("SLSSS", yml.getString("code"));
-        assertEquals("DARK", yml.getString("element"));
-        assertEquals("UTILITY", yml.getString("role"));
-        assertEquals(8, yml.getInt("level"));
+        assertEquals("soul_reclamation", yml.getString("id"), "player mastery is keyed by the id");
+        assertEquals("SLSSS", yml.getString("code"), "the click code is unchanged");
+        assertEquals("DARK", yml.getString("element"), "still a DARK spell");
+        assertEquals("BURST", yml.getString("role"), "the reclamation utility is now an offensive burst");
+        assertEquals(8, yml.getInt("level"), "still circle 8");
         assertEquals(8, yml.getInt("required_circle"));
         assertEquals(153, yml.getInt("required_focus"));
-        assertEquals(450, yml.getInt("mana_cost"));
         assertEquals(100, yml.getInt("maximum_mastery"));
         assertFalse(yml.contains("circle"), "must use required_circle, never a `circle` key");
-        assertFalse(yml.contains("power"), "no power rebalance");
     }
 
     @Test
-    void reclaimOptionsAndPullRadiusPreserved() throws IOException {
-        String source = sourceOf(SOURCE);
-        assertTrue(source.contains("reclaim_range"), "reclaim_range stat preserved");
-        assertTrue(source.contains("reclaim_minutes"), "reclaim_minutes stat preserved");
-        assertTrue(source.contains("pull_radius"), "pull_radius preserved");
+    void circleEightBudgetsAreRespected() throws IOException {
+        YamlConfiguration yml = loadSpell();
+        int circle = yml.getInt("level");
+        assertEquals(SpellBudgets.manaFor(circle), yml.getInt("mana_cost"), "circle-8 mana");
+        int ticks = (int) Math.round(yml.getDouble("cast_time") * 20.0);
+        assertTrue(SpellBudgets.castTimeRange(circle).contains(ticks),
+                "cast_time " + yml.getDouble("cast_time") + "s is " + ticks
+                        + " ticks, outside the circle-8 window");
+        assertTrue(yml.getInt("cooldown") > 0, "a cooldown is declared");
+        double power = yml.getDouble("power");
+        assertTrue(power > 0.0 && power <= SpellBudgets.burstBudget(circle),
+                "implosion power " + power + " must stay inside the circle-8 burst budget");
+    }
+
+    @Test
+    void implosionMechanicsAreConfigured() throws IOException {
+        YamlConfiguration yml = loadSpell();
+        assertEquals(8.0, yml.getDouble("radius"), 1e-9, "AoE radius");
+        assertTrue(yml.getDouble("pull_strength") > 0.0, "inward pull");
+        assertTrue(yml.getDouble("knockback") > 0.0, "outward shockwave");
+        assertTrue(yml.getInt("gather_ticks") > 0, "Gloaming phase");
+        assertTrue(yml.getInt("convergence_ticks") > 0, "Convergence phase");
+        assertTrue(yml.getInt("implosion_ticks") > 0, "Eventide phase");
+        assertTrue(yml.getInt("range") > 0 && yml.getInt("range") <= 32, "medium casting range");
+        assertTrue(yml.getInt("slow_ticks") > 0, "crowd control");
+        assertTrue(yml.getDouble("pvp_damage_cap") > 0.0, "player damage cap");
+        assertFalse(yml.contains("pull_radius"), "the old drop pull radius is gone");
+    }
+
+    @Test
+    void optionsDriveTheNewMechanics() throws IOException {
+        YamlConfiguration opts = loadOptions();
+        assertEquals(1, opts.getInt("options.radius.default_index"));
+        assertEquals(6, opts.getInt("options.radius.values.tight.value"));
+        assertEquals(8, opts.getInt("options.radius.values.standard.value"));
+        assertEquals(10, opts.getInt("options.radius.values.wide.value"));
+        assertEquals("collapse_radius", impactStat(opts, "options.radius.values.standard.impacts", 0));
+
+        assertEquals(0.3, opts.getDouble("options.pull.values.gentle.value"), 1e-9);
+        assertEquals(0.45, opts.getDouble("options.pull.values.standard.value"), 1e-9);
+        assertEquals(0.6, opts.getDouble("options.pull.values.crushing.value"), 1e-9);
+        assertEquals("collapse_pull", impactStat(opts, "options.pull.values.standard.impacts", 0));
+
+        assertEquals(24, opts.getInt("options.convergence.values.brief.value"));
+        assertEquals(30, opts.getInt("options.convergence.values.standard.value"));
+        assertEquals(40, opts.getInt("options.convergence.values.prolonged.value"));
+        assertEquals("convergence_ticks", impactStat(opts, "options.convergence.values.standard.impacts", 0));
+
+        assertTrue(opts.getMapList("options.radius.values.wide.impacts").toString().contains("mana_cost"),
+                "the widest anomaly pays extra mana");
+        assertTrue(opts.getMapList("options.pull.values.crushing.impacts").toString().contains("mana_cost"),
+                "the crushing grip pays extra mana");
+    }
+
+    private static String impactStat(YamlConfiguration root, String listPath, int index) {
+        java.util.List<java.util.Map<?, ?>> impacts = root.getMapList(listPath);
+        assertTrue(impacts.size() > index, "missing impact at " + listPath);
+        Object stat = impacts.get(index).get("stat");
+        return stat == null ? null : stat.toString();
     }
 
     // ================================================================
-    // Refusal reasons preserved
+    // Three ordered stages, one shared visual library
     // ================================================================
 
     @Test
-    void refusalReasonsPreserved() throws IOException {
+    void stagesAreNamedAndOrderedGloamingConvergenceEventide() throws IOException {
         String source = sourceOf(SOURCE);
-        assertTrue(source.contains("\"no_death\""), "no_death");
-        assertTrue(source.contains("\"wrong_world\""), "wrong_world");
-        assertTrue(source.contains("\"chunk_unloaded\""), "chunk_unloaded");
-        assertTrue(source.contains("\"too_far\""), "too_far");
-        assertTrue(source.contains("\"too_old\""), "too_old");
-        assertTrue(source.contains("spells.soulreclamation."), "lang keys under spells.soulreclamation.*");
-    }
-
-    // ================================================================
-    // Multi-stage VFX: death mark -> soul tether ring -> portal pull -> reclaim nova
-    // ================================================================
-
-    @Test
-    void multiStageVfxOrderedDeathMarkTetherPullReclaimNova() throws IOException {
-        String source = sourceOf(SOURCE);
-        int mark = source.indexOf("SpellMarks.mark(");
-        int ring = source.indexOf("SpellVfx.ring(");
-        int portal = source.indexOf("Utils.PORTAL");
-        int nova = source.indexOf("SpellVfx.nova(");
-        assertTrue(mark >= 0, "death mark stage");
-        assertTrue(ring > mark, "soul tether ring after death mark");
-        assertTrue(portal > mark, "portal pull particles");
-        assertTrue(nova > ring, "reclaim nova after pull");
+        int gather = source.indexOf("Stage 1 - Gloaming");
+        int converge = source.indexOf("Stage 2 - Convergence");
+        int implode = source.indexOf("Stage 3 - Eventide");
+        assertTrue(gather >= 0, "Gloaming stage named");
+        assertTrue(converge > gather, "Convergence after Gloaming");
+        assertTrue(implode > converge, "Eventide after Convergence");
     }
 
     @Test
-    void reclaimNovaAdded() throws IOException {
+    void sharedSpellVfxAndParticleCasterAreUsedAcrossStages() throws IOException {
         String source = sourceOf(SOURCE);
-        assertTrue(source.contains("SpellVfx.nova("), "reclaim SpellVfx.nova added");
-    }
-
-    @Test
-    void sharedSpellVfxParticleCasterMarksKept() throws IOException {
-        String source = sourceOf(SOURCE);
-        assertTrue(source.contains("SpellVfx.ring("), "ring");
-        assertTrue(source.contains("SpellVfx.column("), "column");
-        assertTrue(source.contains("SpellVfx.nova("), "nova");
+        assertTrue(source.contains("ElementPalette.of(Element.DARK)"), "shared DARK palette");
+        assertTrue(source.contains("SpellVfx.orbit("), "gathering sphere / orbits");
+        assertTrue(source.contains("SpellVfx.ring("), "ground rings");
+        assertTrue(source.contains("SpellVfx.field("), "convergence dome");
+        assertTrue(source.contains("SpellVfx.beam("), "inward tendrils");
+        assertTrue(source.contains("SpellVfx.column("), "vertical structure");
+        assertTrue(source.contains("SpellVfx.nova("), "implosion shell");
         assertTrue(source.contains("ParticleCaster.spawn"), "ParticleCaster used");
         assertTrue(source.contains("Utils.PORTAL"), "PORTAL alias used");
-        assertTrue(source.contains("SpellMarks.mark("), "SpellMarks marks");
-        assertTrue(source.contains("SpellMarks.clear("), "SpellMarks cleared");
-        assertTrue(source.contains("drawCastMotif("), "drawCastMotif kept");
-        assertTrue(source.contains("drawAftermath("), "drawAftermath kept");
+        assertTrue(source.contains("Utils.SQUID_INK"), "SQUID_INK alias used");
+        assertTrue(source.contains("Utils.DRAGON_BREATH"), "DRAGON_BREATH alias used");
+        assertTrue(source.contains("drawCastMotif("), "cast motif kept");
     }
 
-    // ================================================================
-    // Owned-drop-only pull; no own teleport safety
-    // ================================================================
-
     @Test
-    void ownedDropOnlyPullAndNoOwnTeleportSafety() throws IOException {
+    void marksTheConvergencePointAndClearsIt() throws IOException {
         String source = sourceOf(SOURCE);
-        assertTrue(source.contains("ownedBy("), "owned-drop check");
-        assertTrue(source.contains("item.getOwner()"), "Item.getOwner used");
-        assertFalse(source.contains("TeleportSafety"), "no TeleportSafety own teleport");
-        assertFalse(source.contains("Protection.teleport"), "no Protection.teleport");
-        assertTrue(source.contains("p.getLastDeathLocation()"), "Player.getLastDeathLocation used");
-        assertTrue(source.contains("DEATH_AT"), "death timestamps tracked");
+        assertTrue(source.contains("SpellMarks.mark("), "the convergence point is marked");
+        assertTrue(source.contains("SpellMarks.clear("), "marks cleared on cleanup");
     }
 
     // ================================================================
-    // Cleanup
+    // Pull, crowd control and implosion damage
     // ================================================================
 
     @Test
-    void cleanupCancelTasksClearsMarksAndDeathAt() throws IOException {
+    void pullAndImplosionUseTheSharedCombatPath() throws IOException {
+        String source = sourceOf(SOURCE);
+        assertTrue(source.contains("getNearbyLivingEntitiesSpherical("), "exact-radius target query");
+        assertTrue(source.contains("setVelocity("), "inward pull and outward knockback move victims");
+        assertTrue(source.contains("PotionEffectCompat.slowness()"), "movement restricted");
+        assertTrue(source.contains("damageArea("), "burst damage through the shared path");
+        assertTrue(source.contains("getBasePower()"), "power comes from the YAML");
+        assertTrue(source.contains("pvpDamageCap"), "player damage cap applied");
+        assertTrue(source.contains("SpellTargeting.isAlly("), "allies are spared");
+        assertFalse(source.contains("target.damage("), "no raw damage bypassing SpellDamageUtil");
+    }
+
+    @Test
+    void deathReclamationBehaviourIsGone() throws IOException {
+        String source = sourceOf(SOURCE);
+        assertFalse(source.contains("getLastDeathLocation"), "no death-site lookup");
+        assertFalse(source.contains("p.teleport("), "no own teleport");
+        assertFalse(source.contains("pullDrops("), "no drop reclamation");
+        assertFalse(source.contains("ownedBy("), "no owned-drop filter");
+        assertFalse(source.contains("DEATH_AT"), "no death timestamps");
+        assertFalse(source.contains("no_death"), "no death-trail refusal messages");
+        assertFalse(source.contains("wrong_world"), "no death-trail refusal messages");
+        assertFalse(source.contains("chunk_unloaded"), "no death-trail refusal messages");
+    }
+
+    // ================================================================
+    // Cleanup on quit / death / world change / disable
+    // ================================================================
+
+    @Test
+    void scheduledAnomalyCleansUpOnQuitDeathWorldChangeAndDisable() throws IOException {
         String source = sourceOf(SOURCE);
         assertTrue(source.contains("void cancelTasks()"), "cancelTasks kept");
-        assertTrue(source.contains("SpellMarks.clear("), "marks cleared");
-        assertTrue(source.contains("DEATH_AT"), "DEATH_AT present");
-        assertTrue(source.contains("settle("), "settle clears marks");
+        assertTrue(source.contains("settle("), "one idempotent settle path");
+        assertTrue(source.contains("onQuit(PlayerQuitEvent"), "quit cleanup");
+        assertTrue(source.contains("onDeath(PlayerDeathEvent"), "death cleanup");
+        assertTrue(source.contains("onWorldChange(PlayerChangedWorldEvent"), "world-change cleanup");
+        assertTrue(source.contains("task.cancel()"), "the scheduled task is cancelled");
+        assertTrue(source.contains("LIVE.remove("), "the live handle is dropped");
+        assertTrue(source.contains("finish()"), "the runnable terminates itself");
     }
 
     // ================================================================
-    // No raw particles / NMS / hardcoded strings / no power change
+    // No persistent darkness, no environment change
     // ================================================================
 
     @Test
-    void noRawParticleNoNmsNoSpawnParticleNoHardcodedStrings() throws IOException {
+    void leavesNoPersistentDarknessOrEnvironmentChange() throws IOException {
+        String source = sourceOf(SOURCE);
+        YamlConfiguration yml = loadSpell();
+        assertFalse(source.contains("DomainCastSpell"), "not a circle-9 domain");
+        assertFalse(yml.contains("domain"), "no domain config");
+        assertFalse(source.contains("setBlock"), "places no blocks");
+        assertFalse(source.contains("TemporaryTerrain"), "owns no terrain");
+        assertFalse(source.contains("setTime"), "changes no world time");
+        assertFalse(source.contains("SustainEffect"), "no sustained field");
+        assertFalse(source.contains("PotionEffectType.DARKNESS"), "no persistent darkness effect");
+    }
+
+    // ================================================================
+    // No raw particles / NMS / hardcoded strings
+    // ================================================================
+
+    @Test
+    void noRawParticleNoNmsNoHardcodedStrings() throws IOException {
         String source = sourceOf(SOURCE);
         assertFalse(source.contains("org.bukkit.Particle"), "no raw org.bukkit.Particle import");
-        assertFalse(source.contains("Particle."), "no raw Particle.* constant; use Utils aliases + ParticleCaster");
+        assertFalse(source.contains("Particle."), "no raw Particle constant; use Utils aliases");
         assertFalse(source.contains("spawnParticle"), "no raw world.spawnParticle; use ParticleCaster");
         assertFalse(source.contains("new Particle.DustOptions"), "no hand-built dust; use ElementPalette");
         assertFalse(source.contains("net.minecraft"), "no NMS");
@@ -154,12 +231,11 @@ class SoulReclamationCircle8VfxTest {
     }
 
     @Test
-    void noSustainNoPowerChangeCircle8Spellbook() throws IOException {
+    void circleEightSpellbookRequirementKept() throws IOException {
         String source = sourceOf(SOURCE);
-        assertFalse(source.contains("SustainEffect"), "no SustainEffect");
-        assertFalse(source.contains("damageWithSpell"), "no damage");
-        assertFalse(source.contains("SpellBudgets"), "no SpellBudgets change");
-        assertTrue(source.contains("new NumberStatRequirement<>(\"circleLevel\", 8)"), "circle-8 spellbook");
+        assertTrue(source.contains("extends AttackSpell"), "offensive spell base");
+        assertTrue(source.contains("new NumberStatRequirement<>(\"circleLevel\", 8)"),
+                "circle-8 spellbook requirement");
     }
 
     // ================================================================
@@ -168,6 +244,10 @@ class SoulReclamationCircle8VfxTest {
 
     private static YamlConfiguration loadSpell() throws IOException {
         return loadResource("/spells/soul_reclamation.yml");
+    }
+
+    private static YamlConfiguration loadOptions() throws IOException {
+        return loadResource("/spells/soul_reclamation_options.yml");
     }
 
     private static YamlConfiguration loadResource(String path) throws IOException {

@@ -1,5 +1,6 @@
 package me.nagasonic.alkatraz.spells.implementation;
 
+import me.nagasonic.alkatraz.spells.util.SpellBudgets;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
@@ -10,6 +11,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -17,11 +20,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Tidal Reservoir circle-8 redesign guard: identity preserved, ordered multi-stage VFX
- * (channel glyphs -> water column -> splash field -> flow rings -> restore), added
- * {@code SpellVfx.channelGlyphs}/{@code field}/{@code ground} + {@code FakeWaterVfx},
- * safe {@link me.nagasonic.alkatraz.spells.util.TemporaryTerrain} restore, no
- * {@code SustainEffect}, no raw particles / NMS / hardcoded strings / power change.
+ * Tidal Reservoir circle-8 redesign guard for Leviathan's Wake: identity preserved,
+ * the three-stage Undertow -> Leviathan -> Breaker sequence, the AttackSpell damage
+ * path, shared {@code SpellVfx} geometry, client-only {@link
+ * me.nagasonic.alkatraz.spells.vfx.FakeWaterVfx} water (nothing to restore), task
+ * cleanup on cancel/quit/death/world change/disable, no {@code SustainEffect}, and
+ * no raw particles / NMS / hardcoded user-facing strings.
  *
  * <p>Source-text assertions are used because constructing {@link TidalReservoir} would
  * initialise {@code Utils}'s static chain, which needs a live server; bundled YAML checks need no Bukkit mock.
@@ -31,7 +35,7 @@ class TidalReservoirCircle8VfxTest {
     private static final String SOURCE = "TidalReservoir";
 
     // ================================================================
-    // Identity + YAML parity - no power change
+    // Identity + YAML parity
     // ================================================================
 
     @Test
@@ -40,109 +44,146 @@ class TidalReservoirCircle8VfxTest {
         assertEquals("tidal_reservoir", yml.getString("id"));
         assertEquals("LRLSL", yml.getString("code"));
         assertEquals("WATER", yml.getString("element"));
-        assertEquals("TERRAIN", yml.getString("role"));
+        assertEquals("BURST", yml.getString("role"));
         assertEquals(8, yml.getInt("level"));
         assertEquals(8, yml.getInt("required_circle"));
         assertEquals(153, yml.getInt("required_focus"));
         assertEquals(450, yml.getInt("mana_cost"));
+        assertEquals(90, yml.getInt("cooldown"));
+        assertEquals(3.0, yml.getDouble("cast_time"), 1e-9);
         assertEquals(100, yml.getInt("maximum_mastery"));
-        assertEquals(90, yml.getInt("duration"));
-        assertEquals(1400, yml.getInt("block_budget"));
-        assertEquals(6, yml.getInt("width"));
+        assertEquals(4227, yml.getInt("gui_custom_model_data"));
         assertFalse(yml.contains("circle"), "must use required_circle, never a `circle` key");
-        assertFalse(yml.contains("power"), "no power rebalance");
     }
 
     @Test
-    void channelOptionsArePreserved() throws IOException {
-        String source = sourceOf(SOURCE);
-        assertTrue(source.contains("channel_length"), "channel_length stat preserved");
-        assertTrue(source.contains("channel_duration"), "channel_duration stat preserved");
-        assertTrue(source.contains("block_budget"), "block budget preserved");
-        assertTrue(source.contains("duration"), "duration preserved");
-        assertTrue(source.contains("width"), "width preserved");
+    void twoHitsStayInsideTheCircleEightBurstBudget() throws IOException {
+        YamlConfiguration yml = loadSpell();
+        double advance = yml.getDouble("power");
+        double breaker = yml.getDouble("breaker_power");
+        assertTrue(advance > 0.0, "the advance deals damage");
+        assertTrue(breaker > advance, "the breaker is the heaviest hit");
+        assertTrue(advance + breaker <= SpellBudgets.burstBudget(8),
+                "advance + breaker must stay inside the circle-8 BURST budget");
+        assertEquals(30, yml.getInt("wave_length"));
+        assertEquals(5.0, yml.getDouble("wave_radius"), 1e-9);
+        assertEquals(1.0, yml.getDouble("wave_speed"), 1e-9);
     }
 
     // ================================================================
-    // Added VFX: channelGlyphs + field + ground + FakeWaterVfx
+    // New mechanics: reach + breadth options feed modified stats
     // ================================================================
 
     @Test
-    void addsChannelGlyphsFieldGroundFakeWaterVfx() throws IOException {
+    void reachAndBreadthOptionsDriveTheNewMechanics() throws IOException {
         String source = sourceOf(SOURCE);
-        assertTrue(source.contains("SpellVfx.channelGlyphs("), "SpellVfx.channelGlyphs added");
-        assertTrue(source.contains("SpellVfx.field("), "SpellVfx.field added");
-        assertTrue(source.contains("SpellVfx.ground("), "SpellVfx.ground added");
-        assertTrue(source.contains("FakeWaterVfx.show("), "FakeWaterVfx added");
-        assertTrue(source.contains("me.nagasonic.alkatraz.spells.vfx.FakeWaterVfx"), "FakeWaterVfx imported");
+        assertTrue(source.contains("wave_reach"), "reach is a modified stat");
+        assertTrue(source.contains("wave_breadth"), "breadth is a modified stat");
+        assertTrue(source.contains("option(p, \"reach\", waveLength)"), "reach option read");
+        assertTrue(source.contains("option(p, \"breadth\", waveRadius)"), "breadth option read");
+
+        YamlConfiguration options = loadResource("/spells/tidal_reservoir_options.yml");
+        assertEquals(1, options.getInt("options.reach.default_index"), "default reach is the middle value");
+        assertEquals(1, options.getInt("options.breadth.default_index"), "default breadth is the middle value");
+
+        List<Map<?, ?>> reach = options.getMapList("options.reach.values.wake.impacts");
+        assertEquals(1, reach.size(), "the default reach value carries one impact");
+        assertEquals("wave_reach", reach.get(0).get("stat"));
+        assertEquals(30, reach.get(0).get("value"));
+
+        List<Map<?, ?>> breadth = options.getMapList("options.breadth.values.broad.impacts");
+        assertEquals(1, breadth.size(), "the default breadth value carries one impact");
+        assertEquals("wave_breadth", breadth.get(0).get("stat"));
+        assertEquals(5, breadth.get(0).get("value"));
     }
 
+    // ================================================================
+    // Three-stage design: Undertow -> Leviathan -> Breaker
+    // ================================================================
+
     @Test
-    void multiStageVfxOrderedChannelGlyphsColumnSplashFieldFlowRingsRestore() throws IOException {
+    void undertowLeviathanBreakerAreAllPresentAndOrdered() throws IOException {
         String source = sourceOf(SOURCE);
-        // channel glyphs -> water column -> splash field -> flow rings -> restore
-        int glyphs = source.indexOf("SpellVfx.channelGlyphs(");
-        int column = source.indexOf("SpellVfx.column(");
-        int field = source.indexOf("SpellVfx.field(");
-        int flowRing = source.indexOf("SpellVfx.ring(PALETTE.accent(), owner,");
-        int restore = source.indexOf("terrain.restore()");
-        assertTrue(glyphs >= 0, "channel glyphs stage");
-        assertTrue(column > glyphs, "water column after glyphs");
-        assertTrue(field > column, "splash field after column");
-        assertTrue(flowRing > field, "flow rings after field");
-        assertTrue(restore > flowRing, "restore last");
-        // ground run along the channel
-        assertTrue(source.contains("SpellVfx.ground("), "ground run along channel");
-        // splash particles
-        assertTrue(source.contains("Utils.SPLASH"), "SPLASH alias used");
+        int undertow = source.indexOf("drawUndertow(");
+        int leviathan = source.indexOf("drawLeviathan(");
+        int engulf = source.indexOf("engulf(");
+        int breaker = source.indexOf("private void breaker(");
+        assertTrue(undertow >= 0, "Undertow gathering stage");
+        assertTrue(leviathan > undertow, "Leviathan advance after Undertow");
+        assertTrue(engulf > leviathan, "engulfing during the advance");
+        assertTrue(breaker > engulf, "Breaker collision after the advance");
     }
 
     @Test
     void sharedSpellVfxParticleCasterKept() throws IOException {
         String source = sourceOf(SOURCE);
         assertTrue(source.contains("SpellVfx."), "SpellVfx used");
+        assertTrue(source.contains("PALETTE"), "element palette used");
         assertTrue(source.contains("ParticleCaster.spawn"), "ParticleCaster used");
         assertTrue(source.contains("drawCastMotif("), "drawCastMotif kept");
         assertTrue(source.contains("drawAftermath("), "drawAftermath kept");
     }
 
     // ================================================================
-    // Terrain restoration safe
+    // Temporary water only: no terrain write, nothing to restore
     // ================================================================
 
     @Test
-    void temporaryTerrainProtectionIrrigateRestoreCancelSettleSafe() throws IOException {
+    void onlyClientSideWaterIsUsedAndNoTerrainIsModified() throws IOException {
         String source = sourceOf(SOURCE);
-        assertTrue(source.contains("TemporaryTerrain"), "TemporaryTerrain used");
-        assertTrue(source.contains("new TemporaryTerrain(p, blockBudget)"), "block budget honoured");
-        // isReplaceable-style: only empty or liquid cells receive water
-        assertTrue(source.contains("block.isEmpty() || block.isLiquid()"), "only empty/liquid cells filled");
-        assertTrue(source.contains("Material.WATER"), "water placed");
-        // irrigate + restore
-        assertTrue(source.contains("irrigate("), "farmland irrigation");
-        assertTrue(source.contains("Material.FARMLAND"), "farmland irrigated");
-        assertTrue(source.contains("farmland.setMoisture(7)"), "moisture raised");
-        assertTrue(source.contains("entry.getValue()"), "prior moisture restored");
-        // cancel sweep + settle + restore
-        assertTrue(source.contains("void cancelTasks()"), "cancelTasks kept");
-        assertTrue(source.contains("sweep.cancel()"), "sweep cancelled");
-        assertTrue(source.contains("sweep = null"), "sweep reference cleared");
-        assertTrue(source.contains("settle("), "settle restores");
-        assertTrue(source.contains("terrain.restore()"), "terrain restored");
-        // Protection is applied inside TemporaryTerrain/TerrainEditor, not re-implemented
-        assertTrue(source.contains("Protection") || source.contains("TemporaryTerrain"),
-                "writes gated through TemporaryTerrain/Protection");
+        assertTrue(source.contains("FakeWaterVfx.show("), "FakeWaterVfx used");
+        assertTrue(source.contains("me.nagasonic.alkatraz.spells.vfx.FakeWaterVfx"), "FakeWaterVfx imported");
+        assertTrue(source.contains("FakeWaterVfx.show(sample, 4L)"), "water blocks are short-lived");
+        assertFalse(source.contains("TemporaryTerrain"), "no real terrain is touched");
+        assertFalse(source.contains("setType("), "no block type writes");
+        assertFalse(source.contains("setBlockData("), "no block data writes");
+        assertFalse(source.contains("setBlock("), "no block writes");
+        assertFalse(source.contains("createBlockData"), "no block data built");
+        assertFalse(source.contains("Material.WATER"), "no real water material");
+        assertFalse(loadSpell().contains("block_budget"), "the terrain budget key is gone");
+        assertFalse(loadSpell().contains("duration"), "the sustained channel key is gone");
     }
 
     // ================================================================
-    // No SustainEffect / no raw particles / NMS / hardcoded strings / no power change
+    // Cleanup on cancel / quit / death / world change
     // ================================================================
+
+    @Test
+    void surgeTaskGuardsAndCancelTasksCleanUp() throws IOException {
+        String source = sourceOf(SOURCE);
+        assertTrue(source.contains("void cancelTasks()"), "cancelTasks kept");
+        assertTrue(source.contains("surge.cancel()"), "surge cancelled");
+        assertTrue(source.contains("surge = null"), "surge reference cleared");
+        assertTrue(source.contains("caster.isDead()"), "death guard");
+        assertTrue(source.contains("player.isOnline()"), "quit guard");
+        assertTrue(source.contains("caster.getWorld() != world"), "world change guard");
+        assertTrue(source.contains("ticks++ > maxTicks"), "runaway task guard");
+    }
+
+    // ================================================================
+    // Damage path + no sustain
+    // ================================================================
+
+    @Test
+    void damageGoesThroughTheAttackSpellPath() throws IOException {
+        String source = sourceOf(SOURCE);
+        assertTrue(source.contains("extends AttackSpell"), "offensive spell");
+        assertTrue(source.contains("damageArea("), "ally-filtered, PvP-capped damage");
+        assertTrue(source.contains("SpellTargeting.isAlly("), "ally filter for knockback");
+        assertFalse(source.contains(".damage("), "no direct LivingEntity#damage");
+        assertTrue(source.contains("new NumberStatRequirement<>(\"circleLevel\", 8)"), "circle-8 spellbook");
+    }
 
     @Test
     void noSustainEffect() throws IOException {
         String source = sourceOf(SOURCE);
         assertFalse(source.contains("SustainEffect"), "no SustainEffect");
+        assertEquals("BURST", loadSpell().getString("role"), "one surge, not a sustained field");
     }
+
+    // ================================================================
+    // No raw particles / NMS / hardcoded strings
+    // ================================================================
 
     @Test
     void noRawParticleNoNmsNoSpawnParticleNoHardcodedStrings() throws IOException {
@@ -154,15 +195,8 @@ class TidalReservoirCircle8VfxTest {
         assertFalse(source.contains("net.minecraft"), "no NMS");
         assertFalse(source.contains("org.bukkit.craftbukkit"), "no NMS");
         assertFalse(source.contains("Color.fromRGB"), "no hardcoded colours; use ElementPalette");
+        assertFalse(source.contains("sendMessage("), "no hardcoded user-facing text");
         assertTrue(source.contains("lang().get(\"spells.tidalreservoir."), "lang keys used");
-    }
-
-    @Test
-    void noPowerChangeCircle8Spellbook() throws IOException {
-        String source = sourceOf(SOURCE);
-        assertFalse(source.contains("damageWithSpell"), "no damage");
-        assertFalse(source.contains("SpellBudgets"), "no SpellBudgets change");
-        assertTrue(source.contains("new NumberStatRequirement<>(\"circleLevel\", 8)"), "circle-8 spellbook");
     }
 
     // ================================================================
