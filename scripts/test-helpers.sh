@@ -13,6 +13,14 @@ strip_color() {
     sed 's/§[0-9a-fk-or]//gI' | sed 's/\x1b\[[0-9;]*m//g'
 }
 
+# Record a failed assertion and the log position where it happened, so the CI
+# summary can show the surrounding server log instead of a generic tail.
+record_failure() {
+    local test_name="$1" reason="$2" line
+    line=$(wc -l < "$LOG_FILE" 2>/dev/null | tr -d ' ')
+    printf '%s\t%s\t%s\n' "$test_name" "${line:-0}" "$reason" >> "${WORKDIR:-$(dirname "$LOG_FILE")}/test-failures.txt"
+}
+
 send_command() {
     echo "$1" >&3
     sleep 1
@@ -28,6 +36,7 @@ assert_log_contains() {
     else
         echo "  FAIL: $test_name (pattern not found: $pattern)"
         echo "RESULT:FAIL:$test_name"
+        record_failure "$test_name" "pattern not found: $pattern"
         FAIL_COUNT=$((FAIL_COUNT + 1))
     fi
 }
@@ -38,6 +47,7 @@ assert_log_not_contains() {
     if grep -qE "$pattern" "$LOG_FILE" 2>/dev/null; then
         echo "  FAIL: $test_name (unexpected pattern found: $pattern)"
         echo "RESULT:FAIL:$test_name"
+        record_failure "$test_name" "unexpected pattern found: $pattern"
         FAIL_COUNT=$((FAIL_COUNT + 1))
     else
         echo "  PASS: $test_name"
@@ -79,6 +89,7 @@ assert_log_contains_any() {
     else
         echo "  FAIL: $test_name (none of the patterns found)"
         echo "RESULT:FAIL:$test_name"
+        record_failure "$test_name" "none of the patterns found"
         FAIL_COUNT=$((FAIL_COUNT + 1))
     fi
 }
@@ -101,8 +112,18 @@ wait_for_new_log_match() {
     done
     echo "  FAIL: $test_name (pattern not found after line $from_line within ${max_seconds}s: $pattern)"
     echo "RESULT:FAIL:$test_name"
+    record_failure "$test_name" "pattern not found after line $from_line within ${max_seconds}s: $pattern"
     FAIL_COUNT=$((FAIL_COUNT + 1))
     return 1
+}
+
+# Send a command and wait for its log line instead of trusting a fixed sleep.
+run_command_and_expect() {
+    local command="$1" pattern="$2" test_name="$3"
+    local from_line
+    from_line=$(( $(wc -l < "$LOG_FILE" 2>/dev/null || echo 0) + 1 ))
+    send_command "$command"
+    wait_for_new_log_match "$from_line" "$pattern" "$test_name"
 }
 
 begin_test_section() {

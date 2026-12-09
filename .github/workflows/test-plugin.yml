@@ -241,9 +241,9 @@ jobs:
             echo "LOADER=${{ matrix.loader }}" > "test-results-${{ matrix.loader }}-${{ matrix.mc_version }}.txt"
             echo "VERSION=${{ matrix.mc_version }}" >> "test-results-${{ matrix.loader }}-${{ matrix.mc_version }}.txt"
             echo "PASS=0" >> "test-results-${{ matrix.loader }}-${{ matrix.mc_version }}.txt"
-            echo "FAIL=0" >> "test-results-${{ matrix.loader }}-${{ matrix.mc_version }}.txt"
+            echo "FAIL=1" >> "test-results-${{ matrix.loader }}-${{ matrix.mc_version }}.txt"
             echo "SECTIONS:" >> "test-results-${{ matrix.loader }}-${{ matrix.mc_version }}.txt"
-            echo "(no results file found)" >> "test-results-${{ matrix.loader }}-${{ matrix.mc_version }}.txt"
+            echo "(no results file found - server never produced results)" >> "test-results-${{ matrix.loader }}-${{ matrix.mc_version }}.txt"
           fi
 
       - name: Extract plugin warnings
@@ -341,7 +341,12 @@ jobs:
             NAME=$(basename "$f" .txt | sed 's/^test-results-//')
             PASS=$(grep '^PASS=' "$f" | cut -d= -f2)
             FAIL=$(grep '^FAIL=' "$f" | cut -d= -f2)
-            PASS=${PASS:-0}
+            if [ -z "$PASS" ]; then
+              # No PASS= line means the run never got far enough to report;
+              # count it as a failure instead of a green 0/0.
+              PASS=0
+              FAIL=$(( ${FAIL:-0} + 1 ))
+            fi
             FAIL=${FAIL:-0}
 
             FOUND_RESULTS=true
@@ -350,16 +355,26 @@ jobs:
 
             if [ "$FAIL" -gt 0 ]; then
               echo "| ${NAME} | ${PASS} | ❌ ${FAIL} |" >> "$GITHUB_STEP_SUMMARY"
-              echo "::error::${NAME} — ${FAIL} test(s) failed"
             else
               echo "| ${NAME} | ✅ ${PASS} | 0 |" >> "$GITHUB_STEP_SUMMARY"
             fi
 
-            # Show section breakdown and log snapshots if any failures
+            # Show the failed assertions and the server log around each one
             if [ "$FAIL" -gt 0 ]; then
               SECTIONS=$(sed -n '/^SECTIONS:/,/^$/p' "$f" | grep -v '^SECTIONS:' | grep -v '^$' || true)
-              LOG_SNAPS=$(sed -n '/^LOG_SNAPSHOTS:/,/^$/p' "$f" | grep -v '^LOG_SNAPSHOTS:' | grep -v '^$' || true)
-              if [ -n "$SECTIONS" ] || [ -n "$LOG_SNAPS" ]; then
+              FAILED=$(awk '/^FAILED:/{f=1;next} /^LOG_SNAPSHOTS:/{f=0} f' "$f" | grep -v '^$' || true)
+              LOG_SNAPS=$(awk '/^LOG_SNAPSHOTS:/{f=1;next} f' "$f" || true)
+
+              # Annotations: one per failed assertion so the error list is actionable
+              if [ -n "$FAILED" ]; then
+                while IFS= read -r line; do
+                  echo "::error::${NAME} - ${line}"
+                done <<< "$FAILED"
+              else
+                echo "::error::${NAME} - ${FAIL} test(s) failed"
+              fi
+
+              if [ -n "$SECTIONS" ] || [ -n "$FAILED" ] || [ -n "$LOG_SNAPS" ]; then
                 echo "" >> "$GITHUB_STEP_SUMMARY"
                 echo "<details><summary>${NAME} — failure details</summary>" >> "$GITHUB_STEP_SUMMARY"
                 echo "" >> "$GITHUB_STEP_SUMMARY"
@@ -370,8 +385,15 @@ jobs:
                   echo '```' >> "$GITHUB_STEP_SUMMARY"
                   echo "" >> "$GITHUB_STEP_SUMMARY"
                 fi
+                if [ -n "$FAILED" ]; then
+                  echo "**Failed assertions:**" >> "$GITHUB_STEP_SUMMARY"
+                  echo '```' >> "$GITHUB_STEP_SUMMARY"
+                  echo "$FAILED" >> "$GITHUB_STEP_SUMMARY"
+                  echo '```' >> "$GITHUB_STEP_SUMMARY"
+                  echo "" >> "$GITHUB_STEP_SUMMARY"
+                fi
                 if [ -n "$LOG_SNAPS" ]; then
-                  echo "**Server log snapshot:**" >> "$GITHUB_STEP_SUMMARY"
+                  echo "**Server log around each failure:**" >> "$GITHUB_STEP_SUMMARY"
                   echo '```' >> "$GITHUB_STEP_SUMMARY"
                   echo "$LOG_SNAPS" >> "$GITHUB_STEP_SUMMARY"
                   echo '```' >> "$GITHUB_STEP_SUMMARY"

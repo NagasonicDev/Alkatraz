@@ -121,7 +121,6 @@ Spell codes and options are viewable from the `/spells` menu.
 |---------|-------------|
 | `/spells` | Open the Spell Menu GUI |
 | `/recipes` | Open the Recipe Book |
-| `/cast <token>` | Cast a spell from the grimoire |
 
 ### Admin Commands
 
@@ -142,7 +141,6 @@ Spell codes and options are viewable from the `/spells` menu.
 | `/recipes give <id> [<player>]` | `alkatraz.recipe.give` | Grant a recipe to a player |
 | `/recipes check <player> <id>` | `alkatraz.recipe.check` | Check a player's recipe unlock status |
 | `/recipes reload` | `alkatraz.recipe.reload` | Reload recipe definitions |
-| `/spells <player>` | `alkatraz.command.spells.other` | View another player's spells |
 
 ### Permissions
 

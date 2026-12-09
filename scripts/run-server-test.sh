@@ -56,11 +56,14 @@ if [ -d "${SCRIPT_DIR}/test-fixtures/brains" ]; then
     cp "${SCRIPT_DIR}/test-fixtures/brains/"*.yml "${WORKDIR}/plugins/Alkatraz/brains/"
 fi
 
-# Pre-place a config.yml fixture so brain registration lines (logHigh) are visible (no-op when absent)
-if [ -f "${SCRIPT_DIR}/test-fixtures/config.yml" ]; then
-    mkdir -p "${WORKDIR}/plugins/Alkatraz"
-    cp "${SCRIPT_DIR}/test-fixtures/config.yml" "${WORKDIR}/plugins/Alkatraz/config.yml"
+# Seed config.yml from the shipped jar (fallback: source tree) so the tests run
+# against the real defaults, then raise verbosity for the log assertions.
+mkdir -p "${WORKDIR}/plugins/Alkatraz"
+CONFIG_SRC="${WORKDIR}/shipped-config.yml"
+if ! unzip -p "${PLUGIN_JAR}" config.yml > "$CONFIG_SRC" 2>/dev/null; then
+    CONFIG_SRC="${SCRIPT_DIR}/../core/src/main/resources/config.yml"
 fi
+sed 's/^verbose:.*/verbose: high/' "$CONFIG_SRC" > "${WORKDIR}/plugins/Alkatraz/config.yml"
 
 cd "${WORKDIR}"
 
@@ -68,12 +71,19 @@ mkfifo cmd_pipe
 exec 3<>cmd_pipe
 
 echo "Starting ${LOADER} ${VERSION} with plugin $(basename "${PLUGIN_JAR}")..."
-timeout 180 java -jar server.jar --nogui <&3 > "$LOG_FILE" 2>&1 &
+timeout 600 java -jar server.jar --nogui <&3 > "$LOG_FILE" 2>&1 &
 SERVER_PID=$!
 
 if ! wait_for_server_ready 90; then
     echo "::error::${LOADER} ${VERSION} did not finish starting in time"
-    echo "SERVER_START_TIMEOUT" > "$RESULTS_FILE"
+    {
+        echo "LOADER=${LOADER}"
+        echo "VERSION=${VERSION}"
+        echo "PASS=0"
+        echo "FAIL=1"
+        echo "SECTIONS:"
+        echo "server did not finish starting within 90s"
+    } > "$RESULTS_FILE"
     exit 0
 fi
 
@@ -84,10 +94,13 @@ sleep 3
 TOTAL_PASS=0
 TOTAL_FAIL=0
 TEST_SECTIONS=""
+FAILED_ASSERTIONS=""
 LOG_SNAPSHOTS=""
 
 for test_script in "${SCRIPT_DIR}"/test-*.sh; do
     [ -f "$test_script" ] || continue
+    # Shared helper library, not a test.
+    [ "$(basename "$test_script")" = "test-helpers.sh" ] && continue
     echo ""
     echo "Running $(basename "$test_script")..."
     chmod +x "$test_script"
@@ -106,12 +119,26 @@ for test_script in "${SCRIPT_DIR}"/test-*.sh; do
     TOTAL_FAIL=$((TOTAL_FAIL + SCRIPT_FAIL))
     TEST_SECTIONS="${TEST_SECTIONS}$(basename "$test_script"): ${SCRIPT_PASS} pass, ${SCRIPT_FAIL} fail\n"
 
-    # If failures occurred, capture the log snapshot for this test window
+    # If failures occurred, capture the log context around each failed assertion
     if [ "$SCRIPT_FAIL" -gt 0 ]; then
-        LOG_AFTER=$(wc -l < "$LOG_FILE" 2>/dev/null || echo 0)
-        if [ "$LOG_AFTER" -gt "$LOG_BEFORE" ]; then
-            SNAPSHOT=$(tail -n +"$((LOG_BEFORE + 1))" "$LOG_FILE" 2>/dev/null | tail -80)
-            LOG_SNAPSHOTS="${LOG_SNAPSHOTS}=== $(basename "$test_script") ===\n${SNAPSHOT}\n\n"
+        FAILURES_FILE="${WORKDIR}/test-failures.txt"
+        if [ -f "$FAILURES_FILE" ]; then
+            while IFS=$'\t' read -r FAIL_NAME FAIL_LINE FAIL_REASON; do
+                [ -n "$FAIL_NAME" ] || continue
+                FAILED_ASSERTIONS="${FAILED_ASSERTIONS}$(basename "$test_script"): ${FAIL_NAME} (${FAIL_REASON})\n"
+                SNAP_START=$(( FAIL_LINE > 25 ? FAIL_LINE - 25 : 1 ))
+                SNAP_END=$(( FAIL_LINE + 15 ))
+                SNAPSHOT=$(sed -n "${SNAP_START},${SNAP_END}p" "$LOG_FILE" 2>/dev/null \
+                    | awk -v start="$SNAP_START" '{ printf "%5d| %s\n", start + NR - 1, $0 }')
+                LOG_SNAPSHOTS="${LOG_SNAPSHOTS}=== $(basename "$test_script") :: ${FAIL_NAME} (failed at log line ${FAIL_LINE}) ===\n${SNAPSHOT}\n\n"
+            done < "$FAILURES_FILE"
+            rm -f "$FAILURES_FILE"
+        else
+            LOG_AFTER=$(wc -l < "$LOG_FILE" 2>/dev/null || echo 0)
+            if [ "$LOG_AFTER" -gt "$LOG_BEFORE" ]; then
+                SNAPSHOT=$(tail -n +"$((LOG_BEFORE + 1))" "$LOG_FILE" 2>/dev/null | tail -80)
+                LOG_SNAPSHOTS="${LOG_SNAPSHOTS}=== $(basename "$test_script") ===\n${SNAPSHOT}\n\n"
+            fi
         fi
     fi
 done
@@ -128,6 +155,9 @@ echo "VERSION=${VERSION}" >> "$RESULTS_FILE"
 echo "PASS=${TOTAL_PASS}" >> "$RESULTS_FILE"
 echo "FAIL=${TOTAL_FAIL}" >> "$RESULTS_FILE"
 echo -e "SECTIONS:\n${TEST_SECTIONS}" >> "$RESULTS_FILE"
+if [ -n "$FAILED_ASSERTIONS" ]; then
+    echo -e "FAILED:\n${FAILED_ASSERTIONS}" >> "$RESULTS_FILE"
+fi
 if [ -n "$LOG_SNAPSHOTS" ]; then
     echo -e "LOG_SNAPSHOTS:\n${LOG_SNAPSHOTS}" >> "$RESULTS_FILE"
 fi

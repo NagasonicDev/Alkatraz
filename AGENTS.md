@@ -6,9 +6,9 @@ Spigot/Paper/Purpur magic plugin: spell casting by click sequence, wands, magic 
 - `api/`   public API, published to a Maven repo; external plugins depend on it. **Additive changes only.** Flag anything breaking.
 - `core/`  version-independent plugin logic.
 - `dist/`  assembles the shaded final jar (`Alkatraz_${revision}.jar`).
-- `v1_19_R1` ... `v1_21_R7`, `v26_R1`, `v26_R2`, `v26_R3`  one NMS adapter module per revision (18 total).
+- `v1_19_R1` ... `v1_21_R7`, `v26_R1`, `v26_R2`, `v26_R3`  one NMS adapter module per revision (17 total).
 - `mob-brain-system-ai-expansion-plan.md`  design plan for mob AI. Read it before touching magic mobs.
-- Wiki (github.com/NagasonicDev/Alkatraz/wiki) documents features and API usage; keep it in mind when behaviour changes.
+- `wiki\<version>` documents features and API usage; keep it in mind when behaviour changes.
 
 ## Hard rules
 1. `net.minecraft.*` and `org.bukkit.craftbukkit.*` imports live ONLY in version modules. `core` and `api` talk to NMS through an interface. A feature that needs NMS = interface in core/api + an implementation in every version module (or an explicit, documented fallback).
@@ -17,6 +17,9 @@ Spigot/Paper/Purpur magic plugin: spell casting by click sequence, wands, magic 
 4. Do not edit `target/` output, and never change or commit the machine-specific `testServerPath` in the parent pom.
 5. Cleanup matters: cancel tasks, remove listeners, remove boss bars/glow/temporary blocks on disable, quit, death and world change.
 6. Spell click codes (R/L/S sequences) must stay unique per spell and must not become prefixes of another spell's code.
+
+## Changelog
+Every change is recorded in the changelog for the current `${revision}`: `changelog/<major>_<minor>_<patch>.md` (e.g. `1_0_0.md`), created if missing. Put entries under `Added`, `Changed`, `Fixed`, `Performance`, `Removed`, `API` or `Documentation`, and describe only the net result - never a feature that was added and then removed again.
 
 ## Build (always quiet, you only need errors)
 - Fast, single area:  `mvn -B -q -pl core -am package`

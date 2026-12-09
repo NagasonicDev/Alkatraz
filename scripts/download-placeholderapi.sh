@@ -24,7 +24,7 @@ if [ -n "$DOWNLOAD_URL" ]; then
             exit 0
         fi
     fi
-    echo "Download failed (HTTP $HTTP_CODE, size $FILESIZE)"
+    echo "Download failed (HTTP $HTTP_CODE, size ${FILESIZE:-0})"
 else
     echo "Could not determine download URL from GitHub API"
 fi
