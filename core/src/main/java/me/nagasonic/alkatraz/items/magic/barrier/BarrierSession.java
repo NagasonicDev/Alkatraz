@@ -404,8 +404,11 @@ public final class BarrierSession extends SpellProperties implements DamageableB
 
     private static Particle parseParticle(String name) {
         if (name == null || name.isBlank()) return null;
+        String upper = name.trim().toUpperCase(java.util.Locale.ROOT);
+        // DUST is REDSTONE on 1.19/1.20.4; Utils.DUST is whichever this server has.
+        if (upper.equals("DUST") || upper.equals("REDSTONE")) return Utils.DUST;
         try {
-            return Particle.valueOf(name.trim().toUpperCase());
+            return Particle.valueOf(upper);
         } catch (IllegalArgumentException e) {
             return null;
         }

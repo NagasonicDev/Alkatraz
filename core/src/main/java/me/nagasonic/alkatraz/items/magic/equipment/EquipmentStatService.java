@@ -64,8 +64,14 @@ public final class EquipmentStatService {
         double equipMana = contributed.getOrDefault(MAX_MANA, 0.0);
         double equipRegen = contributed.getOrDefault(MANA_REGENERATION, 0.0);
         double equipMaxCircle = contributed.getOrDefault(MAX_CIRCLE, 0.0);
-        profile.setMaxMana(Math.max(100, baseMana + equipMana));
-        profile.setManaRegeneration(Math.max(0, baseRegen + equipRegen));
+        // Reconciled like the affinities below: research writes maxMana and
+        // manaRegeneration directly, so reassigning base + equipment wiped it.
+        reconcileBase(profile, Math.max(100, baseMana + equipMana),
+                MagicProfile::getMaxMana, MagicProfile::setMaxMana,
+                MagicProfile::getEquipSyncMaxMana, MagicProfile::setEquipSyncMaxMana);
+        reconcileBase(profile, Math.max(0, baseRegen + equipRegen),
+                MagicProfile::getManaRegeneration, MagicProfile::setManaRegeneration,
+                MagicProfile::getEquipSyncManaRegeneration, MagicProfile::setEquipSyncManaRegeneration);
         profile.setEquipmentMaxCircle((int) equipMaxCircle);
 
         // Affinity and resistance are DELTA-reconciled, not reassigned from the
@@ -136,6 +142,25 @@ public final class EquipmentStatService {
                            java.util.function.ObjDoubleConsumer<MagicProfile> lastAppliedSetter) {
         double nowComputed = contributed.getOrDefault(key, 0.0);
         double lastApplied = lastAppliedGetter.applyAsDouble(profile);
+        setter.accept(profile, getter.applyAsDouble(profile) - lastApplied + nowComputed);
+        lastAppliedSetter.accept(profile, nowComputed);
+    }
+
+    /**
+     * Delta reconcile for a stat that a {@code -1} last-applied marker can mean
+     * "never recorded". The first call only records the total, so a stat that
+     * other systems already own is not overwritten on upgrade.
+     */
+    private void reconcileBase(MagicProfile profile, double nowComputed,
+                               java.util.function.ToDoubleFunction<MagicProfile> getter,
+                               java.util.function.ObjDoubleConsumer<MagicProfile> setter,
+                               java.util.function.ToDoubleFunction<MagicProfile> lastAppliedGetter,
+                               java.util.function.ObjDoubleConsumer<MagicProfile> lastAppliedSetter) {
+        double lastApplied = lastAppliedGetter.applyAsDouble(profile);
+        if (lastApplied < 0) {
+            lastAppliedSetter.accept(profile, nowComputed);
+            return;
+        }
         setter.accept(profile, getter.applyAsDouble(profile) - lastApplied + nowComputed);
         lastAppliedSetter.accept(profile, nowComputed);
     }

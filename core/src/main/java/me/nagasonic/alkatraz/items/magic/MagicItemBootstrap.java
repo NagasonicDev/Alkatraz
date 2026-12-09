@@ -234,6 +234,11 @@ public final class MagicItemBootstrap {
         MagicItemService.saveDefaultResource("magic/items/luminous_wand.yml");
         MagicItemService.saveDefaultResource("magic/items/void_wand.yml");
         MagicItemService.saveDefaultResource("magic/items/astral_wand.yml");
+        MagicItemService.saveDefaultResource("magic/items/magic_missile_scroll.yml");
+        MagicItemService.saveDefaultResource("magic/items/heal_scroll.yml");
+        MagicItemService.saveDefaultResource("magic/items/fireball_scroll.yml");
+        MagicItemService.saveDefaultResource("magic/items/earth_spike_scroll.yml");
+        MagicItemService.saveDefaultResource("magic/items/air_burst_scroll.yml");
         MagicItemService.saveDefaultResource("magic/items/magic_stone.yml");
         MagicItemService.saveDefaultResource("magic/items/imbued_tier1.yml");
         MagicItemService.saveDefaultResource("magic/items/imbued_tier2.yml");
@@ -307,6 +312,8 @@ public final class MagicItemBootstrap {
         registerAttribute("spell_power", 0, "Spell Power");
         registerAttribute("max_circle", 1, "Maximum Circle");
         registerAttribute("cast_time_multiplier", 1, "Cast Time Multiplier");
+        registerAttribute("magic_affinity", 0, "Magic Affinity");
+        registerAttribute("magic_resistance", 0, "Magic Resistance");
         registerAttribute("fire_affinity", 0, "Fire Affinity");
         registerAttribute("water_affinity", 0, "Water Affinity");
         registerAttribute("earth_affinity", 0, "Earth Affinity");

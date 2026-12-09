@@ -31,6 +31,10 @@ public final class EquipmentStorage {
      */
     private static final Map<UUID, Long> DIRTY = new ConcurrentHashMap<>();
 
+    /** Serializes writes of one player's equipment file; entries are never dropped because
+     *  a waiter must keep seeing the same lock object as a new writer. */
+    private static final Map<UUID, Object> SAVE_LOCKS = new ConcurrentHashMap<>();
+
     private EquipmentStorage() {}
 
     public static Optional<ItemStack> getItem(Player player, EquipmentSlot slot) {
@@ -254,6 +258,15 @@ public final class EquipmentStorage {
     }
 
     public static void save(UUID uuid, Map<String, ItemStack> items) {
+        // The delayed main-thread flush and the async death/world-change flush can write
+        // the same equipment.yml.tmp at once; one would move it while the other writes.
+        Object lock = SAVE_LOCKS.computeIfAbsent(uuid, k -> new Object());
+        synchronized (lock) {
+            saveLocked(uuid, items);
+        }
+    }
+
+    private static void saveLocked(UUID uuid, Map<String, ItemStack> items) {
         File file = getFile(uuid);
         if (!file.getParentFile().exists()) {
             file.getParentFile().mkdirs();

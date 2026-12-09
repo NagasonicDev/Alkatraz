@@ -35,13 +35,13 @@ public class ScrollComponentHandler implements ComponentHandler {
 
         Object raw = definition.staticConfig().get("spell_id");
         if (raw == null) {
-            player.sendMessage("Â§cThis scroll appears to be blank.");
+            player.sendMessage(me.nagasonic.alkatraz.Alkatraz.getLangManager().get("scroll.blank"));
             return;
         }
 
         Spell spell = SpellRegistry.getSpell(String.valueOf(raw));
         if (spell == null) {
-            player.sendMessage("Â§cThis scroll contains unknown magic.");
+            player.sendMessage(me.nagasonic.alkatraz.Alkatraz.getLangManager().get("scroll.unknown"));
             return;
         }
 

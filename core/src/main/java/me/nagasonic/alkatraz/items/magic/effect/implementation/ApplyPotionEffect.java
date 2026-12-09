@@ -36,10 +36,31 @@ public final class ApplyPotionEffect implements Effect {
     }
 
     public static Effect fromConfig(Map<String, Object> config) {
-        PotionEffectType type = PotionEffectType.getByName(String.valueOf(config.getOrDefault("effect", "SPEED")));
+        String effectName = String.valueOf(config.getOrDefault("effect", "SPEED"));
+        PotionEffectType type = resolveType(effectName);
         int duration = Integer.parseInt(String.valueOf(config.getOrDefault("duration_ticks", 100)));
         int amplifier = Integer.parseInt(String.valueOf(config.getOrDefault("amplifier", 0)));
         boolean selfTarget = "self".equalsIgnoreCase(String.valueOf(config.get("target")));
+        if (type == null) {
+            me.nagasonic.alkatraz.Alkatraz.logWarning("Unknown potion effect in engraving config: " + effectName);
+            return context -> {};
+        }
         return new ApplyPotionEffect(type, duration, amplifier, selfTarget);
+    }
+
+    /**
+     * Resolves a potion effect by its modern name, falling back to the pre-1.20.5
+     * name so one YAML works on 1.19 through 1.26.
+     */
+    private static PotionEffectType resolveType(String name) {
+        PotionEffectType type = PotionEffectType.getByName(name);
+        if (type != null) return type;
+        String legacy = switch (name.toUpperCase(java.util.Locale.ROOT)) {
+            case "SLOWNESS" -> "SLOW";
+            case "RESISTANCE" -> "DAMAGE_RESISTANCE";
+            case "HASTE" -> "FAST_DIGGING";
+            default -> null;
+        };
+        return legacy == null ? null : PotionEffectType.getByName(legacy);
     }
 }

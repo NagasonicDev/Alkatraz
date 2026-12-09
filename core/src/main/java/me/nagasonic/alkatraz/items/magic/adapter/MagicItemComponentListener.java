@@ -61,6 +61,16 @@ public final class MagicItemComponentListener implements Listener {
             return;
         }
 
+        // The event fires once per hand. With a magic item in both hands the same
+        // click would be handled twice (two cast-code letters), so drop the
+        // off-hand pass whenever the main hand is also magic.
+        if (event.getHand() == org.bukkit.inventory.EquipmentSlot.OFF_HAND) {
+            ItemStack mainHand = event.getPlayer().getInventory().getItemInMainHand();
+            if (!mainHand.getType().isAir() && MagicItemStack.isMagicItem(mainHand)) {
+                return;
+            }
+        }
+
         // Only process new-style magic items with PDC data
         Optional<MagicItemInstance> optInstance = MagicItemStack.readInstance(stack);
         if (optInstance.isEmpty()) {

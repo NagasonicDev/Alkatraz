@@ -75,9 +75,7 @@ public final class PlayerStateTriggerListener implements Listener {
     public void onLowHealth(EntityRegainHealthEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
         double health = player.getHealth();
-        double max = player.getAttribute(org.bukkit.attribute.Attribute.GENERIC_MAX_HEALTH) != null
-                ? player.getAttribute(org.bukkit.attribute.Attribute.GENERIC_MAX_HEALTH).getValue()
-                : 20.0;
+        double max = Math.max(1.0, me.nagasonic.alkatraz.util.AttributeCompat.maxHealth(player));
         if (health > max * 0.2) return;
         Map<String, Object> params = new HashMap<>();
         params.put("health", health);

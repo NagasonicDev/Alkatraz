@@ -44,12 +44,18 @@ public final class EquipmentAttributeSource implements AttributeSource {
 
     @Override
     public Collection<AttributeContribution> collect(LivingEntity entity, TriggerContext context) {
+        return collect(entity, context, null);
+    }
+
+    @Override
+    public Collection<AttributeContribution> collect(LivingEntity entity, TriggerContext context, NamespacedKey only) {
         List<AttributeContribution> contributions = new ArrayList<>();
         if (entity == null) return contributions;
         if (!(entity instanceof Player player)) {
             MagicProfile profile = ProfileManager.getProfile(entity.getUniqueId(), MagicProfile.class);
             if (profile != null) {
                 for (NamespacedKey attr : MagicItemRegistries.ATTRIBUTE_TYPES.keySet()) {
+                    if (only != null && !only.equals(attr)) continue;
                     double value = getAttributeFromProfile(profile, attr);
                     contributions.add(new AttributeContribution(attr, value, AttributeContribution.AttributeOperation.ADD, 
                             AttributeContribution.AttributeSourceType.BASE, 0));
@@ -69,9 +75,11 @@ public final class EquipmentAttributeSource implements AttributeSource {
 
         if (profile != null) {
             for (MagicItemInstance instance : profile.instances().values()) {
-                processInstance(contributions, instance);
+                processInstance(contributions, instance, only);
             }
-            contributions.addAll(SetBonusService.getInstance().getSetBonuses(profile));
+            for (AttributeContribution bonus : SetBonusService.getInstance().getSetBonuses(profile)) {
+                if (only == null || only.equals(bonus.attribute())) contributions.add(bonus);
+            }
         } else {
             // Fallback: scan vanilla armor slots directly
             PlayerInventory inv = player.getInventory();
@@ -80,7 +88,7 @@ public final class EquipmentAttributeSource implements AttributeSource {
                 ItemStack item = inv.getItem(slot);
                 if (item == null || item.getType().isAir()) continue;
                 MagicItemStack.readInstance(item).ifPresent(instance ->
-                        processInstance(contributions, instance));
+                        processInstance(contributions, instance, only));
             }
         }
 
@@ -98,27 +106,29 @@ public final class EquipmentAttributeSource implements AttributeSource {
         return 0.0;
     }
 
-    private void processInstance(List<AttributeContribution> contributions, MagicItemInstance instance) {
+    private void processInstance(List<AttributeContribution> contributions, MagicItemInstance instance, NamespacedKey only) {
         MagicItemRegistries.ITEM_DEFINITIONS.get(instance.definitionKey()).ifPresent(definition ->
-                appendAttributes(contributions, definition.attributes(), AttributeContribution.AttributeSourceType.DEFINITION));
+                appendAttributes(contributions, definition.attributes(), AttributeContribution.AttributeSourceType.DEFINITION, only));
 
         for (NamespacedKey modifierKey : instance.modifiers()) {
             MagicItemRegistries.ENGRAVING_DEFINITIONS.get(modifierKey).ifPresent(modifier ->
-                    appendAttributes(contributions, modifier.attributes(), AttributeContribution.AttributeSourceType.MODIFIER));
+                    appendAttributes(contributions, modifier.attributes(), AttributeContribution.AttributeSourceType.MODIFIER, only));
         }
 
         for (Engraving engraving : instance.engravings()) {
             MagicItemRegistries.ENGRAVING_DEFINITIONS.get(engraving.engravingKey()).ifPresent(engDef ->
-                    appendAttributes(contributions, engDef.attributes(), AttributeContribution.AttributeSourceType.MODIFIER));
+                    appendAttributes(contributions, engDef.attributes(), AttributeContribution.AttributeSourceType.MODIFIER, only));
         }
     }
 
     private static void appendAttributes(
             List<AttributeContribution> contributions,
             java.util.Map<NamespacedKey, Double> attributes,
-            AttributeContribution.AttributeSourceType sourceType
+            AttributeContribution.AttributeSourceType sourceType,
+            NamespacedKey only
     ) {
         for (var entry : attributes.entrySet()) {
+            if (only != null && !only.equals(entry.getKey())) continue;
             AttributeContribution.AttributeOperation operation = AttributeOps.operationFor(entry.getKey());
             contributions.add(new AttributeContribution(
                     entry.getKey(),

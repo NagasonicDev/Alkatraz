@@ -174,10 +174,9 @@ public final class MagicItemConfigLoader {
         Map<Attribute, Double> result = new LinkedHashMap<>();
         if (section == null) return result;
         for (String rawKey : section.getKeys(false)) {
-            try {
-                Attribute attr = Attribute.valueOf(rawKey);
+            Attribute attr = me.nagasonic.alkatraz.util.AttributeCompat.resolve(rawKey);
+            if (attr != null) {
                 result.put(attr, section.getDouble(rawKey));
-            } catch (IllegalArgumentException ignored) {
             }
         }
         return result;
