@@ -4,8 +4,10 @@ import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.items.magic.recipe.AlkatrazRecipe;
 import me.nagasonic.alkatraz.items.magic.recipe.RecipeRegistry;
 import me.nagasonic.alkatraz.items.magic.recipe.RecipeType;
+import me.nagasonic.alkatraz.items.magic.itemstack.MagicItemStack;
 import org.bukkit.Bukkit;
-import org.bukkit.event.inventory.FurnaceStartSmeltEvent;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.inventory.BlastingRecipe;
 import org.bukkit.inventory.CampfireRecipe;
@@ -23,6 +25,41 @@ public class CookingCraftingAdapter implements CraftingTypeAdapter {
 
     @Override
     public void onPrepare(PrepareItemCraftEvent event) {
+    }
+
+    /** Furnace/blast/smoker result take: recheck any cooking gate and stamp a fresh UUID. */
+    @Override
+    public void onResultClick(InventoryClickEvent event) {
+        ItemStack current = event.getCurrentItem();
+        if (current == null || current.getType().isAir()) return;
+        Player player = event.getView().getPlayer() instanceof Player p ? p : null;
+        AlkatrazRecipe recipe = findByResult(current);
+        if (RecipeGate.denyTake(recipe != null, recipe == null || RecipeGate.canCraft(player, recipe))) {
+            event.setCancelled(true);
+            return;
+        }
+        ItemStack stamped = RecipeGate.stampFreshResult(current);
+        if (stamped != null) {
+            event.setCurrentItem(stamped);
+        }
+    }
+
+    private AlkatrazRecipe findByResult(ItemStack current) {
+        var currentDef = MagicItemStack.readDefinitionKey(current);
+        for (RecipeType station : new RecipeType[]{RecipeType.FURNACE, RecipeType.BLAST_FURNACE,
+                RecipeType.SMOKER, RecipeType.CAMPFIRE}) {
+            for (org.bukkit.NamespacedKey key : RecipeRegistry.getByStation(station)) {
+                AlkatrazRecipe recipe = RecipeRegistry.get(key);
+                if (recipe == null) continue;
+                var resultDef = MagicItemStack.readDefinitionKey(recipe.getResult());
+                if (currentDef.isPresent() || resultDef.isPresent()) {
+                    if (currentDef.equals(resultDef)) return recipe;
+                } else if (current.isSimilar(recipe.getResult())) {
+                    return recipe;
+                }
+            }
+        }
+        return null;
     }
 
     @Override
@@ -54,14 +91,4 @@ public class CookingCraftingAdapter implements CraftingTypeAdapter {
         }
     }
 
-    @Override
-    public void onFurnaceStart(FurnaceStartSmeltEvent event) {
-        AlkatrazRecipe recipe = RecipeRegistry.get(event.getRecipe().getKey());
-        if (recipe == null) return;
-        if (!RecipeGate.canCraft(null, recipe)) {
-            Alkatraz.logWarning("Cooking recipe " + recipe.getKey()
-                    + " is gated (requirements/permissions) and cannot be cancelled on this API "
-                    + "(FurnaceStartSmeltEvent is not cancellable in spigot-api 1.19)");
-        }
-    }
 }

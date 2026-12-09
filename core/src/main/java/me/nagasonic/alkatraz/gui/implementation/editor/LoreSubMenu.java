@@ -29,7 +29,7 @@ public class LoreSubMenu extends Menu {
     private List<String> lore;
 
     public LoreSubMenu(Player viewer, ItemDetailMenu parent) {
-        super(viewer, packTitle("lore", ColorFormat.format("&8Edit Lore")), 45);
+        super(viewer, packTitle("lore", ColorFormat.format(lang().get("editor.edit_lore_title"))), 45);
         this.parent = parent;
         this.session = EditorSession.get(viewer.getUniqueId());
         this.lore = new ArrayList<>(session.config().getStringList("lore"));
@@ -55,8 +55,8 @@ public class LoreSubMenu extends Menu {
             List<String> lineLore = new ArrayList<>();
             lineLore.add(ColorFormat.format("&7" + lore.get(index)));
             lineLore.add("");
-            lineLore.add(ColorFormat.format("&eLeft-click to edit"));
-            lineLore.add(ColorFormat.format("&cRight-click to delete"));
+            lineLore.add(lang().get("editor.left_click_edit"));
+            lineLore.add(lang().get("editor.right_click_delete"));
             meta.setLore(lineLore);
             item.setItemMeta(meta);
         }
@@ -71,7 +71,7 @@ public class LoreSubMenu extends Menu {
         if (meta != null) {
             meta.setDisplayName(lang().get("editor.add_line"));
             List<String> lore = new ArrayList<>();
-            lore.add(ColorFormat.format("&7Click to add a new lore line"));
+            lore.add(lang().get("editor.add_lore_line_hint"));
             meta.setLore(lore);
             item.setItemMeta(meta);
         }
@@ -125,14 +125,14 @@ public class LoreSubMenu extends Menu {
         viewer.closeInventory();
         parent.markNeedsSave();
         session.setPendingChatAction("add_lore_line");
-        EditorChatHandler.prompt(viewer, "Enter new lore line text:", parent, () -> new LoreSubMenu(viewer, parent).open());
+        EditorChatHandler.prompt(viewer, lang().get("editor.prompt_add_lore"), parent, () -> new LoreSubMenu(viewer, parent).open());
     }
 
     private void handleEdit(int index) {
         viewer.closeInventory();
         parent.markNeedsSave();
         session.setPendingChatAction("edit_lore_line_" + index);
-        EditorChatHandler.prompt(viewer, "Enter new text for line " + (index + 1) + ":", parent, () -> new LoreSubMenu(viewer, parent).open());
+        EditorChatHandler.prompt(viewer, lang().get("editor.prompt_edit_lore", "line", index + 1), parent, () -> new LoreSubMenu(viewer, parent).open());
     }
 
     private void handleDelete(int index) {
@@ -147,7 +147,7 @@ public class LoreSubMenu extends Menu {
         session.config().set("lore", lore);
         parent.markNeedsSave();
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_STONE_BUTTON_CLICK_ON, 1.0f, 1.0f);
-        new ItemDetailMenu(viewer, parent.definition, parent.defKey).open();
+        new ItemDetailMenu(viewer, parent.definition, parent.defKey, parent.sourceRecipe()).open();
     }
 
     public List<String> lore() { return lore; }

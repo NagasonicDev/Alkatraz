@@ -1,6 +1,7 @@
 package me.nagasonic.alkatraz.gui.implementation.editor;
 
 import me.nagasonic.alkatraz.Alkatraz;
+import org.bukkit.Bukkit;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
@@ -16,7 +17,9 @@ public class EditorSession {
 
     private final String defKey;
     private final File file;
+    private final UUID owner;
     private YamlConfiguration config;
+    private long lastModified;
     private String pendingChatAction;
 
     public EditorSession(Player player, String defKey) {
@@ -24,6 +27,7 @@ public class EditorSession {
             throw new IllegalArgumentException("Invalid item definition key: " + defKey);
         }
         this.defKey = defKey;
+        this.owner = player.getUniqueId();
         this.file = new File(Alkatraz.getInstance().getDataFolder(), "magic/items/" + defKey + ".yml");
         try {
             String base = new File(Alkatraz.getInstance().getDataFolder(), "magic/items")
@@ -40,13 +44,25 @@ public class EditorSession {
 
     public void reload() {
         this.config = YamlConfiguration.loadConfiguration(file);
+        this.lastModified = file.lastModified();
     }
 
-    public void save() {
+    /** @return false (without writing) if the file changed on disk since load. */
+    public boolean save() {
+        if (file.lastModified() != lastModified) {
+            Player player = Bukkit.getPlayer(owner);
+            if (player != null) {
+                player.sendMessage(Alkatraz.getLangManager().get("editor.file_changed"));
+            }
+            return false;
+        }
         try {
             config.save(file);
+            lastModified = file.lastModified();
+            return true;
         } catch (IOException e) {
             Alkatraz.logSevere("Failed to save editor changes for " + defKey + ": " + e.getMessage());
+            return false;
         }
     }
 

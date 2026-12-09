@@ -8,10 +8,11 @@ import java.util.Set;
 import java.util.UUID;
 
 public class ProfileUnlockStore implements UnlockStore {
+    /** @return null when the profile is not loaded yet, so callers must not cache the empty result. */
     @Override
     public Set<String> loadUnlocked(UUID playerId) {
         MagicProfile profile = ProfileManager.getProfile(playerId, MagicProfile.class);
-        if (profile == null) return new HashSet<>();
+        if (profile == null) return null;
         return new HashSet<>(profile.getAllUnlockedRecipes());
     }
 

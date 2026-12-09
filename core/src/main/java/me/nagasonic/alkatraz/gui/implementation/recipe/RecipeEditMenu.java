@@ -5,6 +5,7 @@ import me.nagasonic.alkatraz.gui.ItemBuilder;
 import me.nagasonic.alkatraz.gui.Menu;
 import me.nagasonic.alkatraz.gui.implementation.RecipeDetailMenu;
 import me.nagasonic.alkatraz.items.magic.recipe.AlkatrazRecipe;
+import me.nagasonic.alkatraz.items.magic.recipe.RecipeCategory;
 import me.nagasonic.alkatraz.items.magic.recipe.RecipeRegistry;
 import me.nagasonic.alkatraz.items.magic.recipe.RecipeType;
 import me.nagasonic.alkatraz.items.magic.recipe.unlock.UnlockManager;
@@ -246,6 +247,10 @@ public class RecipeEditMenu extends Menu {
 
     RecipeEditorSession session() { return session; }
 
+    private boolean mayEdit() {
+        return RecipesPermissions.canEdit(viewer, RecipeCategory.of(type));
+    }
+
     @Override
     protected boolean handleClick(InventoryClickEvent event, ItemStack clicked) {
         int slot = event.getRawSlot();
@@ -349,6 +354,11 @@ public class RecipeEditMenu extends Menu {
         suppressCleanup = true;
         viewer.closeInventory();
         RecipeChatHandler.prompt(viewer, message, (p, value) -> {
+            if (!mayEdit()) {
+                p.sendMessage(lang().get("recipes.no_perm_edit"));
+                open();
+                return;
+            }
             if (value.equalsIgnoreCase("cancel")) {
                 p.sendMessage(lang().get("recipes.edit.chat_cancelled"));
                 open();
@@ -366,6 +376,11 @@ public class RecipeEditMenu extends Menu {
                 case INT -> {
                     try {
                         int parsed = Integer.parseInt(value.trim());
+                        if (field == RecipeField.RESULT_AMOUNT && (parsed < 1 || parsed > 64)) {
+                            p.sendMessage(lang().get("recipes.edit.amount_range"));
+                            open();
+                            return;
+                        }
                         if (parsed < 0) {
                             p.sendMessage(lang().get("recipes.edit.value_negative"));
                             open();
@@ -416,14 +431,20 @@ public class RecipeEditMenu extends Menu {
     }
 
     private void handleSave() {
+        if (!mayEdit()) {
+            viewer.sendMessage(lang().get("recipes.no_perm_edit"));
+            return;
+        }
         String error = session.validate();
         if (error != null) {
             viewer.sendMessage(lang().get(error));
             return;
         }
-        session.save();
+        if (!session.save()) return;
         session.returnDropItems(viewer);
-        RecipeRegistry.reload();
+        if (!RecipeRegistry.reloadRecipe(recipe.getKey())) {
+            RecipeRegistry.reload();
+        }
         UnlockManager.invalidateAll();
         RecipeEditorSession.remove(viewer.getUniqueId());
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.0f);

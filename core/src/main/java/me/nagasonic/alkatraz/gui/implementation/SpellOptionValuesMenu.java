@@ -95,7 +95,7 @@ public class SpellOptionValuesMenu extends PagedMenu<OptionValue<?>> {
 
         // Show requirements
         if (meetsRequirements) {
-            builder.lore(isSelected ? "&a✓ Currently Selected" : lang().get("option_values.click_select"));
+            builder.lore(isSelected ? lang().get("option_values.currently_selected") : lang().get("option_values.click_select"));
         } else {
             builder.lore(lang().get("option_values.locked"), lang().get("option_values.requirements_header"));
             for (ValueRequirement req : value.getUnmetRequirements(viewer)) {
@@ -120,7 +120,7 @@ public class SpellOptionValuesMenu extends PagedMenu<OptionValue<?>> {
         if (!meetsRequirements) {
             // Play error sound
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
-            viewer.sendMessage(ColorFormat.format("&cYou don't meet the requirements for this option!"));
+            viewer.sendMessage(ColorFormat.format(lang().get("option_values.requirements_failed")));
             return;
         }
         

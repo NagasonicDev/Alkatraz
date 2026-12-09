@@ -76,7 +76,7 @@ public class ItemEditorMenu extends PagedMenu<Object> {
         }
         ItemStack item = ItemBuilder.of(Material.COMMAND_BLOCK)
                 .name(lang().get("editor.item_editor_title"))
-                .lore("&7Click an item to edit its config and recipe.",
+                .lore(lang().get("editor.click_item_to_edit"),
                       lang().get("editor.switch_to_runes"))
                 .guiModel("editor_item_list")
                 .build();
@@ -96,7 +96,7 @@ public class ItemEditorMenu extends PagedMenu<Object> {
                     lore.add(ColorFormat.format(""));
                     lore.add(ColorFormat.format("&8" + MagicKeys.format(rune.getKey())));
                     if (showingRunes) {
-                        lore.add(ColorFormat.format("&7Click to view rune details"));
+                        lore.add(lang().get("editor.click_rune_details"));
                     }
                     meta.setLore(lore);
                     display.setItemMeta(meta);
@@ -180,7 +180,7 @@ public class ItemEditorMenu extends PagedMenu<Object> {
     @Override
     protected void addBackButton() {
         ItemStack back = ItemBuilder.of(Material.BARRIER)
-                .name("&cClose")
+                .name(lang().get("common.close"))
                 .guiModel("close_button")
                 .build();
         setMenuData(back, "action", "back");

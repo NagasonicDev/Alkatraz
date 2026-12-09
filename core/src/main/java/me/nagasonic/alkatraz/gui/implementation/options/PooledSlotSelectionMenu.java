@@ -181,14 +181,14 @@ public class PooledSlotSelectionMenu extends PagedMenu<OptionValue<?>> {
         ItemStack clicked = event.getCurrentItem();
         if (!getBoolData(clicked, "can_select")) {
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
-            viewer.sendMessage(ColorFormat.format("&cYou don't meet the requirements for this option."));
+            viewer.sendMessage(ColorFormat.format(lang().get("pooled.requirements_failed")));
             return;
         }
 
         String valueId = value.getId();
         if (isAssignedToAnySlot(valueId)) {
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
-            viewer.sendMessage(ColorFormat.format("&cThat option is already assigned to a slot."));
+            viewer.sendMessage(ColorFormat.format(lang().get("pooled.already_assigned")));
             return;
         }
 
@@ -214,7 +214,7 @@ public class PooledSlotSelectionMenu extends PagedMenu<OptionValue<?>> {
         }
 
         if ("locked_slot".equals(action)) {
-            viewer.sendMessage(ColorFormat.format("&cThis slot is not yet unlocked."));
+            viewer.sendMessage(ColorFormat.format(lang().get("pooled.slot_locked_chat")));
             return true;
         }
 
@@ -232,15 +232,15 @@ public class PooledSlotSelectionMenu extends PagedMenu<OptionValue<?>> {
 
     private ItemStack buildLockedSlotItem(SpellOption slotOption) {
         ItemBuilder builder = ItemBuilder.of(Material.GRAY_STAINED_GLASS_PANE)
-                .name("&8" + slotOption.getDisplayName() + " &7(Locked)")
+                .name(lang().get("pooled.slot_locked_name", "name", slotOption.getDisplayName()))
                 .guiModel("locked_slot");
 
         if (!slotOption.getUnmetRequirements(viewer).isEmpty()) {
-            builder.lore("&c&lRequirements:");
+            builder.lore(lang().get("option_values.requirements_header"));
             slotOption.getUnmetRequirements(viewer).forEach(req ->
                     builder.lore("&c  • " + req.getDescription()));
         } else {
-            builder.lore("&7Unlock by meeting the", "&7requirements for this slot.");
+            builder.lore(lang().get("pooled.unlock_hint_1"), lang().get("pooled.unlock_hint_2"));
         }
 
         ItemStack item = builder.build();
@@ -257,7 +257,7 @@ public class PooledSlotSelectionMenu extends PagedMenu<OptionValue<?>> {
         String prefix = focused ? "&b▶ " : "&e";
         String label = assigned != null && !assigned.getId().equals("none")
                 ? assigned.getDisplayName()
-                : "&7Empty";
+                : lang().get("pooled.slot_empty");
 
         ItemBuilder builder = ItemBuilder.of(mat)
                 .name(prefix + slotOption.getDisplayName() + ": &f" + label)
@@ -266,7 +266,7 @@ public class PooledSlotSelectionMenu extends PagedMenu<OptionValue<?>> {
         if (focused) {
             builder.lore(lang().get("pooled.selected_assignment"), lang().get("pooled.click_assign_lore"));
         } else {
-            builder.lore("&eLeft-click &7to select this slot.");
+            builder.lore(lang().get("pooled.left_click_select"));
         }
         if (assigned != null && !assigned.getId().equals("none")) {
             builder.lore(lang().get("pooled.right_click_clear"));
@@ -290,7 +290,7 @@ public class PooledSlotSelectionMenu extends PagedMenu<OptionValue<?>> {
                 .lore("&8" + value.getDescription(), "");
 
         if (!value.getImpacts().isEmpty()) {
-            builder.lore("&eEffects:");
+            builder.lore(lang().get("pooled.effects_header"));
             value.getImpacts().forEach(impact ->
                     builder.lore("&a  + " + impact.getDescription()));
             builder.lore("");
@@ -311,10 +311,11 @@ public class PooledSlotSelectionMenu extends PagedMenu<OptionValue<?>> {
             builder.lore(lang().get("pooled.already_in_slot"));
         } else if (!"none".equals(value.getId())) {
             if (focusedSlotIndex < slotOptions.size()) {
-                builder.lore("&eClick to assign to "
-                        + slotOptions.get(focusedSlotIndex).getDisplayName());
+                builder.lore(lang().get("pooled.click_assign_slot", "name",
+                        slotOptions.get(focusedSlotIndex).getDisplayName()));
             } else {
-                builder.lore("&eClick to assign to slot " + (focusedSlotIndex + 1));
+                builder.lore(lang().get("pooled.click_assign_slot_number",
+                        "slot", String.valueOf(focusedSlotIndex + 1)));
             }
         }
 
@@ -333,12 +334,12 @@ public class PooledSlotSelectionMenu extends PagedMenu<OptionValue<?>> {
         SpellOption target = slotOptions.get(focusedSlotIndex);
         if (target.selectValue(viewer, valueId)) {
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
-            viewer.sendMessage(ColorFormat.format("&aAssigned to " + target.getDisplayName() + "."));
+            viewer.sendMessage(ColorFormat.format(lang().get("pooled.assigned_to", "name", target.getDisplayName())));
             advanceFocus();
             refresh();
         } else {
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
-            viewer.sendMessage(ColorFormat.format("&cFailed to assign option."));
+            viewer.sendMessage(ColorFormat.format(lang().get("pooled.assign_failed")));
         }
     }
 

@@ -30,7 +30,7 @@ public class RequirementsSubMenu extends Menu {
     private int offset;
 
     public RequirementsSubMenu(Player viewer, ItemDetailMenu parent) {
-        super(viewer, packTitle("requirements_editor", ColorFormat.format("&8Edit Requirements")), 45);
+        super(viewer, packTitle("requirements_editor", ColorFormat.format(lang().get("editor.edit_requirements_title"))), 45);
         this.parent = parent;
         this.session = EditorSession.get(viewer.getUniqueId());
         this.requirements = loadRequirements();
@@ -64,10 +64,10 @@ public class RequirementsSubMenu extends Menu {
         }
 
         if (offset > 0) {
-            inventory.setItem(36, createNavItem(Material.ARROW, "&ePrevious", "prev"));
+            inventory.setItem(36, createNavItem(Material.ARROW, lang().get("common.previous_page"), "prev"));
         }
         if (end < requirements.size()) {
-            inventory.setItem(44, createNavItem(Material.ARROW, "&eNext", "next"));
+            inventory.setItem(44, createNavItem(Material.ARROW, lang().get("common.next_page"), "next"));
         }
 
         inventory.setItem(ADD_SLOT, createAddButton());
@@ -84,11 +84,11 @@ public class RequirementsSubMenu extends Menu {
             meta.setDisplayName(lang().get("editor.requirement_display", "num", String.valueOf(index + 1), "type", type));
             List<String> lore = new ArrayList<>();
         for (Map.Entry<String, Object> e : req.entrySet()) {
-                lore.add(ColorFormat.format("&7" + e.getKey() + ": &f" + e.getValue()));
+                lore.add(lang().get("editor.requirement_entry", "key", e.getKey(), "value", e.getValue()));
             }
             lore.add("");
-            lore.add(ColorFormat.format("&eLeft-click to edit"));
-            lore.add(ColorFormat.format("&cRight-click to delete"));
+            lore.add(lang().get("editor.left_click_edit"));
+            lore.add(lang().get("editor.right_click_delete"));
             meta.setLore(lore);
             item.setItemMeta(meta);
         }
@@ -103,7 +103,7 @@ public class RequirementsSubMenu extends Menu {
         if (meta != null) {
             meta.setDisplayName(lang().get("editor.add_requirement"));
             List<String> lore = new ArrayList<>();
-            lore.add(ColorFormat.format("&7Click to add a new requirement"));
+            lore.add(lang().get("editor.add_requirement_hint"));
             meta.setLore(lore);
             item.setItemMeta(meta);
         }
@@ -196,8 +196,7 @@ public class RequirementsSubMenu extends Menu {
             }
         }
         EditorChatHandler.prompt(viewer,
-                "Edit requirement. Current: " + current + "\n" +
-                        "Enter new value in format: type:field1=val1,field2=val2",
+                lang().get("editor.prompt_edit_requirement", "current", current),
                 parent, () -> new RequirementsSubMenu(viewer, parent).open());
     }
 
@@ -206,9 +205,7 @@ public class RequirementsSubMenu extends Menu {
         parent.markNeedsSave();
         session.setPendingChatAction("add_requirement");
         EditorChatHandler.prompt(viewer,
-                "Enter requirement in format: type:field1=val1,field2=val2\n" +
-                        "e.g. permission:permission=alkatraz.craft.archmage\n" +
-                        "e.g. number_stat:stat=circleLevel,minimum=5",
+                lang().get("editor.prompt_add_requirement"),
                 parent, () -> new RequirementsSubMenu(viewer, parent).open());
     }
 
@@ -233,6 +230,6 @@ public class RequirementsSubMenu extends Menu {
         saveRequirements();
         parent.markNeedsSave();
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_STONE_BUTTON_CLICK_ON, 1.0f, 1.0f);
-        new ItemDetailMenu(viewer, parent.definition, parent.defKey).open();
+        new ItemDetailMenu(viewer, parent.definition, parent.defKey, parent.sourceRecipe()).open();
     }
 }

@@ -3,11 +3,13 @@ package me.nagasonic.alkatraz.items.magic.recipe;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.configuration.requirement.Requirement;
 import me.nagasonic.alkatraz.items.magic.MagicItemBootstrap;
+import me.nagasonic.alkatraz.items.magic.itemstack.MagicItemStack;
 import me.nagasonic.alkatraz.items.magic.recipe.adapter.CraftingEventRouter;
 import me.nagasonic.alkatraz.items.magic.recipe.unlock.UnlockManager;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.RecipeChoice;
 
@@ -26,6 +28,8 @@ public final class RecipeRegistry {
     private static final Map<Material, Set<NamespacedKey>> BY_OUTPUT_MATERIAL = new HashMap<>();
     private static final Map<RecipeType, Set<NamespacedKey>> BY_STATION = new HashMap<>();
     private static final Map<Material, Set<NamespacedKey>> BY_INGREDIENT = new HashMap<>();
+    /** Recipes with an exact magic-item ingredient, by that item's definition key. */
+    private static final Map<NamespacedKey, Set<NamespacedKey>> BY_MAGIC_DEFINITION = new HashMap<>();
 
     /**
      * Recipes holding at least one ingredient that cannot be expressed as a
@@ -62,10 +66,67 @@ public final class RecipeRegistry {
         BY_OUTPUT_MATERIAL.clear();
         BY_STATION.clear();
         BY_INGREDIENT.clear();
+        BY_MAGIC_DEFINITION.clear();
         UNINDEXED.clear();
         BY_FILE.clear();
         UnlockManager.invalidateLockableKeys();
         registryGeneration++;
+    }
+
+    /** Removes one recipe from every index (and Bukkit, if natively registered); keeps its file mapping. */
+    public static void unregister(NamespacedKey key) {
+        BY_KEY.remove(key);
+        if (NATIVE_REGISTERED.remove(key)) {
+            Bukkit.removeRecipe(key);
+        }
+        BY_OUTPUT_MATERIAL.values().forEach(keys -> keys.remove(key));
+        BY_STATION.values().forEach(keys -> keys.remove(key));
+        BY_INGREDIENT.values().forEach(keys -> keys.remove(key));
+        BY_MAGIC_DEFINITION.values().forEach(keys -> keys.remove(key));
+        UNINDEXED.remove(key);
+        UnlockManager.invalidateLockableKeys();
+        registryGeneration++;
+    }
+
+    /** Reloads one recipe file and re-registers it natively. False when no file is known or it no longer loads. */
+    public static boolean reloadRecipe(NamespacedKey key) {
+        File file = fileOf(key);
+        if (file == null || !file.exists()) {
+            return false;
+        }
+        AlkatrazRecipe loaded;
+        try {
+            loaded = RecipeLoader.load(YamlConfiguration.loadConfiguration(file));
+        } catch (RuntimeException e) {
+            loaded = null;
+        }
+        unregister(key);
+        if (loaded == null) {
+            return false;
+        }
+        register(loaded);
+        registerNativeOne(key);
+        return true;
+    }
+
+    public static void registerNativeOne(NamespacedKey key) {
+        AlkatrazRecipe recipe = get(key);
+        if (recipe == null || CraftingEventRouter.getAdapter(recipe.getType()) == null) {
+            return;
+        }
+        if (recipe.isOverrideVanilla()) {
+            Bukkit.removeRecipe(key);
+        } else if (Bukkit.getRecipe(key) != null) {
+            Alkatraz.logWarning("Recipe key " + key + " conflicts with an existing Bukkit recipe; set override_vanilla: true to replace it");
+            return;
+        }
+        try {
+            CraftingEventRouter.registerNative(recipe);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            Alkatraz.logWarning("Failed to register native recipe " + key + ": " + e.getMessage());
+            return;
+        }
+        NATIVE_REGISTERED.add(key);
     }
 
     public static AlkatrazRecipe get(NamespacedKey key) {
@@ -105,6 +166,10 @@ public final class RecipeRegistry {
 
     public static Set<NamespacedKey> getByIngredient(Material material) {
         return BY_INGREDIENT.getOrDefault(material, Set.of());
+    }
+
+    public static Set<NamespacedKey> getByMagicDefinition(NamespacedKey definitionKey) {
+        return BY_MAGIC_DEFINITION.getOrDefault(definitionKey, Set.of());
     }
 
     /** Recipes that the ingredient index cannot narrow, because they use exact-item matches. */
@@ -187,6 +252,10 @@ public final class RecipeRegistry {
                 BY_INGREDIENT.computeIfAbsent(material, k -> new HashSet<>()).add(key);
             }
         } else {
+            if (choice instanceof RecipeChoice.ExactChoice exactChoice && !exactChoice.getChoices().isEmpty()) {
+                MagicItemStack.readDefinitionKey(exactChoice.getChoices().get(0)).ifPresent(definition ->
+                        BY_MAGIC_DEFINITION.computeIfAbsent(definition, k -> new HashSet<>()).add(key));
+            }
             UNINDEXED.add(key);
         }
     }

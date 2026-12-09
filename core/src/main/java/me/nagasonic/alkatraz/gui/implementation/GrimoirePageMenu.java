@@ -9,7 +9,6 @@ import me.nagasonic.alkatraz.gui.SpellGuiItems;
 import me.nagasonic.alkatraz.items.magic.component.handler.grimoire.GrimoireComponentHandler;
 import me.nagasonic.alkatraz.items.magic.itemstack.MagicItemStack;
 import me.nagasonic.alkatraz.spells.Spell;
-import me.nagasonic.alkatraz.spells.SpellCastValidator;
 import me.nagasonic.alkatraz.spells.SpellRegistry;
 import me.nagasonic.alkatraz.texturepack.TexturePackManager;
 import org.bukkit.Bukkit;
@@ -163,8 +162,8 @@ public class GrimoirePageMenu extends Menu {
                 if (spellId != null) {
                     close();
                     Spell spell = SpellRegistry.getSpell(spellId);
-                    if (spell != null && SpellCastValidator.canCast(viewer, null, spell)) {
-                        spell.cast(viewer, null);
+                    if (spell != null) {
+                        spell.cast(viewer, grimoireStack);
                     }
                 }
                 return true;
@@ -208,7 +207,10 @@ public class GrimoirePageMenu extends Menu {
 
     public static void savePages(Player player, ItemStack stack, MagicItemInstance instance, List<String> pages) {
         instance.putCustomData("pages", new ArrayList<>(pages));
-        MagicItemStack.writeInstance(stack, instance);
+        // Re-find the live grimoire: the held ref goes stale after a bottom-inventory drag.
+        if (!MagicItemStack.writeInstanceToLiveStack(player, stack, instance)) {
+            MagicItemStack.writeInstance(stack, instance);
+        }
     }
 
 }

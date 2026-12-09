@@ -6,9 +6,12 @@ import me.nagasonic.alkatraz.gui.implementation.editor.EditorChatHandler;
 import me.nagasonic.alkatraz.gui.implementation.editor.EditorSession;
 import me.nagasonic.alkatraz.gui.implementation.engraving.EngravingSession;
 import me.nagasonic.alkatraz.gui.implementation.recipe.RecipeChatHandler;
+import me.nagasonic.alkatraz.gui.implementation.recipe.RecipeCreateMenu;
 import me.nagasonic.alkatraz.gui.implementation.recipe.RecipeEditorSession;
+import me.nagasonic.alkatraz.items.magic.recipe.unlock.UnlockManager;
 import me.nagasonic.alkatraz.gui.implementation.recipe.RecipeListMenu;
 import me.nagasonic.alkatraz.gui.implementation.research.ResearchGraphMenu;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -149,6 +152,8 @@ public class MenuListener implements Listener {
         RecipeEditorSession recipeSession = RecipeEditorSession.get(uuid);
         if (recipeSession != null) recipeSession.returnDropItems(event.getPlayer());
         RecipeEditorSession.remove(uuid);
+        RecipeCreateMenu.returnStagedResult(event.getPlayer());
+        UnlockManager.invalidate(uuid);
         EditorChatHandler.clear(uuid);
         RecipeChatHandler.clear(uuid);
         RecipeListMenu.clearUnlockCache(uuid);
@@ -164,7 +169,16 @@ public class MenuListener implements Listener {
         EquipmentMenu.clearAllPending();
         EditorSession.clearAll();
         EngravingSession.clearAll();
+        // Return staged recipe-editor items to online players before dropping the
+        // sessions, mirroring onPlayerQuit (submenu onClose may be suppressed).
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            RecipeEditorSession session = RecipeEditorSession.get(online.getUniqueId());
+            if (session != null) session.returnDropItems(online);
+            RecipeCreateMenu.returnStagedResult(online);
+        }
         RecipeEditorSession.clearAll();
+        RecipeCreateMenu.clearAllStagedResults();
+        UnlockManager.invalidateAll();
         EditorChatHandler.clearAll();
         RecipeChatHandler.clearAll();
         RecipeListMenu.clearAllUnlockCaches();

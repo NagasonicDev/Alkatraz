@@ -21,6 +21,16 @@ public final class UnlockManager {
     private static UnlockStore store = new ProfileUnlockStore();
     private static final Map<UUID, Set<String>> CACHE = new ConcurrentHashMap<>();
 
+    /** Cached unlocks, loading once; a null store result (profile not loaded) is returned uncached. */
+    private static Set<String> unlockedSet(UUID playerId) {
+        Set<String> cached = CACHE.get(playerId);
+        if (cached != null) return cached;
+        Set<String> loaded = store.loadUnlocked(playerId);
+        if (loaded == null) return new java.util.HashSet<>();
+        Set<String> existing = CACHE.putIfAbsent(playerId, loaded);
+        return existing != null ? existing : loaded;
+    }
+
     private UnlockManager() {}
 
     public static void setStore(UnlockStore newStore) {
@@ -59,13 +69,13 @@ public final class UnlockManager {
         Optional<NamespacedKey> parsed = MagicKeys.parse(recipeKey);
         if (parsed.isPresent() && MagicItemRecipeManager.getRequirements(parsed.get()).isEmpty()) return true;
         String key = recipeKey.toLowerCase();
-        return CACHE.computeIfAbsent(player.getUniqueId(), id -> store.loadUnlocked(id)).contains(key);
+        return unlockedSet(player.getUniqueId()).contains(key);
     }
 
     public static void unlock(Player player, String recipeKey) {
         if (player == null || recipeKey == null || recipeKey.isBlank()) return;
         String key = recipeKey.toLowerCase();
-        Set<String> unlocked = CACHE.computeIfAbsent(player.getUniqueId(), id -> store.loadUnlocked(id));
+        Set<String> unlocked = unlockedSet(player.getUniqueId());
         if (!unlocked.add(key)) return;
         store.setUnlocked(player.getUniqueId(), key, true);
         Bukkit.getPluginManager().callEvent(new RecipeUnlockedEvent(player, key));
@@ -124,7 +134,7 @@ public final class UnlockManager {
         if (player == null) return 0;
         Map<String, NamespacedKey> lockable = lockableKeys();
         if (lockable.isEmpty()) return 0;
-        Set<String> alreadyUnlocked = CACHE.computeIfAbsent(player.getUniqueId(), id -> store.loadUnlocked(id));
+        Set<String> alreadyUnlocked = unlockedSet(player.getUniqueId());
         int count = 0;
         for (Map.Entry<String, NamespacedKey> entry : lockable.entrySet()) {
             String recipeKey = entry.getKey();

@@ -1,13 +1,16 @@
 package me.nagasonic.alkatraz.gui.implementation.editor;
 
 import me.nagasonic.alkatraz.Alkatraz;
+import me.nagasonic.alkatraz.api.dom.Permission;
 import me.nagasonic.alkatraz.api.magic.definition.ItemDefinition;
 import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.api.magic.instance.MagicItemInstance;
 import me.nagasonic.alkatraz.api.magic.registry.MagicItemRegistries;
 import me.nagasonic.alkatraz.api.magic.registry.MagicKeys;
+import me.nagasonic.alkatraz.commands.AlkatrazCommand;
 import me.nagasonic.alkatraz.gui.Menu;
 import me.nagasonic.alkatraz.gui.implementation.RecipeDetailMenu;
+import me.nagasonic.alkatraz.gui.implementation.recipe.RecipesPermissions;
 import me.nagasonic.alkatraz.gui.implementation.recipe.RecipeListMenu;
 import me.nagasonic.alkatraz.items.magic.MagicItemBootstrap;
 import me.nagasonic.alkatraz.items.magic.itemstack.MagicItemStack;
@@ -46,7 +49,7 @@ public class ItemDetailMenu extends Menu {
     }
 
     public ItemDetailMenu(Player viewer, ItemDefinition definition, String defKey, AlkatrazRecipe sourceRecipe) {
-        super(viewer, packTitle("item_detail", ColorFormat.format("&8Edit: " + defKey)), 45);
+        super(viewer, packTitle("item_detail", lang().get("editor.edit_title", "key", defKey)), 45);
         this.definition = definition;
         this.defKey = defKey;
         this.session = EditorSession.get(viewer.getUniqueId());
@@ -61,69 +64,69 @@ public class ItemDetailMenu extends Menu {
         inventory.setItem(PREVIEW_SLOT, createPreviewItem());
 
         inventory.setItem(10, createFieldItem(Material.NAME_TAG, "editor_display_name", lang().get("editor.display_name"),
-                "&7Current: &f" + getConfigString("display_name", definition.getKey().getKey()),
-                "&7Click to edit", "edit_display_name"));
+                lang().get("editor.current_value", "value", getConfigString("display_name", definition.getKey().getKey())),
+                lang().get("editor.click_edit"), "edit_display_name"));
         inventory.setItem(11, createFieldItem(Material.WRITABLE_BOOK, "editor_lore", lang().get("editor.lore"),
-                "&7" + getConfigListSize("lore") + " line(s)", "&7Click to edit", "edit_lore"));
+                lang().get("editor.lines_count", "count", getConfigListSize("lore")), lang().get("editor.click_edit"), "edit_lore"));
         inventory.setItem(12, createFieldItem(Material.BRICK, "editor_material", lang().get("editor.material"),
-                "&7Current: &f" + getConfigString("material", definition.visual().material().name()),
-                "&7Click to edit", "edit_material"));
+                lang().get("editor.current_value", "value", getConfigString("material", definition.visual().material().name())),
+                lang().get("editor.click_edit"), "edit_material"));
         inventory.setItem(13, createFieldItem(Material.LEATHER, "editor_dye_color", lang().get("editor.dye_color"),
-                "&7Current: &f" + getConfigString("dye_color", "none"),
-                "&7Click to edit", "edit_dye_color"));
+                lang().get("editor.current_value", "value", getConfigString("dye_color", "none")),
+                lang().get("editor.click_edit"), "edit_dye_color"));
         inventory.setItem(14, createFieldItem(Material.REPEATER, "editor_custom_model_data", lang().get("editor.custom_model_data"),
-                "&7Current: &f" + getConfigInt("custom_model_data", 0),
-                "&7Click to edit", "edit_cmd"));
+                lang().get("editor.current_value", "value", getConfigInt("custom_model_data", 0)),
+                lang().get("editor.click_edit"), "edit_cmd"));
         inventory.setItem(FIELD_SLOT_UNBREAKABLE, createUnbreakableField());
         inventory.setItem(FIELD_SLOT_HIDE_ATTRIBUTES, createHideAttributesField());
 
         inventory.setItem(19, createFieldItem(Material.CRAFTING_TABLE, "editor_components", lang().get("editor.components"),
-                "&7" + getConfigListSize("components") + " component(s)", "&7Click to edit", "edit_components"));
+                lang().get("editor.components_count", "count", getConfigListSize("components")), lang().get("editor.click_edit"), "edit_components"));
         inventory.setItem(20, createFieldItem(Material.GOLD_NUGGET, "editor_attributes", lang().get("editor.attributes"),
-                "&7" + getConfigSectionSize("attributes") + " attribute(s)", "&7Click to edit", "edit_attributes"));
+                lang().get("editor.attributes_count", "count", getConfigSectionSize("attributes")), lang().get("editor.click_edit"), "edit_attributes"));
         inventory.setItem(21, createFieldItem(Material.IRON_NUGGET, "editor_vanilla_attributes", lang().get("editor.vanilla_attributes"),
-                "&7" + getConfigSectionSize("vanilla_attributes") + " attribute(s)", "&7Click to edit", "edit_vanilla_attributes"));
+                lang().get("editor.attributes_count", "count", getConfigSectionSize("vanilla_attributes")), lang().get("editor.click_edit"), "edit_vanilla_attributes"));
         inventory.setItem(23, createFieldItem(Material.ENCHANTED_BOOK, "editor_max_engravings", lang().get("editor.max_engravings"),
-                "&7Current: &f" + getConfigInt("max_engravings", 1),
-                "&7Click to edit", "edit_max_engravings"));
+                lang().get("editor.current_value", "value", getConfigInt("max_engravings", 1)),
+                lang().get("editor.click_edit"), "edit_max_engravings"));
         inventory.setItem(24, createFieldItem(Material.PAPER, "editor_spell_id", lang().get("editor.spell_id"),
-                "&7Current: &f" + getConfigString("spell_id", "none"),
-                "&7Click to edit", "edit_spell_id"));
+                lang().get("editor.current_value", "value", getConfigString("spell_id", "none")),
+                lang().get("editor.click_edit"), "edit_spell_id"));
         inventory.setItem(25, createFieldItem(Material.REDSTONE, "editor_triggers", lang().get("editor.triggers"),
-                "&7" + getConfigListSize("triggers") + " trigger(s)", "&7Click to edit", "edit_triggers"));
+                lang().get("editor.triggers_count", "count", getConfigListSize("triggers")), lang().get("editor.click_edit"), "edit_triggers"));
 
         inventory.setItem(28, createFieldItem(Material.CRAFTING_TABLE, "editor_recipe_shape", lang().get("editor.recipe_shape"),
-                "&7Configure the crafting grid", "&7Click to edit", "edit_recipe_shape"));
+                lang().get("editor.configure_shape_grid"), lang().get("editor.click_edit"), "edit_recipe_shape"));
         inventory.setItem(29, createFieldItem(Material.HOPPER, "editor_recipe_ingredients", lang().get("editor.recipe_ingredients"),
-                "&7Configure ingredient materials", "&7Click to edit", "edit_recipe_ingredients"));
+                lang().get("editor.configure_ingredients"), lang().get("editor.click_edit"), "edit_recipe_ingredients"));
         inventory.setItem(30, createFieldItem(Material.BOOK, "editor_recipe_requirements", lang().get("editor.recipe_requirements"),
-                "&7" + getRecipeRequirementsCount() + " requirement(s)", "&7Click to edit", "edit_requirements"));
+                lang().get("editor.requirements_count", "count", getRecipeRequirementsCount()), lang().get("editor.click_edit"), "edit_requirements"));
 
         inventory.setItem(SAVE_SLOT, createSaveItem());
         inventory.setItem(40, createActionItem(Material.YELLOW_DYE, "editor_reload", lang().get("editor.reload"),
-                "&7Discard changes and reload from file", "", "reload"));
+                lang().get("editor.reload_lore"), "", "reload"));
         inventory.setItem(41, createActionItem(Material.BARRIER, "back_button", lang().get("common.back"),
-                "&7Return to item list", "", "back"));
+                lang().get("editor.back_to_items_lore"), "", "back"));
         inventory.setItem(43, createActionItem(Material.EMERALD, "editor_get_item", lang().get("editor.get_item"),
-                "&7Get a copy of this item", "", "get_item"));
+                lang().get("editor.get_item_lore"), "", "get_item"));
     }
 
     private ItemStack createUnbreakableField() {
         return createFieldItem(Material.SHIELD, "editor_unbreakable", lang().get("editor.unbreakable"),
-                "&7Current: &f" + getConfigBool("unbreakable", false),
-                "&7Click to toggle", "toggle_unbreakable");
+                lang().get("editor.current_value", "value", getConfigBool("unbreakable", false)),
+                lang().get("editor.click_toggle"), "toggle_unbreakable");
     }
 
     private ItemStack createHideAttributesField() {
         return createFieldItem(Material.ENDER_EYE, "editor_hide_attributes", lang().get("editor.hide_attributes"),
-                "&7Current: &f" + getConfigBool("hide_attributes", true),
-                "&7Click to toggle", "toggle_hide_attributes");
+                lang().get("editor.current_value", "value", getConfigBool("hide_attributes", true)),
+                lang().get("editor.click_toggle"), "toggle_hide_attributes");
     }
 
     private ItemStack createSaveItem() {
         return createActionItem(Material.LIME_DYE, "editor_save", lang().get("editor.save"),
-                "&7Save changes to config file",
-                needsSave ? "&eYou have unsaved changes!" : "", "save");
+                lang().get("editor.save_lore"),
+                needsSave ? lang().get("recipes.edit.save_unsaved") : "", "save");
     }
 
     private ItemStack createPreviewItem() {
@@ -192,17 +195,17 @@ public class ItemDetailMenu extends Menu {
         if (slot == 41) { handleBack(); return true; }
         if (slot == 43) { handleGetItem(); return true; }
 
-        if (slot == 10) { promptChat("edit_display_name", "Enter new display name (& color codes supported):"); return true; }
+        if (slot == 10) { promptChat("edit_display_name", lang().get("editor.prompt_display_name")); return true; }
         if (slot == 11) { new LoreSubMenu(viewer, this).open(); return true; }
-        if (slot == 12) { promptChat("edit_material", "Enter new material name (e.g. STICK, DIAMOND_SWORD):"); return true; }
-        if (slot == 13) { promptChat("edit_dye_color", "Enter hex color code (e.g. FFCC88) or 'none' to remove:"); return true; }
-        if (slot == 14) { promptChat("edit_cmd", "Enter custom model data number (or 0 for none):"); return true; }
+        if (slot == 12) { promptChat("edit_material", lang().get("editor.prompt_material")); return true; }
+        if (slot == 13) { promptChat("edit_dye_color", lang().get("editor.prompt_dye_color")); return true; }
+        if (slot == 14) { promptChat("edit_cmd", lang().get("editor.prompt_custom_model_data")); return true; }
         if (slot == 19) { new ComponentsSubMenu(viewer, this).open(); return true; }
         if (slot == 20) { new AttributesSubMenu(viewer, this, "attributes").open(); return true; }
         if (slot == 21) { new AttributesSubMenu(viewer, this, "vanilla_attributes").open(); return true; }
-        if (slot == 23) { promptChat("edit_max_engravings", "Enter max engravings number:"); return true; }
-        if (slot == 24) { promptChat("edit_spell_id", "Enter spell ID (or 'none' to remove):"); return true; }
-        if (slot == 25) { viewer.sendMessage(ColorFormat.format("&cTriggers editing is not yet implemented in the GUI.")); return true; }
+        if (slot == 23) { promptChat("edit_max_engravings", lang().get("editor.prompt_max_engravings")); return true; }
+        if (slot == 24) { promptChat("edit_spell_id", lang().get("editor.prompt_spell_id")); return true; }
+        if (slot == 25) { viewer.sendMessage(lang().get("editor.triggers_not_implemented")); return true; }
         if (slot == 28) { new RecipeSubMenu(viewer, this).open(); return true; }
         if (slot == 29) { new RecipeSubMenu(viewer, this).open(); return true; }
         if (slot == 30) { new RequirementsSubMenu(viewer, this).open(); return true; }
@@ -211,8 +214,12 @@ public class ItemDetailMenu extends Menu {
     }
 
     private void promptChat(String action, String message) {
+        if (!mayEdit()) {
+            viewer.sendMessage(lang().get("commands.no_permission"));
+            return;
+        }
         if (session == null) {
-            viewer.sendMessage(ColorFormat.format("&cError: No editing session found."));
+            viewer.sendMessage(lang().get("editor.no_session"));
             return;
         }
         viewer.closeInventory();
@@ -242,12 +249,26 @@ public class ItemDetailMenu extends Menu {
         this.needsSave = true;
     }
 
+    AlkatrazRecipe sourceRecipe() { return sourceRecipe; }
+
+    /** Entry gates are the editor command, or recipe-edit when opened from a recipe. */
+    boolean mayEdit() {
+        if (Permission.hasPermission(viewer, Permission.COMMAND_EDITOR)) return true;
+        return sourceRecipe != null
+                && RecipesPermissions.canEdit(viewer, RecipeCategory.of(sourceRecipe.getType()));
+    }
+
     private void handleSave() {
-        session.save();
+        if (!mayEdit()) {
+            viewer.sendMessage(lang().get("commands.no_permission"));
+            return;
+        }
+        if (!session.save()) return;
         needsSave = false;
-        viewer.sendMessage(ColorFormat.format("&aSaved changes to &f" + defKey + "&a."));
+        viewer.sendMessage(lang().get("editor.saved", "key", defKey));
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.0f);
         MagicItemBootstrap.reload();
+        AlkatrazCommand.refreshStaticCompletions();
         // Reopen with the fresh definition for this viewer only; a full
         // "alkatraz reload" would close every menu (including this one).
         var fresh = MagicItemRegistries.ITEM_DEFINITIONS.get(definition.getKey());
@@ -261,7 +282,7 @@ public class ItemDetailMenu extends Menu {
     private void handleReload() {
         session.reload();
         needsSave = false;
-        viewer.sendMessage(ColorFormat.format("&eReloaded &f" + defKey + " &efrom file."));
+        viewer.sendMessage(lang().get("editor.reloaded", "key", defKey));
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_STONE_BUTTON_CLICK_ON, 1.0f, 1.0f);
         refresh();
     }
@@ -282,12 +303,16 @@ public class ItemDetailMenu extends Menu {
     }
 
     private void handleGetItem() {
+        if (!mayEdit()) {
+            viewer.sendMessage(lang().get("commands.no_permission"));
+            return;
+        }
         MagicItemInstance instance = MagicItemInstance.createDefault(definition.getKey());
         ItemStack stack = MagicItemStack.create(definition, instance);
         viewer.getInventory().addItem(stack)
                 .values().forEach(leftover ->
                         viewer.getWorld().dropItemNaturally(viewer.getLocation(), leftover));
-        viewer.sendMessage(ColorFormat.format("&aGiven you a copy of &f" + defKey + "&a."));
+        viewer.sendMessage(lang().get("editor.given_item", "key", defKey));
         viewer.playSound(viewer.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.0f);
     }
 

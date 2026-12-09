@@ -7,7 +7,6 @@ import me.nagasonic.alkatraz.playerdata.SpellHotbarManager;
 import me.nagasonic.alkatraz.playerdata.profiles.ProfileManager;
 import me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile;
 import me.nagasonic.alkatraz.spells.Spell;
-import me.nagasonic.alkatraz.spells.SpellCastValidator;
 import me.nagasonic.alkatraz.spells.SpellRegistry;
 import me.nagasonic.alkatraz.util.WandUtils;
 import org.bukkit.Bukkit;
@@ -270,7 +269,12 @@ public class CastEventListener implements Listener {
 
     @EventHandler
     private void onWorldChange(PlayerChangedWorldEvent e) {
-        WandComponentHandler.resetCastCode(e.getPlayer().getUniqueId());
+        Player p = e.getPlayer();
+        MagicProfile data = ProfileManager.getProfile(p.getUniqueId(), MagicProfile.class);
+        if (data != null && data.isCasting() && data.getCastingSpell() != null) {
+            data.getCastingSpell().cancelCastByPlayer(p);
+        }
+        WandComponentHandler.resetCastCode(p.getUniqueId());
     }
 
     @EventHandler
@@ -388,9 +392,7 @@ public class CastEventListener implements Listener {
         if (spellId == null) return;
         Spell spell = SpellRegistry.getSpell(spellId);
         if (spell == null) return;
-        if (SpellCastValidator.canCast(p, wand, spell)){
-            spell.cast(p, wand);
-        }
+        spell.cast(p, wand);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -416,9 +418,7 @@ public class CastEventListener implements Listener {
         if (spellId == null) return;
         Spell spell = SpellRegistry.getSpell(spellId);
         if (spell == null) return;
-        if (SpellCastValidator.canCast(p, wand, spell)){
-            spell.cast(p, wand);
-        }
+        spell.cast(p, wand);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

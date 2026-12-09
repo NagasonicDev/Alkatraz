@@ -22,7 +22,7 @@ public class EditorChatHandler implements Listener {
 
     public static void prompt(Player player, String message, ItemDetailMenu menu) {
         prompt(player, message, menu, () -> {
-            ItemDetailMenu detail = new ItemDetailMenu(player, menu.definition, menu.defKey);
+            ItemDetailMenu detail = new ItemDetailMenu(player, menu.definition, menu.defKey, menu.sourceRecipe());
             detail.markNeedsSave();
             detail.open();
         });
@@ -37,7 +37,9 @@ public class EditorChatHandler implements Listener {
         if (session != null) {
             callbacks.put(player.getUniqueId(), (p, msg) -> {
                 awaitingInput.remove(p.getUniqueId());
-                if (msg.equalsIgnoreCase("cancel")) {
+                if (!menu.mayEdit()) {
+                    p.sendMessage(lang().get("commands.no_permission"));
+                } else if (msg.equalsIgnoreCase("cancel")) {
                     p.sendMessage(lang().get("editor.chat_cancelled"));
                 } else {
                     String action = session.pendingChatAction();

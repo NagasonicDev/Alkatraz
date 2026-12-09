@@ -7,6 +7,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.inventory.AnvilInventory;
 import org.bukkit.inventory.Inventory;
@@ -27,14 +28,44 @@ public final class ImbueAnvilListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onAnvilClick(InventoryClickEvent event) {
-        if (!(event.getInventory() instanceof AnvilInventory)) return;
+        if (!(event.getInventory() instanceof AnvilInventory inventory)) return;
         int rawSlot = event.getRawSlot();
         if (rawSlot == 2) return;
         if (rawSlot == 0) {
             handleBaseSlotClick(event);
+        } else if (rawSlot == 1) {
+            // Unhandled click types (double-click, drop, middle, ...) on the addition
+            // slot are cancelled when an imbued stack is involved, mirroring slot 0.
+            switch (event.getClick()) {
+                case LEFT, RIGHT, SHIFT_LEFT, SHIFT_RIGHT, NUMBER_KEY -> { }
+                default -> {
+                    if (ImbueManager.isImbued(inventory.getItem(1)) || ImbueManager.isImbued(event.getCursor())) {
+                        event.setCancelled(true);
+                    }
+                }
+            }
         } else if (rawSlot >= 3) {
             handlePlayerAreaClick(event);
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onAnvilDrag(InventoryDragEvent event) {
+        if (!(event.getInventory() instanceof AnvilInventory inventory)) return;
+        boolean touchesImbuedSlots = false;
+        for (int slot : event.getRawSlots()) {
+            if (slot == 0 || slot == 1) { touchesImbuedSlots = true; break; }
+        }
+        if (!touchesImbuedSlots) return;
+        boolean imbuedInvolved = ImbueManager.isImbued(event.getCursor())
+                || ImbueManager.isImbued(inventory.getItem(0))
+                || ImbueManager.isImbued(inventory.getItem(1));
+        if (!imbuedInvolved) {
+            for (ItemStack placed : event.getNewItems().values()) {
+                if (ImbueManager.isImbued(placed)) { imbuedInvolved = true; break; }
+            }
+        }
+        if (imbuedInvolved) event.setCancelled(true);
     }
 
     @EventHandler
@@ -92,7 +123,11 @@ public final class ImbueAnvilListener implements Listener {
                 inventory.setItem(0, hotbarImbued ? ImbueManager.toClean(hotbarItem) : hotbarItem);
                 bottom.setItem(hotbarSlot, baseImbued ? ImbueManager.toWrapped(base) : base);
             }
-            default -> { }
+            default -> {
+                if (ImbueManager.isImbued(base) || ImbueManager.isImbued(event.getCursor())) {
+                    event.setCancelled(true);
+                }
+            }
         }
     }
 

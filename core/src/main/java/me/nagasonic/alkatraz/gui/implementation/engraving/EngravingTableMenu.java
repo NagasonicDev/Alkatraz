@@ -309,12 +309,28 @@ public class EngravingTableMenu extends Menu {
         List<Engraving> engravings = targetInstance.engravings();
         if (index < 0 || index >= engravings.size()) return;
 
+        // Re-find the live stack: targetStack may be stale after a bottom-inventory drag.
+        int liveSlot = MagicItemStack.findLiveSlot(viewer, targetStack);
+        if (liveSlot < 0) {
+            viewer.sendMessage(lang().get("engraving.target_missing"));
+            return;
+        }
+
         Engraving removed = engravings.get(index);
 
         List<Engraving> updated = new ArrayList<>(engravings);
         updated.remove(index);
         targetInstance.setEngravings(updated);
-        MagicItemStack.writeInstance(targetStack, targetInstance);
+        ItemStack live = viewer.getInventory().getItem(liveSlot);
+        MagicItemStack.writeInstance(live, targetInstance);
+        viewer.getInventory().setItem(liveSlot, live);
+        this.targetStack = live;
+
+        MagicItemRegistries.ENGRAVING_DEFINITIONS.get(removed.engravingKey()).ifPresent(def -> {
+            ItemStack rune = MagicItemStack.createEngravingItem(def);
+            viewer.getInventory().addItem(rune).values().forEach(leftover ->
+                    viewer.getWorld().dropItemNaturally(viewer.getLocation(), leftover));
+        });
 
         viewer.sendMessage(lang().get("engraving.unequipped", "value", removed.engravingKey().getKey()));
         viewer.playSound(viewer.getLocation(), Sound.ENTITY_ITEM_BREAK, 1.0f, 1.0f);
@@ -350,13 +366,10 @@ public class EngravingTableMenu extends Menu {
             return false;
         }
 
-        // Verify the target item is still in the player's inventory before spending anything.
-        boolean targetPresent = false;
-        for (ItemStack invItem : viewer.getInventory().getContents()) {
-            // getContents() returns fresh wrappers, so identity never matches.
-            if (invItem != null && invItem.isSimilar(session.targetStack())) { targetPresent = true; break; }
-        }
-        if (!targetPresent) {
+        // Verify the target item is still in the player's inventory before spending anything,
+        // and capture its live slot so the write below lands on the live stack, not a stale ref.
+        int liveSlot = MagicItemStack.findLiveSlot(viewer, session.targetStack());
+        if (liveSlot < 0) {
             viewer.sendMessage(lang().get("engraving.target_missing"));
             return false;
         }
@@ -395,7 +408,8 @@ public class EngravingTableMenu extends Menu {
         if (ThreadLocalRandom.current().nextDouble() >= SUCCESS_CHANCE) {
             viewer.sendMessage(lang().get("engraving.failed"));
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
-            ItemStack stack = session.targetStack();
+            ItemStack liveFail = viewer.getInventory().getItem(liveSlot);
+            ItemStack stack = liveFail != null ? liveFail : session.targetStack();
             MagicItemInstance instance = session.targetInstance();
             ItemDefinition definition = session.targetDefinition();
             EngravingSession.remove(viewer.getUniqueId());
@@ -404,7 +418,9 @@ public class EngravingTableMenu extends Menu {
         }
 
         session.targetInstance().addEngraving(engraving);
-        MagicItemStack.writeInstance(session.targetStack(), session.targetInstance());
+        ItemStack liveTarget = viewer.getInventory().getItem(liveSlot);
+        MagicItemStack.writeInstance(liveTarget, session.targetInstance());
+        viewer.getInventory().setItem(liveSlot, liveTarget);
 
         viewer.sendMessage(lang().get("engraving.installed",
                 "engraving", session.selectedEngravingKey().getKey(),
@@ -412,7 +428,7 @@ public class EngravingTableMenu extends Menu {
         viewer.sendMessage(lang().get("engraving.mana_used", "cost", manaCost));
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.0f);
 
-        ItemStack stack = session.targetStack();
+        ItemStack stack = liveTarget != null ? liveTarget : session.targetStack();
         MagicItemInstance instance = session.targetInstance();
         ItemDefinition definition = session.targetDefinition();
         EngravingSession.remove(viewer.getUniqueId());

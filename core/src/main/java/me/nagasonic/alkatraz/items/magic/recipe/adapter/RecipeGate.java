@@ -3,8 +3,10 @@ package me.nagasonic.alkatraz.items.magic.recipe.adapter;
 import me.nagasonic.alkatraz.api.configuration.requirement.Requirement;
 import me.nagasonic.alkatraz.configuration.requirement.RequirementFactory;
 import me.nagasonic.alkatraz.items.magic.recipe.AlkatrazRecipe;
+import me.nagasonic.alkatraz.items.magic.itemstack.MagicItemStack;
 import me.nagasonic.alkatraz.items.magic.recipe.unlock.UnlockManager;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,6 +24,25 @@ public final class RecipeGate {
     private static final Map<String, Requirement> PERMISSION_CACHE = new ConcurrentHashMap<>();
 
     private RecipeGate() {}
+
+    /** Take-time gate decision: deny only when a known alkatraz recipe exists and the gate fails. */
+    public static boolean denyTake(boolean recipeKnown, boolean allowed) {
+        return recipeKnown && !allowed;
+    }
+
+    /**
+     * Fresh-UUID clone for non-stackable magic results (mirrors the custom shaped path and /give).
+     * One ItemStack can carry only one UUID, so an amount&gt;1 result keeps a single stamped UUID for
+     * the whole stack, exactly like {@code MagicItemCraftListener}. Returns null when not applicable.
+     */
+    public static ItemStack stampFreshResult(ItemStack result) {
+        if (result == null || result.getType().isAir() || !MagicItemStack.isNonStackable(result)) {
+            return null;
+        }
+        ItemStack copy = result.clone();
+        MagicItemStack.refreshUniqueUuid(copy);
+        return copy;
+    }
 
     public static boolean canCraft(Player player, AlkatrazRecipe recipe) {
         List<Requirement> requirements = recipe.getRequirements();

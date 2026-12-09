@@ -5,8 +5,10 @@ import me.nagasonic.alkatraz.api.magic.registry.MagicKeys;
 import me.nagasonic.alkatraz.gui.ItemBuilder;
 import me.nagasonic.alkatraz.gui.Menu;
 import me.nagasonic.alkatraz.items.magic.recipe.AlkatrazRecipe;
+import me.nagasonic.alkatraz.items.magic.recipe.RecipeLoader;
 import me.nagasonic.alkatraz.items.magic.recipe.RecipeRegistry;
 import me.nagasonic.alkatraz.items.magic.recipe.RecipeType;
+import me.nagasonic.alkatraz.items.magic.recipe.unlock.UnlockManager;
 import me.nagasonic.alkatraz.util.ColorFormat;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -21,7 +23,10 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class RecipeCreateMenu extends Menu {
 
@@ -36,6 +41,9 @@ public class RecipeCreateMenu extends Menu {
     private String recipeKey;
     private boolean resultOwned;
     private boolean suppressCleanup;
+
+    /** Owned result items held outside the menu instance, so quit/disable/reload during the key prompt can return them. */
+    private static final Map<UUID, ItemStack> STAGED_RESULTS = new ConcurrentHashMap<>();
 
     private final AlkatrazRecipe source; // null = create; non-null = duplicate
 
@@ -53,6 +61,31 @@ public class RecipeCreateMenu extends Menu {
 
     private static me.nagasonic.alkatraz.lang.LangManager lang() {
         return Alkatraz.getLangManager();
+    }
+
+    private void syncStagedResult() {
+        if (resultOwned && result != null) {
+            STAGED_RESULTS.put(viewer.getUniqueId(), result.clone());
+        } else {
+            STAGED_RESULTS.remove(viewer.getUniqueId());
+        }
+    }
+
+    public static void returnStagedResult(Player player) {
+        ItemStack staged = STAGED_RESULTS.remove(player.getUniqueId());
+        if (staged != null) {
+            player.getInventory().addItem(staged.clone())
+                    .values().forEach(leftover ->
+                            player.getWorld().dropItemNaturally(player.getLocation(), leftover));
+        }
+    }
+
+    public static void clearStagedResult(UUID playerId) {
+        STAGED_RESULTS.remove(playerId);
+    }
+
+    public static void clearAllStagedResults() {
+        STAGED_RESULTS.clear();
     }
 
     @Override
@@ -121,12 +154,14 @@ public class RecipeCreateMenu extends Menu {
                     ItemStack remaining = cursor.clone();
                     remaining.setAmount(cursor.getAmount() - 1);
                     viewer.setItemOnCursor(remaining.getAmount() > 0 ? remaining : null);
+                    syncStagedResult();
                     refresh();
                 }
             } else if (action == InventoryAction.PICKUP_HALF || action == InventoryAction.COLLECT_TO_CURSOR) {
                 returnResultItem(result);
                 result = null;
                 resultOwned = false;
+                syncStagedResult();
                 refresh();
             }
             return true;
@@ -139,6 +174,11 @@ public class RecipeCreateMenu extends Menu {
                     suppressCleanup = true;
                     viewer.closeInventory();
                     RecipeChatHandler.prompt(viewer, lang().get("recipes.create.key_prompt"), (p, value) -> {
+                        if (!RecipesPermissions.canCreate(p)) {
+                            p.sendMessage(lang().get("recipes.no_perm_create"));
+                            open();
+                            return;
+                        }
                         if (value.equalsIgnoreCase("cancel")) {
                             p.sendMessage(lang().get("recipes.edit.chat_cancelled"));
                             open();
@@ -214,6 +254,7 @@ public class RecipeCreateMenu extends Menu {
         ItemStack remaining = dragged.clone();
         remaining.setAmount(dragged.getAmount() - 1);
         viewer.setItemOnCursor(remaining.getAmount() > 0 ? remaining : null);
+        syncStagedResult();
     }
 
     private void returnResultItem(ItemStack old) {
@@ -240,11 +281,16 @@ public class RecipeCreateMenu extends Menu {
             result = null;
             resultOwned = false;
         }
+        syncStagedResult();
     }
 
     private void handleContinue() {
+        if (!RecipesPermissions.canCreate(viewer)) {
+            viewer.sendMessage(lang().get("recipes.no_perm_create"));
+            return;
+        }
         if (result == null) {
-            viewer.sendMessage(ColorFormat.format("&cDrag an item into the result slot first."));
+            viewer.sendMessage(lang().get("recipes.create.result_required"));
             return;
         }
         if (recipeKey == null) {
@@ -272,28 +318,40 @@ public class RecipeCreateMenu extends Menu {
                 config.set("cooking_time", sourceConfig.get("cooking_time"));
             }
         }
+        // Validate the built config before writing anything (RecipeEditMenu.validate pattern),
+        // so a failed registration neither leaves an orphan file nor opens a phantom editor.
+        AlkatrazRecipe validated;
+        try {
+            validated = RecipeLoader.load(config);
+        } catch (RuntimeException e) {
+            validated = null;
+        }
+        if (validated == null) {
+            viewer.sendMessage(lang().get("recipes.validation.invalid"));
+            return;
+        }
+        boolean cooking = switch (validated.getType()) {
+            case FURNACE, BLAST_FURNACE, SMOKER, CAMPFIRE -> true;
+            default -> false;
+        };
+        if (cooking && (!validated.getRequirements().isEmpty() || !validated.getPermissions().isEmpty())) {
+            viewer.sendMessage(lang().get("recipes.validation.gated_cooking"));
+            return;
+        }
         try {
             config.save(file);
         } catch (IOException e) {
             Alkatraz.logSevere("Failed to create recipe " + recipeKey + ": " + e.getMessage());
-            viewer.sendMessage(ColorFormat.format("&cFailed to create the recipe file."));
+            viewer.sendMessage(lang().get("recipes.create.failed"));
             return;
         }
-        ItemStack savedResult = result;
         returnResult();
-        RecipeRegistry.reload();
+        RecipeRegistry.register(validated);
+        RecipeRegistry.registerFile(key, "magic/recipes/" + recipeKey + ".yml");
+        RecipeRegistry.registerNativeOne(key);
+        UnlockManager.invalidateLockableKeys();
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_ANVIL_USE, 1.0f, 1.0f);
         viewer.sendMessage(lang().get(source != null ? "recipes.duplicated" : "recipes.created", "key", key.toString()));
-        AlkatrazRecipe created = RecipeRegistry.get(key);
-        if (created != null) {
-            new RecipeEditMenu(viewer, created).open();
-        } else {
-            new RecipeEditMenu(viewer, AlkatrazRecipe.builder()
-                    .key(key)
-                    .type(type)
-                    .result(savedResult)
-                    .resultAmount(savedResult.getAmount())
-                    .build()).open();
-        }
+        new RecipeEditMenu(viewer, validated).open();
     }
 }

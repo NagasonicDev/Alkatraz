@@ -80,7 +80,7 @@ public class RecipeShapeSubMenu extends Menu {
         ItemMeta meta = display.getItemMeta();
         if (meta != null) {
             List<String> lore = new ArrayList<>();
-            lore.add(ColorFormat.format("&cRight-click to clear"));
+            lore.add(ColorFormat.format(lang().get("recipes.edit.right_click_clear")));
             meta.setLore(lore);
             display.setItemMeta(meta);
         }
@@ -172,6 +172,7 @@ public class RecipeShapeSubMenu extends Menu {
         ItemStack placed = stack.clone();
         placed.setAmount(1);
         placedStacks.add(placed);
+        parent.session().trackPlacedItem(placed);
         refresh();
     }
 
@@ -199,6 +200,7 @@ public class RecipeShapeSubMenu extends Menu {
         placedThisSession.remove(index);
         ItemStack returned = index < placedStacks.size() ? placedStacks.remove(index) : null;
         if (returned == null) return;
+        parent.session().untrackPlacedItem(returned);
         viewer.getInventory().addItem(returned.clone()).values().forEach(leftover ->
                 viewer.getWorld().dropItemNaturally(viewer.getLocation(), leftover));
     }
@@ -228,7 +230,7 @@ public class RecipeShapeSubMenu extends Menu {
 
     @Override
     public void onClose() {
-        if (Menu.isClearingActiveMenus()) return;
+        if (Menu.isClearingActiveMenus() || !viewer.isOnline()) return;
         parent.open();
     }
 }

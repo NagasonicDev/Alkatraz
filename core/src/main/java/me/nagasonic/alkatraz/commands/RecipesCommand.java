@@ -5,6 +5,7 @@ import me.nagasonic.alkatraz.api.magic.registry.MagicKeys;
 import me.nagasonic.alkatraz.api.dom.Permission;
 import me.nagasonic.alkatraz.gui.implementation.recipe.RecipeCategoryMenu;
 import me.nagasonic.alkatraz.gui.implementation.recipe.RecipesPermissions;
+import me.nagasonic.alkatraz.items.magic.recipe.AlkatrazRecipe;
 import me.nagasonic.alkatraz.items.magic.recipe.RecipeRegistry;
 import me.nagasonic.alkatraz.items.magic.recipe.unlock.UnlockManager;
 import me.nagasonic.alkatraz.lang.LangManager;
@@ -82,6 +83,11 @@ public class RecipesCommand implements CommandExecutor, TabCompleter {
             }
             UnlockManager.unlock(target, key.toString());
         } else {
+            AlkatrazRecipe recipe = RecipeRegistry.get(key);
+            if (recipe != null && recipe.getRequirements().isEmpty()) {
+                sender.sendMessage(lang().get("recipes.commands.lock_no_requirements", "id", key.getKey()));
+                return;
+            }
             UnlockManager.lock(target, key.toString());
         }
         sender.sendMessage(lang().get(successKey, "id", key.getKey(), "player", target.getName()));

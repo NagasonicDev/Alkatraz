@@ -13,7 +13,6 @@ import me.nagasonic.alkatraz.playerdata.SpellHotbarManager;
 import me.nagasonic.alkatraz.playerdata.profiles.ProfileManager;
 import me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile;
 import me.nagasonic.alkatraz.spells.Spell;
-import me.nagasonic.alkatraz.spells.SpellCastValidator;
 import me.nagasonic.alkatraz.spells.SpellRegistry;
 import me.nagasonic.alkatraz.util.Utils;
 import me.nagasonic.alkatraz.util.WandUtils;
@@ -184,8 +183,9 @@ public class WandComponentHandler implements ComponentHandler {
             return;
         }
         
-        // Cancel right-click events for wands
-        if (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK) {
+        // Cancel click-code typing clicks for wands (right-click, and left-click which appends L)
+        if (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK
+                || event.getAction() == Action.LEFT_CLICK_AIR || event.getAction() == Action.LEFT_CLICK_BLOCK) {
             event.setCancelled(true);
         }
         
@@ -302,16 +302,10 @@ public class WandComponentHandler implements ComponentHandler {
             if (Alkatraz.isLoggable(VerbosityLevel.VERY_HIGH)) {
                 Alkatraz.logVeryHigh("Cast attempt: " + spell.getId() + " by " + player.getName());
             }
-            if (SpellCastValidator.canCast(player, wand, spell)) {
-                if (Alkatraz.isLoggable(VerbosityLevel.VERY_HIGH)) {
-                    Alkatraz.logVeryHigh("Cast validated, executing: " + spell.getId());
-                }
-                spell.cast(player, wand);
-            } else {
-                if (Alkatraz.isLoggable(VerbosityLevel.HIGH)) {
-                    Alkatraz.logHigh("Cast validation failed for " + (spell != null ? spell.getId() : "null") + " by " + player.getName());
-                }
+            if (Alkatraz.isLoggable(VerbosityLevel.VERY_HIGH)) {
+                Alkatraz.logVeryHigh("Cast validated, executing: " + spell.getId());
             }
+            spell.cast(player, wand);
         } else {
             Utils.sendActionBar(player, Alkatraz.getLangManager().get("spells.cast.unknown_code")
                     + " " + message("cast.buffer_cleared", "Spell buffer cleared."));

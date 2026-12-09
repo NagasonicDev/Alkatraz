@@ -157,6 +157,7 @@ public class RecipeCraftListener implements Listener {
             event.getInventory().setResult(null);
             return;
         }
+        result.setAmount(1);
         event.getInventory().setResult(result);
     }
 

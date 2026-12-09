@@ -67,13 +67,17 @@ public class RecipeDeleteConfirmMenu extends Menu {
         if (clicked == null || clicked.getType() == Material.AIR) return true;
         String action = getStringData(clicked, "action");
         if ("confirm".equals(action)) {
+            if (!RecipesPermissions.canDelete(viewer)) {
+                viewer.sendMessage(lang().get("recipes.no_perm_delete"));
+                return true;
+            }
             File file = RecipeRegistry.fileOf(recipe.getKey());
             if (file != null && !file.delete()) {
                 viewer.sendMessage(ColorFormat.format("&cFailed to delete the recipe file."));
                 return true;
             }
             RecipeEditorSession.remove(viewer.getUniqueId());
-            RecipeRegistry.reload();
+            RecipeRegistry.unregister(recipe.getKey());
             UnlockManager.invalidateAll();
             viewer.sendMessage(lang().get("recipes.deleted", "key", recipe.getKey().toString()));
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_ITEM_BREAK, 1.0f, 1.0f);

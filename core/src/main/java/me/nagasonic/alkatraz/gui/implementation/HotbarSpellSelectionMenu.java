@@ -180,10 +180,12 @@ public class HotbarSpellSelectionMenu extends PagedMenu<Spell> {
 
         ItemBuilder builder = ItemBuilder.of(SpellGuiItems.create(spell))
                 .name(canAssign ? "&f" + spell.getDisplayName() : "&7" + spell.getDisplayName())
-                .lore("&7" + spell.getElement().getName() + "  &eCircle " + spell.getRequiredCircleLevel(),
-                      "&bMana Cost: &f" + spell.getCost(),
-                      "&bCast Time: &f" + spell.getCastTime() + "s",
-                      "&bCooldown:  &f" + spell.getCooldown() + "s",
+                .lore(lang().get("hotbar.item_summary",
+                              "element", spell.getElement().getName(),
+                              "circle", String.valueOf(spell.getRequiredCircleLevel())),
+                      lang().get("hotbar.item_mana_cost", "cost", String.valueOf(spell.getCost())),
+                      lang().get("hotbar.item_cast_time", "cast_time", String.valueOf(spell.getCastTime())),
+                      lang().get("hotbar.item_cooldown", "cooldown", String.valueOf(spell.getCooldown())),
                       "");
 
         if (alreadyAssigned) {
@@ -205,7 +207,7 @@ public class HotbarSpellSelectionMenu extends PagedMenu<Spell> {
 
         if (!canAssign) {
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_VILLAGER_NO, 1f, 1f);
-            viewer.sendMessage(ColorFormat.format("&cThat spell is already assigned to a slot."));
+            viewer.sendMessage(ColorFormat.format(lang().get("hotbar.already_assigned_chat")));
             return;
         }
 
@@ -246,9 +248,8 @@ public class HotbarSpellSelectionMenu extends PagedMenu<Spell> {
         profile.setHotbarSpell(focusedSlotIndex, spell.getId());
 
         viewer.playSound(viewer.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
-        viewer.sendMessage(ColorFormat.format(
-                "&aAssigned &f" + spell.getDisplayName()
-                + " &ato Slot " + (focusedSlotIndex + 1) + "."));
+        viewer.sendMessage(ColorFormat.format(lang().get("hotbar.assigned_message",
+                "spell", spell.getDisplayName(), "slot", String.valueOf(focusedSlotIndex + 1))));
 
         // Advance focus to the next empty slot
         advanceFocus(profile);

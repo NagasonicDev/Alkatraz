@@ -42,18 +42,56 @@ public class SmithingCraftingAdapter implements CraftingTypeAdapter {
     @Override
     public void onSmith(PrepareSmithingEvent event) {
         Player player = event.getView().getPlayer() instanceof Player p ? p : null;
-        ItemStack result = event.getResult();
-        if (result == null) return;
-        Set<NamespacedKey> keys = RecipeRegistry.getByOutputMaterial(result.getType());
-        if (keys.isEmpty()) return;
-        for (NamespacedKey key : keys) {
-            AlkatrazRecipe recipe = RecipeRegistry.get(key);
-            if (recipe == null || recipe.getType() != RecipeType.SMITHING) continue;
-            if (!result.isSimilar(recipe.getResult())) continue;
-            if (!RecipeGate.canCraft(player, recipe)) {
-                event.setResult(null);
-            }
+        if (event.getResult() == null) return;
+        org.bukkit.inventory.SmithingInventory inventory = event.getInventory();
+        // Pre-1.20 smithing: slot0=base, slot1=addition. 1.20+: slot0=template, slot1=base, slot2=addition.
+        int baseSlot = inventory.getSize() >= 4 ? 1 : 0;
+        ItemStack base = inventory.getItem(baseSlot);
+        ItemStack addition = inventory.getItem(baseSlot + 1);
+        if (base == null || addition == null) return;
+        AlkatrazRecipe recipe = findRecipe(base, addition);
+        if (recipe == null) return;
+        if (!RecipeGate.canCraft(player, recipe)) {
+            event.setResult(null);
             return;
         }
+        ItemStack stamped = RecipeGate.stampFreshResult(event.getResult());
+        if (stamped != null) {
+            event.setResult(stamped);
+        }
+    }
+
+    @Override
+    public void onResultClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (!(event.getInventory() instanceof org.bukkit.inventory.SmithingInventory inventory)) return;
+        Player player = event.getView().getPlayer() instanceof Player p ? p : null;
+        int baseSlot = inventory.getSize() >= 4 ? 1 : 0;
+        ItemStack base = inventory.getItem(baseSlot);
+        ItemStack addition = inventory.getItem(baseSlot + 1);
+        if (base == null || addition == null) return;
+        AlkatrazRecipe recipe = findRecipe(base, addition);
+        if (RecipeGate.denyTake(recipe != null, recipe == null || RecipeGate.canCraft(player, recipe))) {
+            event.setCancelled(true);
+            return;
+        }
+        ItemStack stamped = RecipeGate.stampFreshResult(event.getCurrentItem());
+        if (stamped != null) {
+            event.setCurrentItem(stamped);
+        }
+    }
+
+    private AlkatrazRecipe findRecipe(ItemStack base, ItemStack addition) {
+        Set<NamespacedKey> keys = RecipeRegistry.getByStation(RecipeType.SMITHING);
+        if (keys.isEmpty()) return null;
+        for (NamespacedKey key : keys) {
+            AlkatrazRecipe recipe = RecipeRegistry.get(key);
+            if (recipe == null) continue;
+            if (recipe.getBase() != null && recipe.getAddition() != null
+                    && base.isSimilar(recipe.getBase())
+                    && addition.isSimilar(recipe.getAddition())) {
+                return recipe;
+            }
+        }
+        return null;
     }
 }

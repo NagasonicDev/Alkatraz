@@ -184,7 +184,9 @@ public class EquipmentMenu extends Menu {
             return;
         }
 
-        EquipmentStorage.setItem(viewer, slot, item);
+        ItemStack single = item.clone();
+        single.setAmount(1);
+        EquipmentStorage.setItem(viewer, slot, single);
         // Write the decremented stack back explicitly: mutating the ItemStack alone
         // leaves a count-0 stack in the slot for a stack of one.
         int left = item.getAmount() - 1;

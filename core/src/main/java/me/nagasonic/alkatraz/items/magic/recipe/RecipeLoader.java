@@ -47,15 +47,22 @@ public final class RecipeLoader {
     }
 
     public static AlkatrazRecipe load(ConfigurationSection config, NamespacedKey key, ItemStack result) {
+        if (result.getAmount() < 1 || result.getAmount() > 64) {
+            Alkatraz.logWarning("Recipe " + key + " has result amount outside 1-64: " + result.getAmount());
+            return null;
+        }
         String typeStr = config.getString("type", "shaped");
         RecipeType type = parseType(typeStr);
+
+        List<Requirement> requirements = parseRequirements(config, key);
+        if (requirements == null) return null;
 
         AlkatrazRecipe.Builder builder = AlkatrazRecipe.builder()
                 .key(key)
                 .type(type)
                 .result(result)
                 .resultAmount(result.getAmount())
-                .requirements(parseRequirements(config))
+                .requirements(requirements)
                 .permissions(config.getStringList("permissions"))
                 .hiddenWhenLocked(config.getBoolean("hidden_when_locked", false))
                 .overrideVanilla(config.getBoolean("override_vanilla", false))
@@ -75,6 +82,10 @@ public final class RecipeLoader {
                     Alkatraz.logWarning("Empty recipe shape for " + key);
                     return null;
                 }
+                if (shapeLines.size() > 3 || shapeLines.stream().anyMatch(row -> row.length() > 3)) {
+                    Alkatraz.logWarning("Recipe " + key + " shape exceeds 3x3");
+                    return null;
+                }
                 ConfigurationSection ingredientsSection = config.getConfigurationSection("ingredients");
                 if (ingredientsSection == null) {
                     Alkatraz.logWarning("Missing ingredients for recipe " + key);
@@ -87,6 +98,15 @@ public final class RecipeLoader {
                     Ingredient ingredient = parseIngredient(ingredientsSection.get(ingredientKey));
                     if (ingredient != null) {
                         ingredients.put(c, ingredient);
+                    }
+                }
+                for (String row : shapeLines) {
+                    for (int i = 0; i < row.length(); i++) {
+                        char c = row.charAt(i);
+                        if (c != ' ' && !ingredients.containsKey(c)) {
+                            Alkatraz.logWarning("Recipe " + key + " shape char '" + c + "' has no ingredient definition");
+                            return null;
+                        }
                     }
                 }
                 builder.shape(shapeLines.toArray(new String[0])).ingredientMap(ingredients);
@@ -250,23 +270,31 @@ public final class RecipeLoader {
         return Bukkit.getTag("minecraft:item", key, Material.class);
     }
 
-    private static List<Requirement> parseRequirements(ConfigurationSection config) {
+    /** @return the requirements, or null (fail-closed) if any type is unknown: log severe and refuse the recipe. */
+    private static List<Requirement> parseRequirements(ConfigurationSection config, NamespacedKey key) {
         List<Requirement> requirements = new ArrayList<>();
         if (config.isList("requirements")) {
             for (Map<?, ?> reqMap : config.getMapList("requirements")) {
                 ConfigurationSection section = RequirementFactory.toSection(reqMap);
-                if (RequirementFactory.isRegistered(section.getString("type", ""))) {
-                    requirements.add(RequirementFactory.create(null, section));
+                String type = section.getString("type", "");
+                if (!RequirementFactory.isRegistered(type)) {
+                    Alkatraz.logSevere("Recipe " + key + " has unknown requirement type '" + type + "'; recipe not loaded (fail-closed)");
+                    return null;
                 }
+                requirements.add(RequirementFactory.create(null, section));
             }
         } else {
             ConfigurationSection reqSection = config.getConfigurationSection("requirements");
             if (reqSection != null) {
                 for (String reqKey : reqSection.getKeys(false)) {
                     ConfigurationSection singleReq = reqSection.getConfigurationSection(reqKey);
-                    if (singleReq != null && RequirementFactory.isRegistered(singleReq.getString("type", ""))) {
-                        requirements.add(RequirementFactory.create(null, singleReq));
+                    if (singleReq == null) continue;
+                    String type = singleReq.getString("type", "");
+                    if (!RequirementFactory.isRegistered(type)) {
+                        Alkatraz.logSevere("Recipe " + key + " has unknown requirement type '" + type + "'; recipe not loaded (fail-closed)");
+                        return null;
                     }
+                    requirements.add(RequirementFactory.create(null, singleReq));
                 }
             }
         }

@@ -560,6 +560,17 @@ public final class MagicItemTriggerAdapter implements Listener {
         }
     }
 
+    /**
+     * Same sweep as {@link #sweepInventoryClick}: a cancelled drag never reaches
+     * the MONITOR comparison above, so its pre-drag snapshot must be dropped
+     * instead of leaking into the next equip check.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void sweepInventoryDrag(InventoryDragEvent event) {
+        if (!(event.getWhoClicked() instanceof Player player)) return;
+        previousEquipment.remove(player.getUniqueId());
+    }
+
     // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------

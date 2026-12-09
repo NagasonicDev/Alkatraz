@@ -37,6 +37,7 @@ public final class ImbueManager {
     private ImbueManager() {}
 
     public static void initialize() {
+        MATERIAL_TIERS.clear();
         for (Material mat : Material.values()) {
             int tier = determineTier(mat);
             if (tier > 0) {

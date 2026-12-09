@@ -39,9 +39,28 @@ public class AnvilCraftingAdapter implements CraftingTypeAdapter {
         AlkatrazRecipe recipe = findRecipe(base, addition);
         if (recipe == null) return;
         if (RecipeGate.canCraft(player, recipe)) {
-            event.setResult(recipe.getResult().clone());
+            ItemStack stamped = RecipeGate.stampFreshResult(recipe.getResult());
+            event.setResult(stamped != null ? stamped : recipe.getResult().clone());
         } else {
             event.setResult(null);
+        }
+    }
+
+    @Override
+    public void onResultClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (!(event.getInventory() instanceof AnvilInventory inventory)) return;
+        Player player = event.getView().getPlayer() instanceof Player p ? p : null;
+        ItemStack base = inventory.getItem(0);
+        ItemStack addition = inventory.getItem(1);
+        if (base == null || addition == null) return;
+        AlkatrazRecipe recipe = findRecipe(base, addition);
+        if (RecipeGate.denyTake(recipe != null, recipe == null || RecipeGate.canCraft(player, recipe))) {
+            event.setCancelled(true);
+            return;
+        }
+        ItemStack stamped = RecipeGate.stampFreshResult(event.getCurrentItem());
+        if (stamped != null) {
+            event.setCurrentItem(stamped);
         }
     }
 

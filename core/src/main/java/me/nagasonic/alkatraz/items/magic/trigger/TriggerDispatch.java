@@ -2,7 +2,6 @@ package me.nagasonic.alkatraz.items.magic.trigger;
 
 import me.nagasonic.alkatraz.api.magic.equipment.EquipmentSlot;
 import me.nagasonic.alkatraz.api.magic.instance.MagicItemInstance;
-import me.nagasonic.alkatraz.api.magic.registry.MagicKeys;
 import me.nagasonic.alkatraz.api.magic.trigger.InternalTriggerEvent;
 import me.nagasonic.alkatraz.api.magic.trigger.TriggerContext;
 import me.nagasonic.alkatraz.items.magic.MagicItemServices;
@@ -25,29 +24,7 @@ import java.util.Map;
  */
 public final class TriggerDispatch {
 
-    /**
-     * {@link MagicKeys#alkatraz(String)} allocates a fresh {@link org.bukkit.NamespacedKey}
-     * on every call, which this class would otherwise do once per dispatch.
-     * {@code NamespacedKey} is immutable with value-based {@code equals}/{@code hashCode},
-     * so sharing cached instances is safe.
-     */
-    private static final java.util.concurrent.ConcurrentHashMap<String, org.bukkit.NamespacedKey> KEY_CACHE =
-            new java.util.concurrent.ConcurrentHashMap<>();
-
     private TriggerDispatch() {
-    }
-
-    private static org.bukkit.NamespacedKey key(String trigger) {
-        org.bukkit.NamespacedKey cached = KEY_CACHE.get(trigger);
-        if (cached != null) {
-            return cached;
-        }
-        org.bukkit.NamespacedKey resolved = MagicKeys.alkatraz(trigger);
-        if (KEY_CACHE.size() > 1024) {
-            KEY_CACHE.clear();
-        }
-        KEY_CACHE.put(trigger, resolved);
-        return resolved;
     }
 
     /** Dispatch a trigger with no parameters. */
@@ -63,7 +40,7 @@ public final class TriggerDispatch {
     /** Dispatch a trigger scoped to a specific magic item instance. */
     public static void dispatch(LivingEntity actor, MagicItemInstance source, EquipmentSlot slot,
                                 String trigger, Map<String, Object> parameters) {
-        org.bukkit.NamespacedKey triggerKey = key(trigger);
+        org.bukkit.NamespacedKey triggerKey = TriggerPipeline.boundKey(trigger);
         if (!TriggerPipeline.isBound(triggerKey)) return;
         TriggerContext context = new TriggerContext(actor, null, null, source, slot, parameters);
         MagicItemServices.get().dispatchTrigger(
@@ -81,7 +58,7 @@ public final class TriggerDispatch {
     /** Dispatch a trigger scoped to a specific magic item instance with a target. */
     public static void dispatch(LivingEntity actor, LivingEntity target, MagicItemInstance source,
                                 EquipmentSlot slot, String trigger, Map<String, Object> parameters) {
-        org.bukkit.NamespacedKey triggerKey = key(trigger);
+        org.bukkit.NamespacedKey triggerKey = TriggerPipeline.boundKey(trigger);
         if (!TriggerPipeline.isBound(triggerKey)) return;
         TriggerContext context = new TriggerContext(actor, target, null, source, slot, parameters);
         MagicItemServices.get().dispatchTrigger(
@@ -90,7 +67,7 @@ public final class TriggerDispatch {
 
     /** Dispatch a trigger scoped to the magic item held in the actor's main hand. */
     public static void dispatchHeld(LivingEntity actor, String trigger, Map<String, Object> parameters) {
-        org.bukkit.NamespacedKey triggerKey = key(trigger);
+        org.bukkit.NamespacedKey triggerKey = TriggerPipeline.boundKey(trigger);
         if (!TriggerPipeline.isBound(triggerKey)) return;
         if (!(actor instanceof Player player)) {
             dispatch(actor, trigger);
@@ -108,7 +85,7 @@ public final class TriggerDispatch {
     /** Dispatch a trigger scoped to the magic item linked to a projectile (if any). */
     public static void dispatchProjectile(Player shooter, Projectile projectile,
                                           String trigger, Map<String, Object> parameters) {
-        org.bukkit.NamespacedKey triggerKey = key(trigger);
+        org.bukkit.NamespacedKey triggerKey = TriggerPipeline.boundKey(trigger);
         if (!TriggerPipeline.isBound(triggerKey)) return;
         MagicItemInstance instance = resolveProjectileWeapon(projectile);
         TriggerContext context = instance != null
@@ -121,7 +98,7 @@ public final class TriggerDispatch {
     /** Dispatch a trigger scoped to the magic item linked to a projectile, with a target. */
     public static void dispatchProjectile(Player shooter, LivingEntity target, Projectile projectile,
                                           String trigger, Map<String, Object> parameters) {
-        org.bukkit.NamespacedKey triggerKey = key(trigger);
+        org.bukkit.NamespacedKey triggerKey = TriggerPipeline.boundKey(trigger);
         if (!TriggerPipeline.isBound(triggerKey)) return;
         MagicItemInstance instance = resolveProjectileWeapon(projectile);
         TriggerContext context = instance != null

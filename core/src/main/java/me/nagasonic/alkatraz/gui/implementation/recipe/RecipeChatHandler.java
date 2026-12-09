@@ -2,7 +2,6 @@ package me.nagasonic.alkatraz.gui.implementation.recipe;
 
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.lang.LangManager;
-import me.nagasonic.alkatraz.util.ColorFormat;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -27,7 +26,7 @@ public class RecipeChatHandler implements Listener {
             Bukkit.getPluginManager().registerEvents(instance, Alkatraz.getInstance());
         }
         callbacks.put(player.getUniqueId(), onResult);
-        player.sendMessage(ColorFormat.format("&7[Recipe Editor] " + message));
+        player.sendMessage(lang().get("editor.chat_prefix", "message", message));
         player.sendMessage(lang().get("editor.chat_prompt"));
     }
 

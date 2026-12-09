@@ -97,11 +97,12 @@ public class GrimoireSpellSelectMenu extends PagedMenu<Spell> {
         meta.setDisplayName(ColorFormat.format("&f" + spell.getDisplayName()));
 
         List<String> lore = new ArrayList<>();
-        lore.add(ColorFormat.format("&7" + spell.getElement().getName()
-                + "  &eCircle " + spell.getRequiredCircleLevel()));
-        lore.add(ColorFormat.format("&bMana Cost: &f" + spell.getCost()));
-        lore.add(ColorFormat.format("&bCast Time: &f" + spell.getCastTime() + "s"));
-        lore.add(ColorFormat.format("&bCooldown:  &f" + spell.getCooldown() + "s"));
+        lore.add(ColorFormat.format(lang().get("grimoire.item_summary",
+                "element", spell.getElement().getName(),
+                "circle", String.valueOf(spell.getRequiredCircleLevel()))));
+        lore.add(ColorFormat.format(lang().get("grimoire.item_mana_cost", "cost", String.valueOf(spell.getCost()))));
+        lore.add(ColorFormat.format(lang().get("grimoire.item_cast_time", "cast_time", String.valueOf(spell.getCastTime()))));
+        lore.add(ColorFormat.format(lang().get("grimoire.item_cooldown", "cooldown", String.valueOf(spell.getCooldown()))));
         lore.add("");
         lore.add(lang().get("grimoire.spell_select_assign", "page", targetPageIndex + 1));
         meta.setLore(lore);

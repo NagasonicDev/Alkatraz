@@ -16,6 +16,7 @@ import me.nagasonic.alkatraz.util.ColorFormat;
 import me.nagasonic.alkatraz.util.StringUtils;
 import me.nagasonic.alkatraz.items.magic.service.SetBonusService;
 import org.bukkit.NamespacedKey;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -194,6 +195,47 @@ public final class MagicItemStack {
         }
         stack.setItemMeta(meta);
         return stack;
+    }
+
+    /**
+     * Finds the live inventory slot holding a stack similar to {@code reference}, or -1.
+     * Menus holding an ItemStack ref go stale when the player drags the item within their
+     * own inventory, so writes must target the live stack found here. After a first write
+     * the live stack no longer matches the stale ref by similarity (instance payload
+     * changed), so non-stackable items fall back to matching definition + unique item UUID.
+     */
+    public static int findLiveSlot(Player player, ItemStack reference) {
+        if (player == null || reference == null) return -1;
+        for (int i = 0; i < player.getInventory().getSize(); i++) {
+            ItemStack invItem = player.getInventory().getItem(i);
+            if (invItem != null && !invItem.getType().isAir() && invItem.isSimilar(reference)) return i;
+        }
+        String refUuid = readItemUuid(reference);
+        if (refUuid == null) return -1;
+        Optional<NamespacedKey> refDef = readDefinitionKey(reference);
+        if (refDef.isEmpty()) return -1;
+        for (int i = 0; i < player.getInventory().getSize(); i++) {
+            ItemStack invItem = player.getInventory().getItem(i);
+            if (invItem == null || invItem.getType().isAir()) continue;
+            if (refDef.equals(readDefinitionKey(invItem)) && refUuid.equals(readItemUuid(invItem))) return i;
+        }
+        return -1;
+    }
+
+    private static String readItemUuid(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) return null;
+        return stack.getItemMeta().getPersistentDataContainer()
+                .get(ItemDataKeys.itemUuid(), PersistentDataType.STRING);
+    }
+
+    /** Writes {@code instance} to the live stack matching {@code reference} and sets it back. */
+    public static boolean writeInstanceToLiveStack(Player player, ItemStack reference, MagicItemInstance instance) {
+        int slot = findLiveSlot(player, reference);
+        if (slot < 0) return false;
+        ItemStack live = player.getInventory().getItem(slot);
+        writeInstance(live, instance);
+        player.getInventory().setItem(slot, live);
+        return true;
     }
 
     public static void refreshUniqueUuid(ItemStack stack) {

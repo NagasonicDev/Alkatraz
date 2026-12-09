@@ -73,7 +73,7 @@ public class RecipeShapelessIngredientsSubMenu extends Menu {
         if (meta != null) {
             List<String> lore = new ArrayList<>();
             lore.add(ColorFormat.format("&7" + value));
-            lore.add(ColorFormat.format("&cRight-click to remove"));
+            lore.add(ColorFormat.format(lang().get("recipes.edit.delete_requirement")));
             meta.setLore(lore);
             display.setItemMeta(meta);
         }
@@ -118,6 +118,7 @@ public class RecipeShapelessIngredientsSubMenu extends Menu {
                 ItemStack placed = cursor.clone();
                 placed.setAmount(1);
                 placedStacks.add(placed);
+                parent.session().trackPlacedItem(placed);
                 refresh();
             }
         }
@@ -162,6 +163,7 @@ public class RecipeShapelessIngredientsSubMenu extends Menu {
             ItemStack placed = dragged.clone();
             placed.setAmount(1);
             placedStacks.add(placed);
+            parent.session().trackPlacedItem(placed);
         }
         ItemStack cursor = dragged.clone();
         cursor.setAmount(Math.max(0, cursor.getAmount() - consumed));
@@ -176,6 +178,7 @@ public class RecipeShapelessIngredientsSubMenu extends Menu {
         placedThisSession.remove(index);
         ItemStack returned = index < placedStacks.size() ? placedStacks.remove(index) : null;
         if (returned == null) return;
+        parent.session().untrackPlacedItem(returned);
         viewer.getInventory().addItem(returned.clone()).values().forEach(leftover ->
                 viewer.getWorld().dropItemNaturally(viewer.getLocation(), leftover));
     }
@@ -189,7 +192,7 @@ public class RecipeShapelessIngredientsSubMenu extends Menu {
 
     @Override
     public void onClose() {
-        if (Menu.isClearingActiveMenus()) return;
+        if (Menu.isClearingActiveMenus() || !viewer.isOnline()) return;
         parent.open();
     }
 }

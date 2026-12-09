@@ -29,7 +29,7 @@ public class ComponentsSubMenu extends Menu {
     private final EditorSession session;
 
     public ComponentsSubMenu(Player viewer, ItemDetailMenu parent) {
-        super(viewer, packTitle("components", ColorFormat.format("&8Edit Components")), 45);
+        super(viewer, packTitle("components", ColorFormat.format(lang().get("editor.edit_components_title"))), 45);
         this.parent = parent;
         this.session = EditorSession.get(viewer.getUniqueId());
     }
@@ -88,7 +88,7 @@ public class ComponentsSubMenu extends Menu {
         if (slot == BACK_SLOT) {
             parent.markNeedsSave();
             viewer.playSound(viewer.getLocation(), Sound.BLOCK_STONE_BUTTON_CLICK_ON, 1.0f, 1.0f);
-            new ItemDetailMenu(viewer, parent.definition, parent.defKey).open();
+            new ItemDetailMenu(viewer, parent.definition, parent.defKey, parent.sourceRecipe()).open();
             return true;
         }
 

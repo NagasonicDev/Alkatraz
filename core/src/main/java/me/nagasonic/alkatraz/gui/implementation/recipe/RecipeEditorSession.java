@@ -44,7 +44,10 @@ public class RecipeEditorSession {
     private final File file;
     private final YamlConfiguration config;
     private final Map<Integer, ItemStack> dropItems = new HashMap<>();
+    /** Clones placed in the shape/shapeless submenus, returned alongside {@link #dropItems}. */
+    private final List<ItemStack> placedItems = new ArrayList<>();
     private final UUID owner;
+    private long lastModified;
 
     private RecipeEditorSession(Player player, NamespacedKey key) {
         this.key = key;
@@ -55,6 +58,7 @@ public class RecipeEditorSession {
         }
         this.file = file;
         this.config = YamlConfiguration.loadConfiguration(file);
+        this.lastModified = file.lastModified();
         AlkatrazRecipe recipe = RecipeRegistry.get(key);
         if (recipe != null) {
             materialize(recipe);
@@ -153,7 +157,7 @@ public class RecipeEditorSession {
         }
     }
 
-    private static String serializeIngredient(Ingredient ingredient) {
+    public static String serializeIngredient(Ingredient ingredient) {
         if (ingredient instanceof MaterialIngredient materialIngredient) {
             return materialIngredient.describe();
         }
@@ -212,20 +216,61 @@ public class RecipeEditorSession {
                         p.getWorld().dropItemNaturally(p.getLocation(), leftover));
     }
 
+    public void trackPlacedItem(ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) return;
+        ItemStack copy = stack.clone();
+        copy.setAmount(1);
+        placedItems.add(copy);
+    }
+
+    /** Drops one tracked clone matching {@code stack}; used when a submenu already returned it. */
+    public void untrackPlacedItem(ItemStack stack) {
+        if (stack == null) return;
+        for (int i = 0; i < placedItems.size(); i++) {
+            if (placedItems.get(i).isSimilar(stack)) {
+                placedItems.remove(i);
+                return;
+            }
+        }
+    }
+
+    static List<ItemStack> collectReturnItems(Map<Integer, ItemStack> drops, List<ItemStack> placed) {
+        List<ItemStack> items = new ArrayList<>();
+        for (ItemStack stack : drops.values()) {
+            if (stack != null && !stack.getType().isAir()) items.add(stack.clone());
+        }
+        for (ItemStack stack : placed) {
+            if (stack != null && !stack.getType().isAir()) items.add(stack.clone());
+        }
+        return items;
+    }
+
     public void returnDropItems(Player player) {
-        for (ItemStack stack : dropItems.values()) {
+        for (ItemStack stack : collectReturnItems(dropItems, placedItems)) {
             player.getInventory().addItem(stack)
                     .values().forEach(leftover ->
                             player.getWorld().dropItemNaturally(player.getLocation(), leftover));
         }
         dropItems.clear();
+        placedItems.clear();
     }
 
-    public void save() {
+    /** @return false (without writing) if the file changed on disk since load. */
+    public boolean save() {
+        if (file.lastModified() != lastModified) {
+            Player player = Bukkit.getPlayer(owner);
+            if (player != null) {
+                player.sendMessage(Alkatraz.getLangManager().get("editor.file_changed"));
+            }
+            return false;
+        }
         try {
             config.save(file);
+            lastModified = file.lastModified();
+            return true;
         } catch (IOException e) {
             Alkatraz.logSevere("Failed to save recipe " + key + ": " + e.getMessage());
+            return false;
         }
     }
 
@@ -233,6 +278,15 @@ public class RecipeEditorSession {
         try {
             AlkatrazRecipe loaded = RecipeLoader.load(config);
             if (loaded == null) return "recipes.validation.invalid";
+            // Gated cooking recipes can never smelt (FurnaceStartSmeltEvent is not
+            // cancellable), so refuse them here instead of saving a dead recipe.
+            boolean cooking = switch (loaded.getType()) {
+                case FURNACE, BLAST_FURNACE, SMOKER, CAMPFIRE -> true;
+                default -> false;
+            };
+            if (cooking && (!loaded.getRequirements().isEmpty() || !loaded.getPermissions().isEmpty())) {
+                return "recipes.validation.gated_cooking";
+            }
         } catch (Exception e) {
             return "recipes.validation.invalid";
         }

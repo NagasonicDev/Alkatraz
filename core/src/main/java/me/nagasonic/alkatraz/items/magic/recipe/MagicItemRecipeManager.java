@@ -22,6 +22,9 @@ import java.util.Locale;
 
 public final class MagicItemRecipeManager {
 
+    /** Imbuing keys actually registered, so unregister reaches materials that dropped out of the live set. */
+    private static final java.util.Set<NamespacedKey> REGISTERED_IMBUING = new java.util.HashSet<>();
+
     private MagicItemRecipeManager() {}
 
     public static int registerRecipes() {
@@ -50,6 +53,7 @@ public final class MagicItemRecipeManager {
                 recipe.addIngredient(new RecipeChoice.ExactChoice(magicStone.clone()));
             }
             Bukkit.addRecipe(recipe);
+            REGISTERED_IMBUING.add(recipeKey);
             count++;
         }
         Alkatraz.logInfo("Registered " + count + " imbuing recipes.");
@@ -58,6 +62,10 @@ public final class MagicItemRecipeManager {
 
     public static void unregisterAll() {
         RecipeRegistry.unregisterAll();
+        for (NamespacedKey recipeKey : new java.util.ArrayList<>(REGISTERED_IMBUING)) {
+            Bukkit.removeRecipe(recipeKey);
+        }
+        REGISTERED_IMBUING.clear();
         for (Material mat : ImbueManager.getImbuableMaterials()) {
             NamespacedKey recipeKey = new NamespacedKey(Alkatraz.getInstance(), "imbue_" + mat.name().toLowerCase(Locale.ROOT));
             Bukkit.removeRecipe(recipeKey);

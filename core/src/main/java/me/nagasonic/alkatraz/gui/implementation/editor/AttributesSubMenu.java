@@ -33,7 +33,7 @@ public class AttributesSubMenu extends Menu {
     private int offset;
 
     public AttributesSubMenu(Player viewer, ItemDetailMenu parent, String sectionPath) {
-        super(viewer, packTitle("attributes", ColorFormat.format("&8Edit: " + sectionPath)), 45);
+        super(viewer, packTitle("attributes", ColorFormat.format(lang().get("editor.edit_section", "section", sectionPath))), 45);
         this.parent = parent;
         this.session = EditorSession.get(viewer.getUniqueId());
         this.sectionPath = sectionPath;
@@ -55,10 +55,10 @@ public class AttributesSubMenu extends Menu {
         }
 
         if (offset > 0) {
-            inventory.setItem(36, createNavItem(Material.ARROW, "&ePrevious", "prev"));
+            inventory.setItem(36, createNavItem(Material.ARROW, lang().get("common.previous_page"), "prev"));
         }
         if (end < keys.size()) {
-            inventory.setItem(44, createNavItem(Material.ARROW, "&eNext", "next"));
+            inventory.setItem(44, createNavItem(Material.ARROW, lang().get("common.next_page"), "next"));
         }
 
         inventory.setItem(ADD_SLOT, createAddButton());
@@ -173,7 +173,7 @@ public class AttributesSubMenu extends Menu {
         viewer.closeInventory();
         parent.markNeedsSave();
         session.setPendingChatAction("add_attr:" + sectionPath);
-        EditorChatHandler.prompt(viewer, "Enter new attribute as key:value (e.g. spell_power:5):", parent);
+        EditorChatHandler.prompt(viewer, lang().get("editor.prompt_add_attribute"), parent);
     }
 
     private void handleEdit(int index) {
@@ -181,7 +181,7 @@ public class AttributesSubMenu extends Menu {
         viewer.closeInventory();
         parent.markNeedsSave();
         session.setPendingChatAction("edit_attr:" + sectionPath + ":" + key);
-        EditorChatHandler.prompt(viewer, "Enter new value for &f" + key + ":", parent);
+        EditorChatHandler.prompt(viewer, lang().get("editor.prompt_attr_value", "key", key), parent);
     }
 
     private void handleDelete(int index) {
@@ -196,6 +196,6 @@ public class AttributesSubMenu extends Menu {
     private void saveAndReturn() {
         parent.markNeedsSave();
         viewer.playSound(viewer.getLocation(), Sound.BLOCK_STONE_BUTTON_CLICK_ON, 1.0f, 1.0f);
-        new ItemDetailMenu(viewer, parent.definition, parent.defKey).open();
+        new ItemDetailMenu(viewer, parent.definition, parent.defKey, parent.sourceRecipe()).open();
     }
 }

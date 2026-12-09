@@ -12,6 +12,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
@@ -55,7 +56,7 @@ public final class MagicItemCraftListener implements Listener {
         event.getInventory().setResult(result);
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onResultClick(InventoryClickEvent event) {
         if (!(event.getInventory() instanceof CraftingInventory crafting)) {
             return;
@@ -79,13 +80,23 @@ public final class MagicItemCraftListener implements Listener {
             event.setCancelled(true);
             return;
         }
+        ClickType click = event.getClick();
+        boolean plainClick = click == ClickType.LEFT || click == ClickType.RIGHT
+                || click == ClickType.SHIFT_LEFT || click == ClickType.SHIFT_RIGHT;
+        if (!plainClick) {
+            event.setCancelled(true);
+            return;
+        }
         ItemStack result = recipe.getResult().clone();
-        result.setAmount(recipe.getResultAmount());
+        int take = event.isRightClick() && !event.isShiftClick()
+                ? (recipe.getResultAmount() + 1) / 2
+                : recipe.getResultAmount();
+        result.setAmount(take);
+        ItemStack cursor = event.getCursor();
         if (!event.isShiftClick()) {
-            ItemStack cursor = event.getCursor();
             boolean mergeable = cursor == null || cursor.getType().isAir()
                     || (cursor.isSimilar(result)
-                            && cursor.getAmount() + result.getAmount() <= result.getMaxStackSize());
+                            && cursor.getAmount() + take <= result.getMaxStackSize());
             if (!mergeable) {
                 event.setCancelled(true);
                 return;
@@ -110,8 +121,12 @@ public final class MagicItemCraftListener implements Listener {
         if (event.isShiftClick()) {
             player.getInventory().addItem(result).values()
                     .forEach(left -> player.getWorld().dropItemNaturally(player.getLocation(), left));
-        } else {
+        } else if (cursor == null || cursor.getType().isAir()) {
             event.setCursor(result);
+        } else {
+            ItemStack merged = cursor.clone();
+            merged.setAmount(cursor.getAmount() + take);
+            event.setCursor(merged);
         }
         player.updateInventory();
     }
@@ -131,20 +146,19 @@ public final class MagicItemCraftListener implements Listener {
 
     /**
      * Narrows the scan to recipes indexed under every material present in the matrix,
-     * plus any recipe the ingredient index could not describe (exact-item matches).
-     * A magic-item ingredient is not necessarily a material the recipe registry could
-     * index ({@code ExactItemIngredient} yields an exact choice), so any matrix
-     * containing a magic item falls back to the full scan.
+     * plus recipes indexed by a magic ingredient's definition key, plus any recipe the
+     * ingredient index could not describe (exact-item matches, which are also unindexed).
+     * Magic cells intersect by material like plain cells (type/tag ingredients match by
+     * material) and additionally contribute their definition key, so a matrix containing
+     * magic items no longer rescans every registered recipe.
      */
     private static Collection<AlkatrazRecipe> candidateRecipes(ItemStack[] matrix) {
         Set<NamespacedKey> candidates = null;
+        Set<NamespacedKey> magicDefinitions = new HashSet<>();
         for (ItemStack cell : matrix) {
             if (cell == null || cell.getType().isAir()) continue;
-            // A magic item always carries meta (MagicItemStack reads its definition key from
-            // the PDC), so plain cells can skip the isMagicItem stack read entirely. The scan
-            // still short-circuits to the full recipe list on the first magic cell found.
             if (cell.hasItemMeta() && MagicItemStack.isMagicItem(cell)) {
-                return RecipeRegistry.getAll();
+                MagicItemStack.readDefinitionKey(cell).ifPresent(magicDefinitions::add);
             }
             Set<NamespacedKey> byMaterial = RecipeRegistry.getByIngredient(cell.getType());
             if (byMaterial.isEmpty()) {
@@ -165,6 +179,14 @@ public final class MagicItemCraftListener implements Listener {
             for (NamespacedKey key : candidates) {
                 AlkatrazRecipe recipe = RecipeRegistry.get(key);
                 if (recipe != null) {
+                    recipes.add(recipe);
+                }
+            }
+        }
+        for (NamespacedKey definition : magicDefinitions) {
+            for (NamespacedKey key : RecipeRegistry.getByMagicDefinition(definition)) {
+                AlkatrazRecipe recipe = RecipeRegistry.get(key);
+                if (recipe != null && !recipes.contains(recipe)) {
                     recipes.add(recipe);
                 }
             }

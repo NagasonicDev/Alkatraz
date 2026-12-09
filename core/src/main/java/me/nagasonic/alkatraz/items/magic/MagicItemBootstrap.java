@@ -143,124 +143,83 @@ public final class MagicItemBootstrap {
         reload();
     }
 
-    private static void saveDefaultArmorAndAccessories() {
-        String[] armorItems = {
-                "apprentice_hat", "apprentice_robe", "apprentice_leggings", "apprentice_boots",
-                "scholar_hat", "scholar_robe", "scholar_leggings", "scholar_boots",
-                "enchanter_hat", "enchanter_robe", "enchanter_leggings", "enchanter_boots",
-                "archmage_hat", "archmage_robe", "archmage_leggings", "archmage_boots"
-        };
-        for (String name : armorItems) {
-            MagicItemService.saveDefaultResource("magic/items/" + name + ".yml");
+    /** Copies every bundled .yml under dir that is not already in the data folder. */
+    private static void saveBundledResources(String dir) {
+        for (String path : bundledResourcePaths(dir)) {
+            MagicItemService.saveDefaultResource(path);
         }
+    }
 
-        String[][] setTiers = {
-                {"ember", "blaze", "inferno", "phoenix"},
-                {"frost", "glacier", "abyss", "leviathan"},
-                {"zephyr", "storm", "tempest", "cyclone"},
-                {"boulder", "mountain", "titan", "colossus"},
-                {"radiant", "luminous", "divine", "seraphic"},
-                {"shadow", "void", "nether", "oblivion"},
-                {"mystic", "arcane", "ethereal", "primordial"}
-        };
-        String[] pieces = {"ring", "necklace", "bracelet", "pendant"};
-        for (String[] tiers : setTiers) {
-            for (String tier : tiers) {
-                for (String piece : pieces) {
-                    MagicItemService.saveDefaultResource("magic/items/" + tier + "_" + piece + ".yml");
+    private static java.util.List<String> bundledResourcePaths(String dir) {
+        java.util.Set<String> paths = new java.util.TreeSet<>();
+        try {
+            java.util.Enumeration<java.net.URL> roots = MagicItemBootstrap.class.getClassLoader().getResources(dir);
+            while (roots.hasMoreElements()) {
+                java.net.URL root = roots.nextElement();
+                if ("file".equals(root.getProtocol())) {
+                    collectFilePaths(new java.io.File(root.toURI()), dir, paths);
+                } else if ("jar".equals(root.getProtocol())) {
+                    // Open our own JarFile: the connection's shared jar must not be closed.
+                    String external = root.toExternalForm();
+                    String jarPath = external.substring("jar:".length(), external.indexOf('!'));
+                    try (java.util.jar.JarFile jar = new java.util.jar.JarFile(
+                            new java.io.File(new java.net.URL(jarPath).toURI()))) {
+                        collectJarPaths(jar, dir, paths);
+                    }
                 }
+            }
+        } catch (Exception e) {
+            Alkatraz.logWarning("Could not enumerate bundled resources under " + dir + ": " + e.getMessage());
+        }
+        if (paths.isEmpty()) {
+            collectFromCodeSource(dir, paths);
+        }
+        return new java.util.ArrayList<>(paths);
+    }
+
+    private static void collectFromCodeSource(String dir, java.util.Set<String> paths) {
+        try {
+            java.io.File code = new java.io.File(MagicItemBootstrap.class.getProtectionDomain()
+                    .getCodeSource().getLocation().toURI());
+            if (code.isDirectory()) {
+                collectFilePaths(new java.io.File(code, dir), dir, paths);
+            } else if (code.isFile()) {
+                try (java.util.jar.JarFile jar = new java.util.jar.JarFile(code)) {
+                    collectJarPaths(jar, dir, paths);
+                }
+            }
+        } catch (Exception e) {
+            Alkatraz.logWarning("Could not enumerate bundled resources under " + dir + " from code source: " + e.getMessage());
+        }
+    }
+
+    private static void collectFilePaths(java.io.File directory, String dir, java.util.Set<String> paths) {
+        java.io.File[] files = directory.listFiles();
+        if (files == null) return;
+        for (java.io.File file : files) {
+            if (file.isDirectory()) {
+                collectFilePaths(file, dir + "/" + file.getName(), paths);
+            } else if (file.getName().endsWith(".yml")) {
+                paths.add(dir + "/" + file.getName());
             }
         }
     }
 
-    private static void saveDefaultRecipes() {
-        String[] recipes = {
-                "wooden_wand", "reinforced_wand",
-                "runic_wand", "blaze_wand", "glacier_wand", "mountain_wand",
-                "storm_wand", "luminous_wand", "void_wand", "astral_wand",
-                "runic_grimoire", "blaze_grimoire", "glacier_grimoire", "mountain_grimoire",
-                "storm_grimoire", "luminous_grimoire", "void_grimoire",
-                "apprentice_hat", "apprentice_robe", "apprentice_leggings", "apprentice_boots",
-                "scholar_hat", "scholar_robe", "scholar_leggings", "scholar_boots",
-                "enchanter_hat", "enchanter_robe", "enchanter_leggings", "enchanter_boots",
-                "archmage_hat", "archmage_robe", "archmage_leggings", "archmage_boots"
-        };
-        for (String name : recipes) {
-            MagicItemService.saveDefaultResource("magic/recipes/" + name + ".yml");
-        }
-
-        String[][] setTiers = {
-                {"ember", "blaze", "inferno", "phoenix"},
-                {"frost", "glacier", "abyss", "leviathan"},
-                {"zephyr", "storm", "tempest", "cyclone"},
-                {"boulder", "mountain", "titan", "colossus"},
-                {"radiant", "luminous", "divine", "seraphic"},
-                {"shadow", "void", "nether", "oblivion"},
-                {"mystic", "arcane", "ethereal", "primordial"}
-        };
-        String[] pieces = {"ring", "necklace", "bracelet", "pendant"};
-        for (String[] tiers : setTiers) {
-            for (String tier : tiers) {
-                for (String piece : pieces) {
-                    MagicItemService.saveDefaultResource("magic/recipes/" + tier + "_" + piece + ".yml");
-                }
+    private static void collectJarPaths(java.util.jar.JarFile jar, String dir, java.util.Set<String> paths) {
+        String prefix = dir + "/";
+        java.util.Enumeration<java.util.jar.JarEntry> entries = jar.entries();
+        while (entries.hasMoreElements()) {
+            String name = entries.nextElement().getName();
+            if (name.startsWith(prefix) && name.endsWith(".yml")) {
+                paths.add(name);
             }
-        }
-    }
-
-    private static void saveDefaultEngravings() {
-        String[] engravings = {
-            "fire_rune", "frost_rune", "thunder_rune", "boulder_rune",
-            "radiance_rune", "void_rune", "arcane_power_rune", "mana_well_rune",
-            "ender_rune", "berserker_rune", "vampiric_rune", "crippling_rune",
-            "blazing_blade_rune", "fortification_rune", "thorns_rune",
-            "vitality_rune", "phoenix_rune", "mana_font_rune", "guardian_rune",
-            "sage_rune", "rejuvenation_rune", "marksman_rune", "frost_shot_rune",
-            "explosive_rune", "veil_rune", "haste_rune", "feather_fall_rune", "barrier_rune"
-        };
-        for (String name : engravings) {
-            MagicItemService.saveDefaultResource("magic/engravings/" + name + ".yml");
         }
     }
 
     static void loadDefinitions() {
-        MagicItemService.saveDefaultResource("magic/items/wooden_wand.yml");
-        MagicItemService.saveDefaultResource("magic/items/reinforced_wand.yml");
-        MagicItemService.saveDefaultResource("magic/items/runic_wand.yml");
-        MagicItemService.saveDefaultResource("magic/items/blaze_wand.yml");
-        MagicItemService.saveDefaultResource("magic/items/glacier_wand.yml");
-        MagicItemService.saveDefaultResource("magic/items/mountain_wand.yml");
-        MagicItemService.saveDefaultResource("magic/items/storm_wand.yml");
-        MagicItemService.saveDefaultResource("magic/items/luminous_wand.yml");
-        MagicItemService.saveDefaultResource("magic/items/void_wand.yml");
-        MagicItemService.saveDefaultResource("magic/items/astral_wand.yml");
-        MagicItemService.saveDefaultResource("magic/items/magic_missile_scroll.yml");
-        MagicItemService.saveDefaultResource("magic/items/heal_scroll.yml");
-        MagicItemService.saveDefaultResource("magic/items/fireball_scroll.yml");
-        MagicItemService.saveDefaultResource("magic/items/earth_spike_scroll.yml");
-        MagicItemService.saveDefaultResource("magic/items/air_burst_scroll.yml");
-        MagicItemService.saveDefaultResource("magic/items/magic_stone.yml");
-        MagicItemService.saveDefaultResource("magic/items/imbued_tier1.yml");
-        MagicItemService.saveDefaultResource("magic/items/imbued_tier2.yml");
-        MagicItemService.saveDefaultResource("magic/items/imbued_tier3.yml");
-        MagicItemService.saveDefaultResource("magic/items/imbued_tier4.yml");
-        MagicItemService.saveDefaultResource("magic/items/imbued_tier5.yml");
-        MagicItemService.saveDefaultResource("magic/items/imbued_tier1_weapon.yml");
-        MagicItemService.saveDefaultResource("magic/items/imbued_tier2_weapon.yml");
-        MagicItemService.saveDefaultResource("magic/items/imbued_tier3_weapon.yml");
-        MagicItemService.saveDefaultResource("magic/items/imbued_tier4_weapon.yml");
-        MagicItemService.saveDefaultResource("magic/items/imbued_tier5_weapon.yml");
-        MagicItemService.saveDefaultResource("magic/items/leather_grimoire.yml");
-        MagicItemService.saveDefaultResource("magic/items/runic_grimoire.yml");
-        MagicItemService.saveDefaultResource("magic/items/blaze_grimoire.yml");
-        MagicItemService.saveDefaultResource("magic/items/glacier_grimoire.yml");
-        MagicItemService.saveDefaultResource("magic/items/mountain_grimoire.yml");
-        MagicItemService.saveDefaultResource("magic/items/storm_grimoire.yml");
-        MagicItemService.saveDefaultResource("magic/items/luminous_grimoire.yml");
-        MagicItemService.saveDefaultResource("magic/items/void_grimoire.yml");
-        saveDefaultEngravings();
-        saveDefaultArmorAndAccessories();
-        saveDefaultRecipes();
+        saveBundledResources("magic/items");
+        saveBundledResources("magic/recipes");
+        saveBundledResources("magic/engravings");
         MagicItemService.saveDefaultResource("magic/item_types.yml");
 
         final int[] itemCount = {0};

@@ -69,7 +69,7 @@ public class SpellsMenu extends PagedMenu<Spell> {
         ItemStack item = ItemBuilder.of(Material.COMPARATOR)
                 .name(lang().get("spells.configure_hotbar"))
                 .lore(lang().get("spells.configure_hotbar_lore"),
-                      "&7These appear when you hold a wand.")
+                      lang().get("spells.configure_hotbar_wand_lore"))
                 .guiModel("hotbar_button")
                 .build();
         setMenuData(item, "action", "open_hotbar_config");

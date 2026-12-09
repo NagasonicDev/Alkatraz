@@ -8,13 +8,18 @@ import me.nagasonic.alkatraz.api.mobs.MagicEntityType;
 import me.nagasonic.alkatraz.api.mobs.MagicBrainService;
 import me.nagasonic.alkatraz.config.ConfigManager;
 import me.nagasonic.alkatraz.config.Configs;
-import me.nagasonic.alkatraz.config.ModifierConfig;
 import me.nagasonic.alkatraz.config.ParticleConfig;
 import me.nagasonic.alkatraz.api.dom.Permission;
 import me.nagasonic.alkatraz.gui.GUIItemRegistry;
 import me.nagasonic.alkatraz.gui.implementation.EquipmentMenu;
 import me.nagasonic.alkatraz.gui.implementation.StatsMenu;
+import me.nagasonic.alkatraz.gui.implementation.editor.EditorChatHandler;
+import me.nagasonic.alkatraz.gui.implementation.editor.EditorSession;
 import me.nagasonic.alkatraz.gui.implementation.editor.ItemEditorMenu;
+import me.nagasonic.alkatraz.gui.implementation.engraving.EngravingSession;
+import me.nagasonic.alkatraz.gui.implementation.recipe.RecipeChatHandler;
+import me.nagasonic.alkatraz.gui.implementation.recipe.RecipeCreateMenu;
+import me.nagasonic.alkatraz.gui.implementation.recipe.RecipeEditorSession;
 import me.nagasonic.alkatraz.api.magic.definition.ItemDefinition;
 import me.nagasonic.alkatraz.api.magic.instance.MagicItemInstance;
 import me.nagasonic.alkatraz.api.magic.modifier.EngravingDefinition;
@@ -233,9 +238,13 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         if (itemDef != null) {
             MagicItemInstance instance = MagicItemInstance.createDefault(itemDef.getKey());
             ItemStack stack = MagicItemStack.create(itemDef, instance);
-            giveCount(p, stack, count);
-            sender.sendMessage(lang().get("commands.gave_item", "item", itemDef.getKey().getKey(), "player", p.getName(), "count", String.valueOf(count)));
-            if (p != sender) p.sendMessage(lang().get("commands.give_received", "item", itemDef.getKey().getKey(), "count", String.valueOf(count)));
+            int effectiveCount = MagicItemStack.isNonStackable(stack) ? Math.min(count, 64) : count;
+            if (effectiveCount < count) {
+                sender.sendMessage(lang().get("commands.give_nonstackable_clamped", "count", String.valueOf(effectiveCount)));
+            }
+            giveCount(p, stack, effectiveCount);
+            sender.sendMessage(lang().get("commands.gave_item", "item", itemDef.getKey().getKey(), "player", p.getName(), "count", String.valueOf(effectiveCount)));
+            if (p != sender) p.sendMessage(lang().get("commands.give_received", "item", itemDef.getKey().getKey(), "count", String.valueOf(effectiveCount)));
             return;
         }
 
@@ -257,14 +266,25 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         int remaining = count;
         while (remaining > 0) {
             ItemStack part = stack.clone();
-            if (MagicItemStack.isNonStackable(part)) {
+            boolean nonStackable = MagicItemStack.isNonStackable(part);
+            if (nonStackable) {
                 MagicItemStack.refreshUniqueUuid(part);
             }
-            part.setAmount(Math.min(remaining, max));
+            part.setAmount(nonStackable ? 1 : Math.min(remaining, max));
             p.getInventory().addItem(part).values()
                     .forEach(left -> p.getWorld().dropItemNaturally(p.getLocation(), left));
             remaining -= part.getAmount();
         }
+    }
+
+    /** Legacy wands only: a modern magic item must never be re-converted (that wipes its instance data). */
+    static boolean isLegacyConversionCandidate(ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) return false;
+        return isLegacyConversionCandidate(WandUtils.isLegacyWand(stack), MagicItemStack.isMagicItem(stack), false);
+    }
+
+    static boolean isLegacyConversionCandidate(boolean legacyWandTag, boolean magicItem, boolean air) {
+        return !air && legacyWandTag && !magicItem;
     }
 
     private void handleConvert(CommandSender sender, String[] args) {
@@ -280,7 +300,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         for (int i = 0; i < inv.getSize(); i++) {
             ItemStack stack = inv.getItem(i);
             if (stack == null || stack.getType().isAir()) continue;
-            if (!WandUtils.isWand(stack)) continue;
+            if (!isLegacyConversionCandidate(stack)) continue;
 
             double magicPower = NBT.get(stack, nbt -> nbt.hasTag("magic_power") ? nbt.getDouble("magic_power") : 0.0);
             int circleLimit = NBT.get(stack, nbt -> nbt.hasTag("circle_limit") ? nbt.getInteger("circle_limit") : 0);
@@ -503,6 +523,20 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(lang().get("commands.reload_usage"));
             return;
         }
+        // Mirror the disable handler: return staged editor items before menus are cleared
+        // below, because submenu onClose handlers no-op while menus are being cleared and
+        // their parent menu is not the active one at that point.
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            RecipeEditorSession recipeSession = RecipeEditorSession.get(online.getUniqueId());
+            if (recipeSession != null) recipeSession.returnDropItems(online);
+            RecipeCreateMenu.returnStagedResult(online);
+        }
+        RecipeEditorSession.clearAll();
+        RecipeCreateMenu.clearAllStagedResults();
+        EditorSession.clearAll();
+        EngravingSession.clearAll();
+        EditorChatHandler.clearAll();
+        RecipeChatHandler.clearAll();
         me.nagasonic.alkatraz.playerdata.profiles.ProfileManager.beginReload();
         me.nagasonic.alkatraz.items.magic.adapter.PeriodicTriggerListener.stop();
         java.util.Map<java.util.UUID, List<MagicProfile.SpellModifier>> snapSpellMods = new java.util.HashMap<>();
@@ -522,7 +556,6 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         me.nagasonic.alkatraz.spells.domains.DomainManager.getInstance().reloadConfig();
         ConfigManager.reloadConfig("progression.yml");
         ConfigManager.reloadConfig("modifiers.yml");
-        me.nagasonic.alkatraz.config.ModifierConfig.reload();
         ConfigManager.reloadConfig("boosters.yml");
         me.nagasonic.alkatraz.config.BoosterConfig.reload();
         Configs.reload();
@@ -1383,7 +1416,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         return names;
     }
 
-    private static void refreshStaticCompletions() {
+    public static void refreshStaticCompletions() {
         spellIdCache = SpellRegistry.getAllSpells().values().stream().map(Spell::getId).collect(Collectors.toList());
         magicMobIdCache = Arrays.stream(MagicEntityType.values()).map(MagicEntityType::getId).collect(Collectors.toList());
         giveItemIdCache = null;
