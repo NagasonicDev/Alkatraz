@@ -73,6 +73,8 @@ public class NMSMagicZombie extends Zombie implements MagicEntity {
 
         NMSMagicZombie mob = new NMSMagicZombie(EntityType.ZOMBIE, level, magicType);
         mob.setPos(location.getX(), location.getY(), location.getZ());
+        mob.setYRot(location.getYaw());
+        mob.setXRot(location.getPitch());
 
         mob.finalizeSpawn(level,
                 level.getCurrentDifficultyAt(mob.blockPosition()),

@@ -68,6 +68,8 @@ public class NMSMagicPillager extends Pillager implements MagicEntity {
 
         NMSMagicPillager mob = new NMSMagicPillager(EntityType.PILLAGER, level, magicType);
         mob.setPos(location.getX(), location.getY(), location.getZ());
+        mob.setYRot(location.getYaw());
+        mob.setXRot(location.getPitch());
 
         mob.finalizeSpawn(level,
                 level.getCurrentDifficultyAt(mob.blockPosition()),

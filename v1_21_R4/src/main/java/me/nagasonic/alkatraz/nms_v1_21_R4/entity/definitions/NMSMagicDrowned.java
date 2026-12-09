@@ -72,6 +72,8 @@ public class NMSMagicDrowned extends Drowned implements MagicEntity {
 
         NMSMagicDrowned mob = new NMSMagicDrowned(EntityType.DROWNED, level, magicType);
         mob.setPos(location.getX(), location.getY(), location.getZ());
+        mob.setYRot(location.getYaw());
+        mob.setXRot(location.getPitch());
 
         mob.finalizeSpawn(level,
                 level.getCurrentDifficultyAt(mob.blockPosition()),

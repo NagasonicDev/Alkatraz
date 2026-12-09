@@ -65,6 +65,8 @@ public class NMSMagicSkeleton extends Skeleton implements MagicEntity {
 
         NMSMagicSkeleton mob = new NMSMagicSkeleton(EntityType.SKELETON, level, magicType);
         mob.setPos(location.getX(), location.getY(), location.getZ());
+        mob.setYRot(location.getYaw());
+        mob.setXRot(location.getPitch());
 
         mob.finalizeSpawn(level,
                 level.getCurrentDifficultyAt(mob.blockPosition()),

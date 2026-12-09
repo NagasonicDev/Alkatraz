@@ -10,15 +10,8 @@ import me.nagasonic.alkatraz.nms_v1_19_R1.entity.MagicEntitySpawner;
 import me.nagasonic.alkatraz.nms_v1_19_R1.entity.GoalBridge;
 import me.nagasonic.alkatraz.nms_v1_19_R1.entity.NmsMobBrainContext;
 import me.nagasonic.alkatraz.util.Skin;
-import me.nagasonic.alkatraz.commands.CastCommand;
-import me.nagasonic.alkatraz.gui.grimoire.GrimoireLecternState;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.protocol.game.*;
-import net.minecraft.network.chat.Component;
-import net.minecraft.world.inventory.LecternMenu;
-import net.minecraft.world.inventory.MenuType;
-import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -44,8 +37,8 @@ import org.bukkit.entity.Player;
 import net.minecraft.world.item.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.scoreboard.Scoreboard;
-import org.bukkit.scoreboard.Team;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Scoreboard;
 
 import java.util.*;
 
@@ -55,20 +48,18 @@ public final class NMS_v1_19_R1 implements NMS {
     public void setTransparent(org.bukkit.entity.Entity e, Player target, boolean trans) {
         if (!(e instanceof Player entityPlayer)) return;
 
-        Scoreboard scoreboard = target.getScoreboard();
-        Team team = scoreboard.getTeam("s_" + NMS.teamSuffix(e.getUniqueId()));
+        // Send a private team to this viewer only: mutating the shared scoreboard would
+        // broadcast every entry change to all players.
+        ServerPlayer viewer = ((CraftPlayer) target).getHandle();
+        PlayerTeam team = new PlayerTeam(new Scoreboard(), "s_" + NMS.teamSuffix(target.getUniqueId()));
+        team.setSeeFriendlyInvisibles(true);
 
-        if (team == null) {
-            team = scoreboard.registerNewTeam("s_" + NMS.teamSuffix(e.getUniqueId()));
-            team.setCanSeeFriendlyInvisibles(true);
-        }
-
+        viewer.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
         if (trans) {
-            team.addEntry(target.getName());
-            team.addEntry(entityPlayer.getName());
+            viewer.connection.send(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, target.getName(), ClientboundSetPlayerTeamPacket.Action.ADD));
+            viewer.connection.send(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, entityPlayer.getName(), ClientboundSetPlayerTeamPacket.Action.ADD));
         } else {
-            if (team.hasEntry(target.getName())) team.removeEntry(target.getName());
-            if (team.hasEntry(entityPlayer.getName())) team.removeEntry(entityPlayer.getName());
+            viewer.connection.send(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, entityPlayer.getName(), ClientboundSetPlayerTeamPacket.Action.REMOVE));
         }
     }
 
@@ -169,7 +160,7 @@ public final class NMS_v1_19_R1 implements NMS {
 
         boolean debug = world.isDebug();
         boolean flat = world.isFlat();
-        boolean keepAllPlayerData = false;
+        boolean keepAllPlayerData = true;
 
         Optional<GlobalPos> lastDeathLocation = nmsPlayer.getLastDeathLocation(); // Optional.empty() if none
 
@@ -186,11 +177,13 @@ public final class NMS_v1_19_R1 implements NMS {
         );
         nmsPlayer.connection.send(packet);
         Location l = player.getLocation();
-        Set<ClientboundPlayerPositionPacket.RelativeArgument> relative = EnumSet.noneOf(ClientboundPlayerPositionPacket.RelativeArgument.class);
-        int teleportId = nmsPlayer.getLevel().getServer().getTickCount();
-        ClientboundPlayerPositionPacket pos = new ClientboundPlayerPositionPacket(l.getX(), l.getY(), l.getZ(), l.getYaw(), l.getPitch(), relative, teleportId, false);
-        nmsPlayer.connection.send(pos);
+        nmsPlayer.connection.teleport(l.getX(), l.getY(), l.getZ(), l.getYaw(), l.getPitch());
         nmsPlayer.connection.send(new ClientboundSetCarriedItemPacket(player.getInventory().getHeldItemSlot()));
+        for (var effect : nmsPlayer.getActiveEffects()) {
+            nmsPlayer.connection.send(new ClientboundUpdateMobEffectPacket(nmsPlayer.getId(), effect));
+        }
+        nmsPlayer.connection.send(new ClientboundPlayerAbilitiesPacket(nmsPlayer.getAbilities()));
+        fakeExp(player, player.getExp(), player.getLevel(), player.getTotalExperience());
         ((CraftPlayer) player).updateScaledHealth();
         player.updateInventory();
     }
@@ -220,63 +213,5 @@ public final class NMS_v1_19_R1 implements NMS {
             player.showPlayer(other);
         }
     }
-    @Override
-    public boolean openGrimoireLectern(Player player, org.bukkit.inventory.ItemStack writtenBook, String title,
-                                       int startPage, int totalPages, java.util.function.Consumer<Integer> onPageChange) {
-        try {
-            ServerPlayer sp = ((CraftPlayer) player).getHandle();
 
-            SimpleContainer lecternContainer = new SimpleContainer(1);
-            lecternContainer.setItem(0, CraftItemStack.asNMSCopy(writtenBook));
-
-            SimpleContainerData pageData = new SimpleContainerData(1);
-            pageData.set(0, startPage);
-
-            int containerId = sp.containerMenu.containerId;
-            final int pages = totalPages;
-            final Player bkPlayer = player;
-
-            LecternMenu menu = new LecternMenu(containerId, lecternContainer, pageData, sp.getInventory()) {
-                private int trackedPage = startPage;
-
-                @Override
-                public boolean clickMenuButton(net.minecraft.world.entity.player.Player nmsPlayer, int buttonId) {
-                    if (buttonId == 0) {
-                        CastCommand.castFromGrimoire(bkPlayer);
-                        bkPlayer.closeInventory();
-                        return true;
-                    }
-                    if (buttonId == 3) {
-                        CastCommand.castFromGrimoire(bkPlayer);
-                        bkPlayer.closeInventory();
-                        return true;
-                    }
-                    boolean result = super.clickMenuButton(nmsPlayer, buttonId);
-                    if (result) {
-                        if (buttonId == 1) trackedPage = Math.max(0, trackedPage - 1);
-                        else if (buttonId == 2) trackedPage = Math.min(pages - 1, trackedPage + 1);
-                        else if (buttonId >= 100) trackedPage = Math.min(pages - 1, buttonId - 100);
-                        onPageChange.accept(trackedPage);
-                    }
-                    return result;
-                }
-            };
-            menu.checkReachable = false;
-
-            sp.containerMenu = menu;
-            sp.connection.send(new ClientboundOpenScreenPacket(containerId, MenuType.LECTERN, Component.literal(title)));
-            menu.sendAllDataToRemote();
-
-            return true;
-        } catch (Exception e) {
-            Alkatraz.logWarning("Failed to open fake lectern: " + e.getMessage());
-            return false;
-        }
-    }
-
-
-    @Override
-    public void onEnable() {
-        NMS.super.onEnable();
-    }
 }

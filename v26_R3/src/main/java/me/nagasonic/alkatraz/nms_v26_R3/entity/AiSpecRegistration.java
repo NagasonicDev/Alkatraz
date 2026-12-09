@@ -62,6 +62,17 @@ public final class AiSpecRegistration {
         if (bukkitClass == org.bukkit.entity.Player.class) return net.minecraft.world.entity.player.Player.class;
         if (bukkitClass == org.bukkit.entity.AbstractVillager.class) return net.minecraft.world.entity.npc.villager.AbstractVillager.class;
         if (bukkitClass == org.bukkit.entity.IronGolem.class) return net.minecraft.world.entity.animal.golem.IronGolem.class;
+        for (org.bukkit.entity.EntityType type : org.bukkit.entity.EntityType.values()) {
+            if (type.getEntityClass() != bukkitClass) continue;
+            Class<? extends net.minecraft.world.entity.Entity> base =
+                    org.bukkit.craftbukkit.entity.CraftEntityType.bukkitToMinecraft(type).getBaseClass();
+            if (net.minecraft.world.entity.LivingEntity.class.isAssignableFrom(base)) {
+                @SuppressWarnings("unchecked")
+                Class<? extends net.minecraft.world.entity.LivingEntity> living =
+                        (Class<? extends net.minecraft.world.entity.LivingEntity>) base;
+                return living;
+            }
+        }
         throw new IllegalArgumentException("Unsupported target class: " + bukkitClass);
     }
 }
