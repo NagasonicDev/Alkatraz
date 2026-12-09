@@ -95,7 +95,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '26'
+          java-version: '25'
           cache: maven
           cache-dependency-path: |
             **/pom.xml
@@ -126,7 +126,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '26'
+          java-version: '25'
           cache: maven
           cache-dependency-path: |
             **/pom.xml
@@ -180,7 +180,7 @@ jobs:
         id: java
         run: |
           if [[ "${{ matrix.mc_version }}" == 26* ]]; then
-            echo "version=26" >> "$GITHUB_OUTPUT"
+            echo "version=25" >> "$GITHUB_OUTPUT"
           elif [[ "${{ matrix.mc_version }}" == 1.19* ]]; then
             echo "version=17" >> "$GITHUB_OUTPUT"
           else

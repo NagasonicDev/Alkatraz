@@ -32,5 +32,5 @@ Compile the affected module with `-am`. If `api/` or `core/` changed, run the fu
 
 ## Unverified assumptions (confirm with me, then delete this section)
 - Whether NMS modules need Spigot BuildTools artifacts in the local `.m2`.
-- Java version: the `v26_*` modules override `javaVersion` to 26 in their poms, so a full build needs JDK 26; all other modules inherit the parent's 17.
+- Java version: the `v26_*` modules override `javaVersion` to 25 in their poms (Spigot 26.x classes are class-file version 69, i.e. Java 25), so a full build needs JDK 25+; all other modules inherit the parent's 17.
 - Where spell/item YAML and language files live, and whether any unit tests exist.
