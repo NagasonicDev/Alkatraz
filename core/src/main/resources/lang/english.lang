@@ -751,7 +751,6 @@ spells.recipient_notice_veil = &5%player% &7cast &f%default% &7on you.
 spells.worldgate.ally_ack = &7{caster} opened a World Gate for you.
 spells.wayfarerscall.ally_ack = &7{caster} called you to their side.
 spells.chronicleanchor.ally_ack = &7{caster} recalled you to their anchor.
-spells.stonebastion.restore_warning = &cThe Stone Bastion is collapsing - move clear!
 spells.primordialbastion.restore_warning = &cThe Primordial Bastion is collapsing - move clear!
 spells.teleport_consent.enabled = &aYou opted in to allied spell teleports.
 spells.teleport_consent.disabled = &cYou opted out of allied spell teleports.
@@ -1295,12 +1294,15 @@ spells.wayfarerscall.description = &7Channels for five seconds, then pulls up to
 spells.wayfarerscall.answered = &fYour call is answered.
 
 # --- StoneBastion (circle 7, EARTH, DENIAL) ---
-spells.stonebastion.book_name = &aCodex of the Standing Wall
-spells.stonebastion.lore1 = &8&oGround to stand on, walls to stand behind.
-spells.stonebastion.lore2 = &8Raises an eleven-wide refuge with two doors.
+spells.stonebastion.book_name = &aCodex of the Waking Mountain
+spells.stonebastion.lore1 = &8&oThe mountain stands up and walks beside you.
+spells.stonebastion.lore2 = &8A stone guardian that draws attacks and shatters arrows.
 spells.stonebastion.name = &aStone Bastion
-spells.stonebastion.description = &7Raises an eleven-by-eleven refuge with five-high walls and two doorways, standing for ninety seconds before every block settles back.
-spells.stonebastion.raised = &aThe bastion stands for {seconds} seconds.
+spells.stonebastion.description = &7Raises a stone guardian with forty-eight health for forty-five seconds. It protects you and up to four allies nearby, draws hostile mobs onto itself, and shatters their projectiles. It never attacks, and it crumbles when its health runs out.
+spells.stonebastion.summoned = &aThe stone guardian rises for {seconds} seconds.
+spells.stonebastion.anchor_failed = &cThe guardian needs clear, safe ground where you aim.
+spells.stonebastion.unsafe_spawn = &cThere is no safe ground for the guardian here.
+spells.stonebastion.limit_reached = &cToo many guardians already stand in the world.
 
 # --- DragonsWake (circle 7, FIRE, BURST) ---
 spells.dragonswake.book_name = &cTome of the Dragon's Wake

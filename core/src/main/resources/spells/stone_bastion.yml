@@ -25,7 +25,7 @@ mana_cost: 240
 # MAXIMUM MASTERY ACHIEVABLE. NOT RECOMMENDED TO CHANGE
 maximum_mastery: 100
 
-# DENIAL - the refuge shapes land but deals no damage, so it carries no power: key.
+# DENIAL - the guardian denies hostile targeting and projectiles but deals no damage, so it carries no power: key.
 role: 'DENIAL'
 
 #THE COLOR OF THE SPELL MASTERY BOSSBAR. OPTIONS ARE: RED, BLUE, YELLOW, PINK, PURPLE, WHITE AND GREEN
@@ -37,3 +37,24 @@ gui_custom_model_data: 4215
 
 cast_sound: 'BLOCK_STONE_PLACE'
 cast_sound_pitch: 0.8
+
+# GUARDIAN TUNING (server-side balance, not player options)
+summon:
+  duration: 45
+  spawn_range: 12
+  follow_distance: 3.0
+  leash_distance: 14
+  max_active_global: 20
+
+protection:
+  guard_radius: 8
+  max_protected_party_members: 5
+  taunt_radius: 10
+  taunt_interval_ticks: 40
+  max_taunted_hostiles: 6
+  projectile_intercept_radius: 3.0
+  intercept_hostile_mob_projectiles: true
+  intercept_player_projectiles: false
+  taunt_bosses: false
+  intercept_boss_projectiles: false
+  flat_damage_reduction: 0.0

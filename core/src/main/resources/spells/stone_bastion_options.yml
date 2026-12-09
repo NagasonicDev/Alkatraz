@@ -1,68 +1,96 @@
 # ---------------------------------------------------------------------------
-# stone_bastion - how big the refuge is and how long it stands
+# stone_bastion - where the guardian stands, who it guards, how tough it is
 # ---------------------------------------------------------------------------
 
 options:
   # -------------------------------------------------------------------------
-  # size - the edge length of the refuge
+  # formation - escort follows the caster; anchor holds a chosen position
   # -------------------------------------------------------------------------
-  size:
-    description: 'The edge length of the walled refuge, in blocks.'
-    icon: 'STONE_BRICK_WALL'
-    default_index: 1
+  formation:
+    description: 'Whether the guardian walks beside you or holds chosen ground.'
+    icon: 'LEAD'
+    default_index: 0
     values:
-      small:
-        display_name: '&aNook'
-        description: 'Nine blocks across.'
-        icon: 'STONE_BRICK_WALL'
-        value_type: int
-        value: 9
-      standard:
-        display_name: '&aBastion'
-        description: 'Eleven blocks across.'
-        icon: 'STONE_BRICK_WALL'
-        value_type: int
-        value: 11
-      large:
-        display_name: '&2Rampart'
-        description: 'Thirteen blocks across.'
-        icon: 'STONE_BRICK_WALL'
-        value_type: int
-        value: 13
-        requirements:
-          - type: number_stat
-            stat: mastery_stone_bastion
-            minimum: 50
-            description: '&cRequires 50 stone bastion mastery'
+      escort:
+        display_name: '&aEscort'
+        description: 'The guardian follows you at a measured pace.'
+        icon: 'LEAD'
+        value_type: string
+        value: 'escort'
+      anchor:
+        display_name: '&aAnchor'
+        description: 'The guardian stands where you aim, up to twelve blocks away.'
+        icon: 'LANTERN'
+        value_type: string
+        value: 'anchor'
 
   # -------------------------------------------------------------------------
-  # duration - how long the walls stand before they settle
+  # guard_radius - how far from the guardian allies count as protected
   # -------------------------------------------------------------------------
-  duration:
-    description: 'How many seconds the refuge stands before it is taken down.'
-    icon: 'CLOCK'
+  guard_radius:
+    description: 'How far from the guardian allies count as protected.'
+    icon: 'COMPASS'
     default_index: 1
     values:
-      brief:
-        display_name: '&aBrief'
-        description: 'Thirty-five seconds.'
-        icon: 'CLOCK'
+      tight:
+        display_name: '&aClose Guard'
+        description: 'Six blocks. Cheaper to raise.'
+        icon: 'COMPASS'
         value_type: int
-        value: 35
+        value: 6
+        impacts:
+          - type: mana_cost
+            change: -24
       standard:
-        display_name: '&aLong Watch'
-        description: 'Fifty seconds.'
-        icon: 'CLOCK'
+        display_name: '&aWide Guard'
+        description: 'Eight blocks.'
+        icon: 'COMPASS'
         value_type: int
-        value: 50
-      siege:
-        display_name: '&2Siege'
-        description: 'Sixty-five seconds.'
-        icon: 'CLOCK'
+        value: 8
+      broad:
+        display_name: '&2Far Guard'
+        description: 'Ten blocks.'
+        icon: 'COMPASS'
         value_type: int
-        value: 65
+        value: 10
+        impacts:
+          - type: mana_cost
+            change: 36
+
+  # -------------------------------------------------------------------------
+  # guardian_health - how much punishment the guardian can take
+  # -------------------------------------------------------------------------
+  guardian_health:
+    description: 'How much punishment the guardian can take before it crumbles.'
+    icon: 'BRICKS'
+    default_index: 1
+    values:
+      frail:
+        display_name: '&aFrail'
+        description: 'Thirty-two health. Cheaper to raise.'
+        icon: 'BRICKS'
+        value_type: int
+        value: 32
+        impacts:
+          - type: mana_cost
+            change: -24
+      sturdy:
+        display_name: '&aSturdy'
+        description: 'Forty-eight health.'
+        icon: 'BRICKS'
+        value_type: int
+        value: 48
+      mighty:
+        display_name: '&2Mighty'
+        description: 'Sixty-four health.'
+        icon: 'BRICKS'
+        value_type: int
+        value: 64
         requirements:
           - type: number_stat
             stat: mastery_stone_bastion
-            minimum: 50
-            description: '&cRequires 50 stone bastion mastery'
+            minimum: 40
+            description: '&cRequires 40 stone bastion mastery'
+        impacts:
+          - type: mana_cost
+            change: 48
