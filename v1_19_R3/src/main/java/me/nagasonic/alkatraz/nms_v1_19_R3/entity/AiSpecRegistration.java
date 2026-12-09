@@ -57,8 +57,14 @@ public final class AiSpecRegistration {
                         spec.maxDist(), spec.walkSpeed(), spec.sprintSpeed()));
     }
 
+    private static final java.util.Map<Class<? extends org.bukkit.entity.LivingEntity>,
+            Class<? extends net.minecraft.world.entity.LivingEntity>> ENTITY_CLASS_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private static Class<? extends net.minecraft.world.entity.LivingEntity> mapEntityClass(
             Class<? extends org.bukkit.entity.LivingEntity> bukkitClass) {
+        Class<? extends net.minecraft.world.entity.LivingEntity> cached = ENTITY_CLASS_CACHE.get(bukkitClass);
+        if (cached != null) return cached;
         if (bukkitClass == org.bukkit.entity.Player.class) return net.minecraft.world.entity.player.Player.class;
         if (bukkitClass == org.bukkit.entity.AbstractVillager.class) return net.minecraft.world.entity.npc.AbstractVillager.class;
         if (bukkitClass == org.bukkit.entity.IronGolem.class) return net.minecraft.world.entity.animal.IronGolem.class;
@@ -72,6 +78,7 @@ public final class AiSpecRegistration {
                 @SuppressWarnings("unchecked")
                 Class<? extends net.minecraft.world.entity.LivingEntity> living =
                         (Class<? extends net.minecraft.world.entity.LivingEntity>) base;
+                ENTITY_CLASS_CACHE.put(bukkitClass, living);
                 return living;
             }
         }

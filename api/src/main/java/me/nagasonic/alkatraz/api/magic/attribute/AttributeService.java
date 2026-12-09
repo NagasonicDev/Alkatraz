@@ -70,6 +70,17 @@ public final class AttributeService {
     }
 
     /**
+     * Removes a previously registered {@link AttributeSource}. Callers that
+     * register a source should keep a reference and call this (e.g. on plugin
+     * disable) so the source does not leak for the lifetime of the server.
+     *
+     * @param source the attribute source to remove
+     */
+    public void removeSource(AttributeSource source) {
+        sources.remove(source);
+    }
+
+    /**
      * Removes all previously registered {@link AttributeSource sources}.
      */
     public void clearSources() {

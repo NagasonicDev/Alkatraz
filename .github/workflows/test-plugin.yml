@@ -4,6 +4,9 @@ on:
   workflow_dispatch:
   push:
 
+permissions:
+  contents: read
+
 jobs:
   # ---------------------------------------------------------------------
   # 0. Turn nms-versions.txt into a JSON array for the build-nms matrix.

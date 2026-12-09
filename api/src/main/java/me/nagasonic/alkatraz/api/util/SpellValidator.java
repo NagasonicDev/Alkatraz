@@ -9,7 +9,12 @@ import org.bukkit.entity.Player;
  * <p>
  * These checks verify whether a player meets the requirements to cast a
  * particular spell (enabled status, required magic circle level, mana, etc.).
+ *
+ * @deprecated Use {@link SpellAPI} directly (e.g. {@code SpellAPI.canCast}).
+ *             This wrapper duplicates that logic and its mana check is
+ *             permissive when no profile provider is injected.
  */
+@Deprecated
 public final class SpellValidator {
 
     private SpellValidator() {}

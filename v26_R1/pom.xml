@@ -12,6 +12,7 @@
     </parent>
 
     <properties>
+        <javaVersion>26</javaVersion>
         <spigotVersion>26.1.2</spigotVersion>
     </properties>
 

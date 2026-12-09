@@ -11,6 +11,7 @@ import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.util.Skin;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.*;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerPlayer;
@@ -48,7 +49,7 @@ public final class NMS_v1_21_R5 implements NMS {
         // Send a private team to this viewer only: mutating the shared scoreboard would
         // broadcast every entry change to all players.
         ServerPlayer viewer = ((CraftPlayer) target).getHandle();
-        PlayerTeam team = new PlayerTeam(new Scoreboard(), "s_" + NMS.teamSuffix(target.getUniqueId()));
+        PlayerTeam team = new PlayerTeam(new Scoreboard(), NMS.transparentTeamName(target.getUniqueId(), entityPlayer.getUniqueId()));
         team.setSeeFriendlyInvisibles(true);
 
         viewer.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
@@ -58,6 +59,22 @@ public final class NMS_v1_21_R5 implements NMS {
         } else {
             viewer.connection.send(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, entityPlayer.getName(), ClientboundSetPlayerTeamPacket.Action.REMOVE));
         }
+    }
+
+    @Override
+    public void sendGlowingPacket(org.bukkit.entity.Entity entity, Player viewer, boolean glowing) {
+        net.minecraft.world.entity.Entity nmsEntity = ((CraftEntity) entity).getHandle();
+        byte flags = 0;
+        for (SynchedEntityData.DataValue<?> value : nmsEntity.getEntityData().getNonDefaultValues()) {
+            if (value.id() == 0 && value.value() instanceof Byte current) {
+                flags = current;
+                break;
+            }
+        }
+        byte out = glowing ? (byte) (flags | (1 << 6)) : (byte) (flags & ~(1 << 6));
+        var packet = new ClientboundSetEntityDataPacket(nmsEntity.getId(),
+                List.of(new SynchedEntityData.DataValue<>(0, EntityDataSerializers.BYTE, out)));
+        ((CraftPlayer) viewer).getHandle().connection.send(packet);
     }
 
     @Override

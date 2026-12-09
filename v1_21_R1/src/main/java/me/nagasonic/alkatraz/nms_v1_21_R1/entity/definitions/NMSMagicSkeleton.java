@@ -52,6 +52,13 @@ public class NMSMagicSkeleton extends Skeleton implements MagicEntity {
     }
 
     @Override
+    public boolean doHurtTarget(net.minecraft.world.entity.Entity target) {
+        double range = MagicBrains.meleeRange(magicType);
+        if (range > 0 && distanceTo(target) >= range) return false;
+        return super.doHurtTarget(target);
+    }
+
+    @Override
     public net.minecraft.network.chat.Component getDisplayName() {
         return Component.literal(ColorFormat.format(MagicBrains.displayName(magicType)));
     }

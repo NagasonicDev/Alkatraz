@@ -34,6 +34,20 @@ public interface NMS extends Listener {
         return java.lang.Long.toUnsignedString(mixed, 36);
     }
 
+    /**
+     * Team name for one (viewer, entity) transparent pair. Mixing both UUIDs
+     * keeps each pair on its own team, so adding/removing one entity never
+     * wipes the viewer's other transparent entities. {@code "s_"} plus a
+     * base-36 unsigned long is at most 15 chars.
+     */
+    static String transparentTeamName(UUID viewerId, UUID entityId) {
+        long mixed = viewerId.getMostSignificantBits()
+                ^ Long.rotateLeft(viewerId.getLeastSignificantBits(), 31)
+                ^ Long.rotateLeft(entityId.getMostSignificantBits(), 17)
+                ^ Long.rotateLeft(entityId.getLeastSignificantBits(), 47);
+        return "s_" + java.lang.Long.toUnsignedString(mixed, 36);
+    }
+
     default void setInvisible(org.bukkit.entity.Entity target, boolean invis) {
         if (!(target instanceof LivingEntity livingTarget)) return;
 

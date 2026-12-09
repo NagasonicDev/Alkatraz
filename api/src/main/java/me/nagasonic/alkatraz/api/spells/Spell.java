@@ -200,9 +200,9 @@ public abstract class Spell {
     }
 
     /**
-     * Returns the cooldown duration in milliseconds.
+     * Returns the cooldown duration in seconds.
      *
-     * @return the cooldown
+     * @return the cooldown in seconds
      */
     public long getCooldown() { return cooldown; }
 

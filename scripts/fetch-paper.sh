@@ -28,5 +28,5 @@ if [ -z "${URL}" ] || [ "${URL}" = "null" ]; then
 fi
 
 echo "Downloading Paper ${VERSION} (${FILENAME})..."
-curl -sSL -o "${OUT}" "${URL}"
+curl --fail -sSL -o "${OUT}" "${URL}"
 echo "Saved to ${OUT}"

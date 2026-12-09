@@ -14,7 +14,10 @@ import org.jetbrains.annotations.NotNull;
  * </p>
  *
  * @see SpellPrepareEvent
+ * @deprecated This event is never fired by the plugin; the dispatched event
+ *             hierarchy lives in {@code me.nagasonic.alkatraz.events} (core).
  */
+@Deprecated
 public class PlayerSpellPrepareEvent extends SpellPrepareEvent {
     private static final HandlerList HANDLERS = new HandlerList();
     private final Player caster;

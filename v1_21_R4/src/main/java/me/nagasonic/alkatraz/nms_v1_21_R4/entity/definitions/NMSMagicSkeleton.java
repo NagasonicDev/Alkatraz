@@ -22,8 +22,8 @@ import org.bukkit.craftbukkit.v1_21_R4.CraftWorld;
 import org.bukkit.craftbukkit.v1_21_R4.inventory.CraftItemStack;
 
 /**
- * NMS base for all skeleton-based magic mobs. No {@code doHurtTarget} override
- * (skeleton mages have no melee-range gate).
+ * NMS base for all skeleton-based magic mobs. Melee hits are gated by the
+ * brain melee-range, like the other magic mobs.
  */
 public class NMSMagicSkeleton extends Skeleton implements MagicEntity {
 
@@ -53,6 +53,13 @@ public class NMSMagicSkeleton extends Skeleton implements MagicEntity {
     protected final void registerGoals() {
         if (magicType == null) return;
         AiApplier.applyGoalBrain(this, brain());
+    }
+
+    @Override
+    public boolean doHurtTarget(ServerLevel level, net.minecraft.world.entity.Entity target) {
+        double range = MagicBrains.meleeRange(magicType);
+        if (range > 0 && distanceTo(target) >= range) return false;
+        return super.doHurtTarget(level, target);
     }
 
     @Override

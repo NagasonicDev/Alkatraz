@@ -51,7 +51,7 @@ public final class NMS_v1_19_R1 implements NMS {
         // Send a private team to this viewer only: mutating the shared scoreboard would
         // broadcast every entry change to all players.
         ServerPlayer viewer = ((CraftPlayer) target).getHandle();
-        PlayerTeam team = new PlayerTeam(new Scoreboard(), "s_" + NMS.teamSuffix(target.getUniqueId()));
+        PlayerTeam team = new PlayerTeam(new Scoreboard(), NMS.transparentTeamName(target.getUniqueId(), entityPlayer.getUniqueId()));
         team.setSeeFriendlyInvisibles(true);
 
         viewer.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
