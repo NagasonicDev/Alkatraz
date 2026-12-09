@@ -106,9 +106,12 @@ public class Debuff extends Spell {
                 ? lang().get("spells.debuff.target_debuffed", "duration", String.valueOf(duration))
                 : "";
 
-        PooledModifierSpellSupport.applyConfiguredModifiers(
+        if (!PooledModifierSpellSupport.applyConfiguredModifiers(
                 caster, target, this, DEBUFF_GROUP_ID, duration, activeModifiers,
-                PARTICLE_COLOR, casterMsg, targetMsg, lang().get("spells.debuff.faded"));
+                PARTICLE_COLOR, casterMsg, targetMsg, lang().get("spells.debuff.faded"))) {
+            cancelCast(caster);
+            return;
+        }
 
         // The mark on the victim. SpellVfx.selfAura reads the subject's location at draw time, so
         // this is anchored to wherever the target is right now rather than to a cached point.

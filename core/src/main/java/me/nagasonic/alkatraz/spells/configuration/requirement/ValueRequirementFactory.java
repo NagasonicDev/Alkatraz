@@ -147,9 +147,18 @@ public final class ValueRequirementFactory {
                         ConfigurationSection child = s.createSection("_composite_tmp_" + o.hashCode());
                         m.forEach((k, v) -> child.set(k, v));
                         String childType = child.getString("type", "");
-                        Builder builder = REGISTRY.get(childType);
-                        if (builder == null) return null;
-                        return builder.build(spell, child);
+                        Builder builder = REGISTRY.get(childType.toLowerCase(java.util.Locale.ROOT));
+                        if (builder != null) return builder.build(spell, child);
+                        if (RequirementFactory.isRegistered(childType)) {
+                            Requirement requirement = RequirementFactory.create(spell, child);
+                            if (requirement instanceof ValueRequirement valueRequirement) {
+                                return valueRequirement;
+                            }
+                            throw new IllegalArgumentException(
+                                    "Requirement type '" + childType + "' cannot be used as a nested spell value requirement");
+                        }
+                        // Unknown nested type: fail closed instead of silently dropping the child.
+                        throw new IllegalArgumentException("Unknown requirement type '" + childType + "' in composite requirement");
                     })
                     .filter(java.util.Objects::nonNull)
                     .toArray(ValueRequirement[]::new);

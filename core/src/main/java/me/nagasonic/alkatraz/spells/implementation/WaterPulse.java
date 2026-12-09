@@ -91,8 +91,8 @@ public class WaterPulse extends AttackSpell implements Listener {
                 getBasePower() * getWandPower(wand, p), AttackType.MAGIC);
         Location centre = p.getLocation();
         if (centre.getWorld() == null) return;
-        double maxRadius = (Double) getOption("pulse_radius").getSelectedValue(p).getValue();
-        double step = (Double) getOption("pulse_speed").getSelectedValue(p).getValue();
+        double maxRadius = getOption("pulse_radius").getSelectedNumber(p, 0.0);
+        double step = getOption("pulse_speed").getSelectedNumber(p, 0.0);
 
         BukkitRunnable task = new BukkitRunnable() {
             double r = 0;

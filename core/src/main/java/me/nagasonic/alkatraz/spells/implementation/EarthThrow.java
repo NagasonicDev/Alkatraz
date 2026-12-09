@@ -130,7 +130,7 @@ public class EarthThrow extends AttackSpell implements Listener {
                         FallingBlock b = loc.getWorld().spawnFallingBlock(loc, data);
                         registerRecoverData(b.getUniqueId(), originals);
                         b.setHurtEntities(false);
-                        b.setVelocity(direction.multiply((Double) getOption("throw_force").getSelectedValue(p).getValue()).setY(0.3));
+                        b.setVelocity(direction.multiply(getOption("throw_force").getSelectedNumber(p, 0.0)).setY(0.3));
                         SpellEntityComponent comp = new SpellEntityComponent(
                                 this,
                                 props,
@@ -289,7 +289,7 @@ public class EarthThrow extends AttackSpell implements Listener {
             Location loc = e.getBlock().getLocation();
             UUID entityUUID = ((FallingBlock) e.getEntity()).getUniqueId();
             Map<Location, Material> originals = recoverData.remove(entityUUID);
-            double radius = comp.getCaster() instanceof Player player ? (Double) getOption("impact_radius").getSelectedValue(player).getValue() : 3.0;
+            double radius = comp.getCaster() instanceof Player player ? getOption("impact_radius").getSelectedNumber(player, 3.0) : 3.0;
             List<Location> locs = ParticleUtils.circle(loc, radius, 1, 0, 0);
             for (Location l : locs){
                 ParticleCaster.spawn(comp.getCaster(), l.getWorld(), Utils.EXPLOSION, l, 1);
@@ -344,7 +344,7 @@ public class EarthThrow extends AttackSpell implements Listener {
                             }
                         }.runTaskLater(Alkatraz.getInstance(), recoverTime * 20);
                     }
-                    double radius = comp.getCaster() instanceof Player player ? (Double) getOption("impact_radius").getSelectedValue(player).getValue() : 3.0;
+                    double radius = comp.getCaster() instanceof Player player ? getOption("impact_radius").getSelectedNumber(player, 3.0) : 3.0;
                     List<Location> locs = ParticleUtils.circle(loc, radius, 1, 0, 0);
                     for (Location l : locs){
                         ParticleCaster.spawn(comp.getCaster(), l.getWorld(), Utils.EXPLOSION, l, 5);

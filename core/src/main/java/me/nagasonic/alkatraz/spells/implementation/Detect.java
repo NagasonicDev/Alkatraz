@@ -102,8 +102,8 @@ public class Detect extends Spell implements org.bukkit.event.Listener {
             Location a = p.getLocation();
             MagicProfile data = ProfileManager.getProfile(p.getUniqueId(), MagicProfile.class);
             if (data == null) return;
-            double range = ranges.getOrDefault(data.getCircleLevel(), ranges.getOrDefault(9, 0.0)) * (Double) getOption("scan_range").getSelectedValue(p).getValue();
-            long activeDuration = Math.round((Double) getOption("glow_duration").getSelectedValue(p).getValue());
+            double range = ranges.getOrDefault(data.getCircleLevel(), ranges.getOrDefault(9, 0.0)) * getOption("scan_range").getSelectedNumber(p, 0.0);
+            long activeDuration = Math.round(getOption("glow_duration").getSelectedNumber(p, 0.0));
             int r = SCAN_MAX_RADIUS;
             final List<LivingEntity> revealed = new ArrayList<>();
             final Set<UUID> seen = new HashSet<>();

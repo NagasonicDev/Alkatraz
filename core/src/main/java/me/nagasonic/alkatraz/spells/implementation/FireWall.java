@@ -135,8 +135,8 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
 
         double spacing = 0.5;
         int durationTicks = (int) Math.ceil(duration * 20); // wall lifetime
-        final boolean curveWall = (boolean) getOption("wall_curves").getSelectedValue(player).getValue();
-        final boolean placeFireBlocks = (boolean) getOption("fire_blocks").getSelectedValue(player).getValue();
+        final boolean curveWall = getOption("wall_curves").getSelectedBoolean(player, false);
+        final boolean placeFireBlocks = getOption("fire_blocks").getSelectedBoolean(player, false);
 
         List<WallSegment> wallPoints = new ArrayList<>();
 

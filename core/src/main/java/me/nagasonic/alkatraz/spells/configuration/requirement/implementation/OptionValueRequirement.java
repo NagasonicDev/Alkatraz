@@ -24,7 +24,9 @@ public class OptionValueRequirement implements ValueRequirement {
 
     @Override
     public boolean isMet(Player player) {
+        if (player == null) return false;
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return false;
         String selectedValue = profile.getSpellOption(optionId);
         return requiredValueId.equals(selectedValue);
     }

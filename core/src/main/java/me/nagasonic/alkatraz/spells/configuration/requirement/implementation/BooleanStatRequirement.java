@@ -24,8 +24,9 @@ public class BooleanStatRequirement implements ValueRequirement {
 
     @Override
     public boolean isMet(Player player) {
+        if (player == null) return false;
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
-        return profile.getBool(statName) == requires;
+        return profile != null && profile.getBool(statName) == requires;
     }
 
     @Override

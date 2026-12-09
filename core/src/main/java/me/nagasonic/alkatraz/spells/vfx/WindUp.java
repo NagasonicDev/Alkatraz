@@ -88,6 +88,7 @@ public final class WindUp {
     private final Location marker;
     private final Location origin;
     private final ElementPalette.Palette palette;
+    private final double moveCancelThreshold;
 
     private int elapsed = 0;
     private boolean cancelled = false;
@@ -110,6 +111,8 @@ public final class WindUp {
         this.palette = (color != null)
                 ? ElementPalette.of(color)
                 : ElementPalette.of(spell == null ? null : spell.getElement());
+        // Cached once: resolving it per move event re-read the spell YAML every tick.
+        this.moveCancelThreshold = moveCancelThreshold(spell);
     }
 
     /**
@@ -232,6 +235,11 @@ public final class WindUp {
     /** Where the caster stood when the wind-up began - the movement-interrupt baseline. */
     public Location origin() {
         return origin.clone();
+    }
+
+    /** How far the caster may stray from {@link #origin()} before interruption (cached at creation). */
+    public double moveCancelThreshold() {
+        return moveCancelThreshold;
     }
 
     /** The spell being wound up. */

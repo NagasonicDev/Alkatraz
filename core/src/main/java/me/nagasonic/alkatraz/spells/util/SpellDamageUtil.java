@@ -43,7 +43,7 @@ public final class SpellDamageUtil {
             ItemStack wand,
             Spell spell
     ) {
-        if (target == null || target.isDead() || caster == null) {
+        if (target == null || target.isDead() || caster == null || !(damage > 0)) {
             return;
         }
 

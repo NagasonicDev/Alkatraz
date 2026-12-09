@@ -116,8 +116,8 @@ public class Disguise extends Spell implements Listener {
      * their {@link DisguiseProperties}, then opens page 1.
      */
     public void openGUI(Player player, DisguiseProperties props) {
-        double targetRange = (Double) getOption("target_scope")
-                .getSelectedValue(player).getValue();
+        double targetRange = getOption("target_scope")
+                .getSelectedNumber(player, 0.0);
 
         int slot      = 0;
         int pageIndex = 1;

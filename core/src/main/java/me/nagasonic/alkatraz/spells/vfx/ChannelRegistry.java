@@ -166,9 +166,10 @@ public final class ChannelRegistry implements Listener {
         if (windUp == null) return;
         Location to = e.getTo();
         if (to == null) return;
-        Location from = e.getFrom();
-        if (!from.getWorld().equals(to.getWorld())
-                || from.distance(to) > WindUp.moveCancelThreshold(windUp.spell())) {
+        Location origin = windUp.origin();
+        if (origin == null || origin.getWorld() == null || to.getWorld() == null
+                || !origin.getWorld().equals(to.getWorld())
+                || origin.distance(to) > windUp.moveCancelThreshold()) {
             interrupt(caster, windUp);
         }
     }

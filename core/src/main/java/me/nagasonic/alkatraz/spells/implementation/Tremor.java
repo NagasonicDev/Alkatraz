@@ -123,8 +123,8 @@ public class Tremor extends AttackSpell implements Listener {
             final Location base = p.getLocation().subtract(0, 0.5, 0);
             Vector dir = p.getEyeLocation().getDirection();
             Vector perp = dir.clone().rotateAroundY(90);
-            double laneWidth = (Double) getOption("tremor_width").getSelectedValue(p).getValue();
-            int maxSteps = (int) Math.round((Double) getOption("tremor_length").getSelectedValue(p).getValue());
+            double laneWidth = getOption("tremor_width").getSelectedNumber(p, 0.0);
+            int maxSteps = getOption("tremor_length").getSelectedInt(p, 0);
             List<Location> locations = new ArrayList<>();
             locations.add(base.clone());
             locations.add(base.clone().add(perp.clone().multiply(laneWidth)));

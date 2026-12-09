@@ -120,7 +120,7 @@ public class AirBlades extends AttackSpell implements Listener {
     @Override
     public void castAction(Player caster, ItemStack wand) {
         int bladeCount = (int) getModifiedStat(caster, "blade_count",
-                 (int) getOption("blade_count").getSelectedValue(caster).getValue());
+                 getOption("blade_count").getSelectedInt(caster, 0));
 
         double size = getModifiedStat(caster, "blade_size", 0.6);
         // RAW base power. getPower is applied once per blade impact, below - the

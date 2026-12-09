@@ -120,9 +120,12 @@ public class Buff extends Spell {
                 : lang().get("spells.buff.active_self", "duration", String.valueOf(duration));
         String targetMsg = lang().get("spells.buff.target_buffed", "duration", String.valueOf(duration));
 
-        PooledModifierSpellSupport.applyConfiguredModifiers(
+        if (!PooledModifierSpellSupport.applyConfiguredModifiers(
                 caster, target, this, BUFF_GROUP_ID, duration, activeModifiers,
-                ElementPalette.of(Element.LIGHT).core(), casterMsg, targetMsg, lang().get("spells.buff.expired"));
+                ElementPalette.of(Element.LIGHT).core(), casterMsg, targetMsg, lang().get("spells.buff.expired"))) {
+            cancelCast(caster);
+            return;
+        }
 
         // Only the buffed target is lit: a self buff draws on the caster, a sneak buff
         // on the other player, and the caster who buffed someone else is left unlit so

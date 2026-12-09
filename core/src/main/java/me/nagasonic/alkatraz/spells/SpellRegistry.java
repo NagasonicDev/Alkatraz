@@ -212,10 +212,25 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
         return null;
     }
 
+    /** Unregisters a spell instance that is being rejected, so its listener cannot leak. */
+    private static void unregisterIfListener(Spell spell) {
+        if (spell instanceof Listener listener) {
+            HandlerList.unregisterAll(listener);
+        }
+    }
+
     public static void registerSpell(Spell spell){
         long start = System.nanoTime();
-        spell.loadConfiguration();
+        try {
+            spell.loadConfiguration();
+        } catch (RuntimeException e) {
+            Alkatraz.logSevere("Failed to load spell '" + (spell.getId() != null ? spell.getId() : spell.getType())
+                    + "': " + e.getMessage());
+            unregisterIfListener(spell);
+            return;
+        }
         if (!validateSpellCode(spell, maps.allSpellsByID.values())) {
+            unregisterIfListener(spell);
             return;
         }
         // Build the replacement set first, then swap all three maps in one pass so
@@ -303,8 +318,20 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
             Map<Class<?>, Spell> spells,
             Map<String, Spell> byId,
             Map<String, Spell> byCode) {
-        spell.loadConfiguration();
-        if (!validateSpellCode(spell, byId.values())) return false;
+        try {
+            spell.loadConfiguration();
+        } catch (RuntimeException e) {
+            // One bad spell (e.g. a bad element in YAML) must not abort the whole
+            // reload half-way through; skip it and keep the rest of the new set.
+            Alkatraz.logSevere("Failed to load spell '" + (spell.getId() != null ? spell.getId() : spell.getType())
+                    + "' during reload, skipping it: " + e.getMessage());
+            unregisterIfListener(spell);
+            return false;
+        }
+        if (!validateSpellCode(spell, byId.values())) {
+            unregisterIfListener(spell);
+            return false;
+        }
         spells.put(spell.getClass(), spell);
         byId.put(spell.getId().toLowerCase(java.util.Locale.ROOT), spell);
         if (spell.getCode() != null && !spell.getCode().trim().isEmpty()) {
@@ -321,8 +348,18 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
             Map<String, Spell> byId,
             Map<String, Spell> byCode) {
         ApiSpellAdapter adapter = new ApiSpellAdapter(apiSpell);
-        adapter.loadConfiguration();
-        if (!validateSpellCode(adapter, byId.values())) return;
+        try {
+            adapter.loadConfiguration();
+        } catch (RuntimeException e) {
+            Alkatraz.logSevere("Failed to load API spell '" + adapter.getId()
+                    + "' during reload, skipping it: " + e.getMessage());
+            unregisterIfListener(adapter);
+            return;
+        }
+        if (!validateSpellCode(adapter, byId.values())) {
+            unregisterIfListener(adapter);
+            return;
+        }
         String id = adapter.getId().toLowerCase(java.util.Locale.ROOT);
         byId.put(id, adapter);
         if (adapter.getCode() != null && !adapter.getCode().trim().isEmpty()) {
@@ -332,17 +369,62 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
     }
 
     public static void reload() {
-        // Stop any long-lived tasks owned by the outgoing spell instances before
-        // they are replaced, so detached upkeep loops (Stealth, ...) cannot keep
-        // charging mana/altering players across reloads.
-        for (Spell old : new java.util.ArrayList<>(maps.allSpellsByID.values())) {
-            try { old.cancelTasks(); } catch (Exception ignored) { }
-            if (old instanceof Listener) {
-                HandlerList.unregisterAll((Listener) old);
+        // Cancel every in-flight cast on its current (old) spell object first, so a
+        // pending completion task cannot fire a payload from a spell instance that
+        // is about to be replaced.
+        for (org.bukkit.entity.Player p : org.bukkit.Bukkit.getOnlinePlayers()) {
+            me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile mp =
+                    me.nagasonic.alkatraz.playerdata.profiles.ProfileManager.getProfile(p, me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile.class);
+            if (mp == null || !mp.isCasting()) continue;
+            Spell casting = mp.getCastingSpell();
+            if (casting != null) {
+                try { casting.cancelCastByPlayer(p); } catch (Exception ignored) { }
             }
         }
+
         java.util.List<me.nagasonic.alkatraz.api.spells.Spell> apiSpells =
                 new java.util.ArrayList<>(REGISTERED_API_SPELLS);
+
+        // Build the complete replacement maps first, so readers never observe a
+        // half-populated registry during reload. Per-spell load failures are
+        // logged and skipped inside registerSpell, so the old set stays live
+        // until the new set is ready to swap in.
+        Map<Class<?>, Spell> newAllSpells = new HashMap<>();
+        Map<String, Spell> newById = new HashMap<>();
+        Map<String, Spell> newByCode = new HashMap<>();
+
+        int newCount = 0;
+        for (String id : SPELL_IDS) {
+            java.util.function.Supplier<Spell> factory = SPELL_FACTORY.get(id);
+            if (factory == null) {
+                Alkatraz.logWarning("SpellRegistry: '" + id
+                        + "' is in SPELL_IDS with no factory entry and was not registered.");
+                continue;
+            }
+            org.bukkit.configuration.file.YamlConfiguration spellConfig =
+                    me.nagasonic.alkatraz.config.ConfigManager.getConfig("spells/" + id + ".yml").get();
+            if (!spellConfig.getBoolean("enabled")) continue;
+            Spell spell;
+            try {
+                spell = factory.get();
+            } catch (RuntimeException e) {
+                Alkatraz.logSevere("Failed to construct spell '" + id + "' during reload, skipping it: " + e.getMessage());
+                continue;
+            }
+            if (registerSpell(spell, newAllSpells, newById, newByCode)) {
+                newCount++;
+            }
+        }
+        for (me.nagasonic.alkatraz.api.spells.Spell apiSpell : apiSpells) {
+            registerApiSpell(apiSpell, newAllSpells, newById, newByCode);
+        }
+
+        // The new set built: only now tear down the outgoing spell instances, so
+        // detached upkeep loops (Stealth, ...) stop and their listeners go away.
+        for (Spell old : new java.util.ArrayList<>(maps.allSpellsByID.values())) {
+            try { old.cancelTasks(); } catch (Exception ignored) { }
+            unregisterIfListener(old);
+        }
 
         // Drop stale mastery boss bars before replacing spell instances so the
         // old bars (and their cancel tasks) cannot outlive the spells that
@@ -362,33 +444,8 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
             mp.clearAllSpellModifiers();
         }
 
-        // Build the complete replacement maps first, so readers never observe a
-        // half-populated registry during reload. Swap all three in one pass.
-        Map<Class<?>, Spell> newAllSpells = new HashMap<>();
-        Map<String, Spell> newById = new HashMap<>();
-        Map<String, Spell> newByCode = new HashMap<>();
-
         REGISTERED_API_SPELLS.clear();
-        registeredCount.set(0);
-        for (String id : SPELL_IDS) {
-            java.util.function.Supplier<Spell> factory = SPELL_FACTORY.get(id);
-            if (factory == null) {
-                Alkatraz.logWarning("SpellRegistry: '" + id
-                        + "' is in SPELL_IDS with no factory entry and was not registered.");
-                continue;
-            }
-            org.bukkit.configuration.file.YamlConfiguration spellConfig =
-                    me.nagasonic.alkatraz.config.ConfigManager.getConfig("spells/" + id + ".yml").get();
-            if (!spellConfig.getBoolean("enabled")) continue;
-            Spell spell = factory.get();
-            if (registerSpell(spell, newAllSpells, newById, newByCode)) {
-                registeredCount.incrementAndGet();
-            }
-        }
-        for (me.nagasonic.alkatraz.api.spells.Spell apiSpell : apiSpells) {
-            registerApiSpell(apiSpell, newAllSpells, newById, newByCode);
-        }
-
+        registeredCount.set(newCount);
         maps = new SpellMaps(Collections.unmodifiableMap(newAllSpells),
                 Collections.unmodifiableMap(newById),
                 Collections.unmodifiableMap(newByCode));

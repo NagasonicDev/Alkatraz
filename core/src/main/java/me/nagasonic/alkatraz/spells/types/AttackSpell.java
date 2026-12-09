@@ -77,7 +77,7 @@ public abstract class AttackSpell extends Spell {
 
     /** Caps a profile affinity/resistance at the circle-9 published budget. */
     static double clampAffinity(double value) {
-        return Math.min(MAX_AFFINITY, value);
+        return Math.max(0.0, Math.min(MAX_AFFINITY, value));
     }
 
     /**

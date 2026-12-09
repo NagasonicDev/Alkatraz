@@ -234,7 +234,11 @@ public class SpellOptionLoader {
         YamlConfiguration tmp = new YamlConfiguration();
         for (Object reqObj : requirementsList) {
             ConfigurationSection reqSection = asConfigSection(reqObj, tmp);
-            if (reqSection == null) continue;
+            if (reqSection == null) {
+                warn(filePath, contextKey, "Malformed requirement entry: " + reqObj);
+                option.addRequirement(neverMetRequirement("(malformed)", contextKey));
+                continue;
+            }
             ValueRequirement req = parseRequirement(spell, reqSection, filePath, contextKey);
             if (req != null) option.addRequirement(req);
         }
@@ -249,7 +253,11 @@ public class SpellOptionLoader {
         YamlConfiguration tmp = new YamlConfiguration();
         for (Object reqObj : requirementsList) {
             ConfigurationSection reqSection = asConfigSection(reqObj, tmp);
-            if (reqSection == null) continue;
+            if (reqSection == null) {
+                warn(filePath, contextKey, "Malformed requirement entry: " + reqObj);
+                optionValue.addRequirement(neverMetRequirement("(malformed)", contextKey));
+                continue;
+            }
             ValueRequirement req = parseRequirement(spell, reqSection, filePath, contextKey);
             if (req != null) optionValue.addRequirement(req);
         }
@@ -299,6 +307,22 @@ public class SpellOptionLoader {
     // Requirement / Impact delegation
     // =========================================================================
 
+    /** Fail-closed requirement substituted for a requirement that failed to parse. */
+    private static ValueRequirement neverMetRequirement(String type, String contextKey) {
+        String description = "Invalid requirement '" + type + "' (" + contextKey + ")";
+        return new ValueRequirement() {
+            @Override
+            public boolean isMet(Player player) {
+                return false;
+            }
+
+            @Override
+            public String getDescription() {
+                return description;
+            }
+        };
+    }
+
     private static ValueRequirement parseRequirement(Spell spell,
                                                      ConfigurationSection section,
                                                      String filePath,
@@ -306,7 +330,7 @@ public class SpellOptionLoader {
         String type = section.getString("type");
         if (type == null) {
             warn(filePath, contextKey, "Requirement entry is missing 'type'");
-            return null;
+            return neverMetRequirement("(missing type)", contextKey);
         }
 
         try {
@@ -315,7 +339,7 @@ public class SpellOptionLoader {
             Alkatraz.getInstance().getLogger().log(Level.WARNING,
                     "[SpellOptionLoader] Failed to build requirement '" + type
                             + "' in " + filePath + " (" + contextKey + ")", e);
-            return null;
+            return neverMetRequirement(type, contextKey);
         }
     }
 

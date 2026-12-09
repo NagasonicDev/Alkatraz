@@ -95,7 +95,7 @@ public class MagicMissile extends AttackSpell {
             Location loc1 = p.getEyeLocation();
             Vector direction = p.getEyeLocation().getDirection();
             final Vector travel = direction.clone();
-            Location loc2 = p.getEyeLocation().add(direction.multiply((Double) getOption("missile_range").getSelectedValue(p).getValue()));
+            Location loc2 = p.getEyeLocation().add(direction.multiply(getOption("missile_range").getSelectedNumber(p, 0.0)));
             List<Location> locs = ParticleUtils.line(0.5, loc1, loc2);
             // ParticleUtils.line already drops its own first point, which is the endpoint the
             // direction was measured to. Removing it again here skipped the second point of the

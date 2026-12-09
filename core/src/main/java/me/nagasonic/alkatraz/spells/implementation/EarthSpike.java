@@ -110,7 +110,7 @@ public class EarthSpike extends AttackSpell implements Listener {
 
     @Override
     public void castAction(Player player, ItemStack wand) {
-        Block target = player.getTargetBlockExact((int) Math.round((Double) getOption("spike_reach").getSelectedValue(player).getValue()));
+        Block target = player.getTargetBlockExact(getOption("spike_reach").getSelectedInt(player, 0));
         if (target == null || !Ground.isGround(target.getType())) {
             Utils.sendActionBar(player, lang().get("spells.earthspike.must_be_cast_on_earth"));
             cancelCast(player);
@@ -121,8 +121,8 @@ public class EarthSpike extends AttackSpell implements Listener {
             return;
         }
         AttackProperties props = new AttackProperties(player, Utils.castLocation(player), getBasePower() * getWandPower(wand, player), AttackType.PHYSICAL);
-        double heightMultiplier = (Double) getOption("spike_height").getSelectedValue(player).getValue();
-        boolean selfDestruct = (boolean) getOption("self_destruct").getSelectedValue(player).getValue();
+        double heightMultiplier = getOption("spike_height").getSelectedNumber(player, 0.0);
+        boolean selfDestruct = getOption("self_destruct").getSelectedBoolean(player, false);
 
         Map<BlockFace, Integer> columns = new HashMap<>();
         columns.put(BlockFace.SELF, 7);
@@ -388,7 +388,8 @@ public class EarthSpike extends AttackSpell implements Listener {
             if (loc == null || loc.getWorld() == null) continue;
             Block block = loc.getBlock();
             if (block.getType() == e.getValue()) continue;
-            if (!Protection.blockEdit(caster, loc)) continue;
+            // Null caster = system restore (reload/shutdown); skip the Protection re-check.
+            if (caster != null && !Protection.blockEdit(caster, loc)) continue;
             block.setType(e.getValue(), false);
         }
         pendingRestores.remove(originals);

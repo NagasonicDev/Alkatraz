@@ -335,7 +335,7 @@ public class Stealth extends Spell implements Listener {
         MagicProfile data = ProfileManager.getProfile(p.getUniqueId(), MagicProfile.class);
         if (data == null) return;
         if (data.isStealth()){
-            boolean armorInvis = (boolean) getOption("armor_invis").getSelectedValue(p).getValue();
+            boolean armorInvis = getOption("armor_invis").getSelectedBoolean(p, false);
             for (Player player : p.getWorld().getPlayers()){
                 if (armorInvis){
                     Alkatraz.getNms().fakeArmor(p, player, null, null, null, null);
@@ -371,7 +371,7 @@ public class Stealth extends Spell implements Listener {
                 if (td == null) continue;
                 if (td.isStealth()){
                     EffectApplicator.applyConcealment(caster, this, EffectApplicator.stealthHandle());
-                    boolean armorInvis = (boolean) getOption("armor_invis").getSelectedValue(caster).getValue();
+                    boolean armorInvis = getOption("armor_invis").getSelectedBoolean(caster, false);
                     MagicProfile data = ProfileManager.getProfile(p.getUniqueId(), MagicProfile.class);
                     if (data == null) continue;
                     if (p != caster){
@@ -414,7 +414,7 @@ public class Stealth extends Spell implements Listener {
 
     /** Sends the per-viewer stealth illusion to each viewer in the given collection. */
     private void applyStealthToViewers(Player p, MagicProfile data, java.util.Collection<? extends Player> viewers) {
-        boolean armorInvis = (boolean) getOption("armor_invis").getSelectedValue(p).getValue();
+        boolean armorInvis = getOption("armor_invis").getSelectedBoolean(p, false);
         // Cache viewer profiles for this pass so an online loop costs one
         // lookup per viewer rather than repeated ProfileManager calls.
         java.util.Map<UUID, MagicProfile> viewerProfiles = new java.util.HashMap<>();

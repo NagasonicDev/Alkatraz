@@ -406,9 +406,55 @@ public class SpellOption {
         String valueId = getSelectedValueId(player);
         if (valueId != null) {
             OptionValue<?> selected = valuesById.get(valueId);
-            if (selected != null) return selected;
+            // A saved pick that no longer meets its requirements (level/stat lost
+            // since it was saved) must not bypass them forever; fall back to default.
+            if (selected != null && selected.meetsRequirements(player)) return selected;
         }
         return defaultValue();
+    }
+
+    /** Raw selected value, or null when no value is selected. */
+    private Object selectedRawValue(Player player) {
+        OptionValue<?> value = getSelectedValue(player);
+        return value == null ? null : value.getValue();
+    }
+
+    /**
+     * Selected value as a double, accepting any {@link Number} (or Boolean as 1/0)
+     * so a YAML {@code value_type} edit between int/double/boolean cannot break a
+     * cast with a {@link ClassCastException}. Returns {@code fallback} when the
+     * selected value is absent or not numeric.
+     */
+    public double getSelectedNumber(Player player, double fallback) {
+        Object raw = selectedRawValue(player);
+        if (raw instanceof Number number) return number.doubleValue();
+        if (raw instanceof Boolean bool) return bool ? 1.0 : 0.0;
+        if (raw instanceof String text) {
+            try {
+                return Double.parseDouble(text.trim());
+            } catch (NumberFormatException ignored) {
+                return fallback;
+            }
+        }
+        return fallback;
+    }
+
+    /** Selected value as an int, rounded; see {@link #getSelectedNumber}. */
+    public int getSelectedInt(Player player, int fallback) {
+        Object raw = selectedRawValue(player);
+        if (raw instanceof Number || raw instanceof Boolean || raw instanceof String) {
+            return (int) Math.round(getSelectedNumber(player, fallback));
+        }
+        return fallback;
+    }
+
+    /** Selected value as a boolean, accepting Boolean or any Number (non-zero = true). */
+    public boolean getSelectedBoolean(Player player, boolean fallback) {
+        Object raw = selectedRawValue(player);
+        if (raw instanceof Boolean bool) return bool;
+        if (raw instanceof Number number) return number.doubleValue() != 0.0;
+        if (raw instanceof String text) return Boolean.parseBoolean(text.trim());
+        return fallback;
     }
 
     /** The configured default value, clamped to the loaded list (may be null). */

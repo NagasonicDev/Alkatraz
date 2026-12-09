@@ -74,7 +74,7 @@ public class Swift extends Spell {
     public void castAction(Player p, ItemStack wand) {
         if (!p.isDead()){
             double wandPower = getWandPower(wand, p);
-            double dashMultiplier = (Double) getOption("dash_style").getSelectedValue(p).getValue();
+            double dashMultiplier = getOption("dash_style").getSelectedNumber(p, 0.0);
             double speed = wandPower * strength * dashMultiplier;
             if (speed > MAX_DASH_SPEED) speed = MAX_DASH_SPEED;
             Vector velocity = p.getEyeLocation().getDirection().normalize().multiply(speed);

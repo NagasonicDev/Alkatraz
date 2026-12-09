@@ -25,6 +25,8 @@ class CombatSafetyAffinityAndPvpTest {
         assertEquals(37.0, AttackSpell.clampAffinity(37.0), 1e-9,
                 "a normal profile value is untouched");
         assertEquals(0.0, AttackSpell.clampAffinity(0.0), 1e-9);
+        assertEquals(0.0, AttackSpell.clampAffinity(-50.0), 1e-9,
+                "negative resistance must not turn spell damage into healing");
     }
 
     @Test

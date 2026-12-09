@@ -136,7 +136,7 @@ public class FireBlast extends AttackSpell implements Listener {
             // affinity term for every mob-cast fire blast.
             AttackProperties props = new AttackProperties(caster, Utils.castLocation(caster),
                     getBasePower() * getWandPowerOrDefault(wand), AttackType.MAGIC);
-            LargeFireball fire = caster.launchProjectile(LargeFireball.class, caster.getTarget().getLocation().toVector().subtract(caster.getLocation().toVector()).multiply(0.1));
+            LargeFireball fire = caster.launchProjectile(LargeFireball.class, Utils.safeNormalize(caster.getTarget().getLocation().toVector().subtract(caster.getLocation().toVector())).multiply(0.5));
             SpellEntityComponent comp = new SpellEntityComponent(
                     this,
                     props,

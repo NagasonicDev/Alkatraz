@@ -74,7 +74,7 @@ public class Blink extends Spell {
         if (caster.isDead()) return;
 
 
-        double distance = (Double) getOption("blink_distance").getSelectedValue(caster).getValue();
+        double distance = getOption("blink_distance").getSelectedNumber(caster, 0.0);
 
         Vector direction = caster.getEyeLocation().getDirection().normalize();
         Location start = caster.getLocation();

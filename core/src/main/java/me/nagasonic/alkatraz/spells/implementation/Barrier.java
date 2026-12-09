@@ -91,10 +91,10 @@ public class Barrier extends BarrierSpell implements Listener {
     @Override
     public void castAction(Player p, ItemStack wand) {
         Location center = p.getLocation().clone().add(0, 1, 0);
-        double activeRadius = (Double) getOption("barrier_size").getSelectedValue(p).getValue();
-        double activeDuration = (Double) getOption("barrier_duration").getSelectedValue(p).getValue();
-        double activeHitpoints = (Double) getOption("barrier_hitpoints").getSelectedValue(p).getValue();
-        boolean followPlayer = (Double) getOption("follow_player").getSelectedValue(p).getValue() > 0;
+        double activeRadius = getOption("barrier_size").getSelectedNumber(p, 0.0);
+        double activeDuration = getOption("barrier_duration").getSelectedNumber(p, 0.0);
+        double activeHitpoints = getOption("barrier_hitpoints").getSelectedNumber(p, 0.0);
+        boolean followPlayer = getOption("follow_player").getSelectedNumber(p, 0.0) > 0;
         BarrierProperties properties = new BarrierProperties(p, center, activeHitpoints, BarrierType.COMBINED, activeRadius);
         properties.getHealthBar().addPlayer(p);
 

@@ -34,8 +34,9 @@ public final class CastModifierCollector {
             String selectedId = slot.getSelectedValueId(player);
             if (selectedId == null || "none".equals(selectedId)) continue;
 
-            slot.getValueById(selectedId).ifPresent(value ->
-                    modifiers.addAll(modifiersFromValue(value)));
+            slot.getValueById(selectedId)
+                    .filter(value -> value.meetsRequirements(player))
+                    .ifPresent(value -> modifiers.addAll(modifiersFromValue(value)));
         }
 
         return modifiers;

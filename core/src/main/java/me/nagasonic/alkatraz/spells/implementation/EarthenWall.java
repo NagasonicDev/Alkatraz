@@ -129,7 +129,7 @@ public class EarthenWall extends AttackSpell implements Listener {
         Location start = player.getLocation();
 
         double spacing = 0.5;
-        boolean selfDestruct = (boolean) getOption("self_destruct").getSelectedValue(player).getValue();
+        boolean selfDestruct = getOption("self_destruct").getSelectedBoolean(player, false);
 
         List<WallSegment> wallPoints = new ArrayList<>();
         Map<Location, Material> originals = new HashMap<>();
@@ -148,9 +148,9 @@ public class EarthenWall extends AttackSpell implements Listener {
         float[] lastYaw = {-player.getEyeLocation().getYaw()};
         double turnStrength = 0.015;
         double finalLength = getModifiedStat(player, "wall_length",
-                (Double) getOption("wall_length").getSelectedValue(player).getValue());
+                getOption("wall_length").getSelectedNumber(player, 0.0));
         double finalHeight = getModifiedStat(player, "wall_height",
-                (Double) getOption("wall_height").getSelectedValue(player).getValue());
+                getOption("wall_height").getSelectedNumber(player, 0.0));
         int heightBlocks = (int) Math.ceil(finalHeight);
         int totalSegments = (int) Math.ceil(finalLength / spacing);
 
@@ -545,7 +545,8 @@ public class EarthenWall extends AttackSpell implements Listener {
             if (loc == null || loc.getWorld() == null) continue;
             Block block = loc.getBlock();
             if (block.getType() == e.getValue()) continue;
-            if (!Protection.blockEdit(caster, loc)) continue;
+            // Null caster = system restore (reload/shutdown); skip the Protection re-check.
+            if (caster != null && !Protection.blockEdit(caster, loc)) continue;
             block.setType(e.getValue(), false);
         }
         pendingRestores.remove(originals);

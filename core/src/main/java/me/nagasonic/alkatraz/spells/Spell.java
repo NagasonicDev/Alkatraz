@@ -341,7 +341,11 @@ public abstract class Spell {
             // Circles 0-5 keep the plain delayed payload with no wind-up contract.
             completionTaskId = Bukkit.getServer().getScheduler().scheduleSyncDelayedTask(
                     Alkatraz.getInstance(), () -> {
-                        if (focusCancelledPlayers.remove(uuid)) {
+                        if (focusCancelledPlayers.remove(uuid) || !p.isOnline() || p.isDead()) {
+                            // Quit/death mid-cast: same stop as the wind-up branch - cancel the
+                            // circle, clear casting state, and never run resolve (no payload,
+                            // cooldown or mastery). Mana is not refunded, like an interrupt.
+                            Bukkit.getServer().getScheduler().cancelTask(circleTaskId);
                             profile.setCasting(false);
                             profile.setCastingSpell(null);
                             return;

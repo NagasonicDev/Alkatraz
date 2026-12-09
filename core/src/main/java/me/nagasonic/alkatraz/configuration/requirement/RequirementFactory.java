@@ -71,7 +71,11 @@ public final class RequirementFactory {
 
         register("arcane_knowledge", (spell, s) -> simple(
                 s.getString("description", "Requires " + s.getDouble("amount", 0) + " Arcane Knowledge"),
-                player -> ProfileManager.getProfile(player, MagicProfile.class).getArcaneKnowledge() >= s.getDouble("amount", 0)
+                player -> {
+                    MagicProfile profile = player == null ? null
+                            : ProfileManager.getProfile(player, MagicProfile.class);
+                    return profile != null && profile.getArcaneKnowledge() >= s.getDouble("amount", 0);
+                }
         ));
 
         register("research", (spell, s) -> simple(
@@ -90,8 +94,10 @@ public final class RequirementFactory {
                     s.getString("description", "Requires " + spellId + " mastery " + mastery),
                     player -> {
                         Spell requiredSpell = SpellRegistry.getSpell(spellId);
-                        return requiredSpell != null
-                                && ProfileManager.getProfile(player, MagicProfile.class).getSpellMastery(requiredSpell) >= mastery;
+                        MagicProfile profile = player == null ? null
+                                : ProfileManager.getProfile(player, MagicProfile.class);
+                        return requiredSpell != null && profile != null
+                                && profile.getSpellMastery(requiredSpell) >= mastery;
                     }
             );
         });
@@ -102,8 +108,10 @@ public final class RequirementFactory {
                     s.getString("description", "Requires discovered spell: " + spellId),
                     player -> {
                         Spell requiredSpell = SpellRegistry.getSpell(spellId);
-                        return requiredSpell != null
-                                && ProfileManager.getProfile(player, MagicProfile.class).hasDiscoveredSpell(requiredSpell);
+                        MagicProfile profile = player == null ? null
+                                : ProfileManager.getProfile(player, MagicProfile.class);
+                        return requiredSpell != null && profile != null
+                                && profile.hasDiscoveredSpell(requiredSpell);
                     }
             );
         });
@@ -114,7 +122,11 @@ public final class RequirementFactory {
             int mastery = s.getInt("mastery", -1);
             return simple(
                     s.getString("description", "Requires " + count + " mastered circle " + circle + " spell(s)"),
-                    player -> masteredSpellCount(ProfileManager.getProfile(player, MagicProfile.class), circle, mastery) >= count
+                    player -> {
+                        MagicProfile profile = player == null ? null
+                                : ProfileManager.getProfile(player, MagicProfile.class);
+                        return profile != null && masteredSpellCount(profile, circle, mastery) >= count;
+                    }
             );
         });
 
@@ -182,6 +194,7 @@ public final class RequirementFactory {
     }
 
     private static int masteredSpellCount(MagicProfile profile, int circle, int mastery) {
+        if (profile == null) return 0;
         int total = 0;
         for (Spell candidate : SpellRegistry.getAllSpellsByID().values()) {
             if (circle >= 0 && candidate.getRequiredCircleLevel() != circle && candidate.getLevel() != circle) continue;

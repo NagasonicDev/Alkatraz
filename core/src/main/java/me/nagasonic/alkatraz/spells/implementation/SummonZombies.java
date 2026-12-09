@@ -11,6 +11,7 @@ import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.types.BarrierSpell;
 import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
+import me.nagasonic.alkatraz.spells.util.SummonLimits;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.hooks.Protection;
@@ -91,10 +92,13 @@ public class SummonZombies extends AttackSpell implements Listener {
         if (caster.isDead()) return;
 
         int count = (int) getModifiedStat(caster, "zombie_count",
-                ((Number) getOption("zombie_count").getSelectedValue(caster).getValue()).intValue());
+                getOption("zombie_count").getSelectedInt(caster, 0));
         double power = getPower(caster, zombiePower);
 
         List<UUID> zombieIds = new ArrayList<>();
+        // Registered with SummonLimits below so quit/death/world-change/world-unload
+        // despawn them; the cap allows for zombies from a still-live earlier cast.
+        int summonCap = SummonLimits.count(caster) + count;
         for (int i = 0; i < count; i++) {
             Location spawnLoc = SummonSpawnLocation.resolve(caster);
             if (spawnLoc == null) continue;
@@ -117,6 +121,10 @@ public class SummonZombies extends AttackSpell implements Listener {
             MagicAiService aiService = MagicAiService.getInstance();
             if (aiService != null) {
                 aiService.setBrain(zombie, "summoned_zombie");
+            }
+            if (!SummonLimits.register(caster, zombie, summonCap)) {
+                zombie.remove();
+                continue;
             }
             zombieIds.add(zombie.getUniqueId());
 
@@ -149,6 +157,7 @@ public class SummonZombies extends AttackSpell implements Listener {
         if (caster.isDead()) return;
 
         List<UUID> zombieIds = new ArrayList<>();
+        int summonCap = SummonLimits.count(caster) + zombieCount;
 
         for (int i = 0; i < zombieCount; i++) {
             Location spawnLoc = SummonSpawnLocation.resolve(caster);
@@ -171,6 +180,10 @@ public class SummonZombies extends AttackSpell implements Listener {
             MagicAiService aiService = MagicAiService.getInstance();
             if (aiService != null) {
                 aiService.setBrain(zombie, "summoned_zombie");
+            }
+            if (!SummonLimits.register(caster, zombie, summonCap)) {
+                zombie.remove();
+                continue;
             }
             zombieIds.add(zombie.getUniqueId());
             spawnSummonParticles(caster, spawnLoc);

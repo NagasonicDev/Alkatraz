@@ -38,6 +38,14 @@ public final class SpellMarks {
         if (viewer == null || loc == null || loc.getWorld() == null) return;
         ElementPalette.Palette pal = palette == null ? ElementPalette.of(Element.NONE) : palette;
         Session session = SESSIONS.computeIfAbsent(viewer.getUniqueId(), id -> new Session());
+        // Re-marking the same block with the same palette refreshes it instead of
+        // stacking duplicate cubes that grow unbounded during a scan.
+        session.marks.removeIf(m -> m.location().getWorld() != null
+                && m.location().getWorld().equals(loc.getWorld())
+                && m.location().getBlockX() == loc.getBlockX()
+                && m.location().getBlockY() == loc.getBlockY()
+                && m.location().getBlockZ() == loc.getBlockZ()
+                && m.dust().getColor().equals(pal.coreDust().getColor()));
         session.marks.add(new Mark(loc.clone(), pal.coreDust()));
         if (label != null && !label.isBlank()) session.labels.add(label);
         session.elapsed = 0;

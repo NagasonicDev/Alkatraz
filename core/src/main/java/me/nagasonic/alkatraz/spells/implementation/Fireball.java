@@ -34,6 +34,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
@@ -141,7 +142,7 @@ public class Fireball extends AttackSpell implements Listener {
 
         org.bukkit.entity.Fireball fireball = caster.launchProjectile(
                 org.bukkit.entity.Fireball.class,
-                direction.multiply(0.1)
+                Utils.safeNormalize(direction).multiply(0.5)
         );
 
         SpellEntityComponent entityComp = new SpellEntityComponent(
@@ -203,6 +204,13 @@ public class Fireball extends AttackSpell implements Listener {
         SpellComponent comp = SpellComponentHandler.getActiveComponent(UUID.fromString(idString));
         if (!(comp instanceof SpellEntityComponent ecomp)) return;
         if (!(ecomp.getProperties() instanceof AttackProperties props)) return;
+        // Explosion damage for a tagged fireball is handled manually in
+        // onFireballExplode (damageArea, ally-filtered); letting the vanilla
+        // explosion event through too double-hits and hits allies.
+        if (e.getCause() == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION) {
+            e.setCancelled(true);
+            return;
+        }
         // AttackProperties.hit returns void; hasHit is the boolean test. The direct
         // hit and the explosion share one AttackProperties, so the guard also stops
         // a target being hit by both in the same explosion.
@@ -229,7 +237,7 @@ public class Fireball extends AttackSpell implements Listener {
 
         LivingEntity caster = comp.getCaster();
         boolean breaksBlocks = caster instanceof Player p
-                && (boolean) getOption("breaks_blocks").getSelectedValue(p).getValue();
+                && getOption("breaks_blocks").getSelectedBoolean(p, false);
 
         if (breaksBlocks) {
             // The vanilla explosion is about to write blocks with ZERO Protection
@@ -245,7 +253,7 @@ public class Fireball extends AttackSpell implements Listener {
         }
 
         double size = caster instanceof Player p
-                ? (double) getOption("size").getSelectedValue(p).getValue()
+                ? getOption("size").getSelectedNumber(p, 0.0)
                 : (double) getOption("size").getOptionValues().get(getOption("size").getDefIndex()).getValue();
 
         for (LivingEntity entity : Utils.getNearbyLivingEntities(fireball.getLocation(), size)) {

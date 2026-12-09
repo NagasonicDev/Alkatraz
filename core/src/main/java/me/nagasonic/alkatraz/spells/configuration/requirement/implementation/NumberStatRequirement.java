@@ -24,7 +24,9 @@ public class NumberStatRequirement<T extends Number> implements ValueRequirement
 
     @Override
     public boolean isMet(Player player) {
+        if (player == null) return false;
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return false;
         if (profile.isDouble(statName)) {
             return profile.getDouble(statName) >= minimumValue.doubleValue();
         }else if (profile.isInt(statName)) {

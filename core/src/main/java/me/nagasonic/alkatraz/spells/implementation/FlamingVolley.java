@@ -111,7 +111,7 @@ public class FlamingVolley extends AttackSpell implements Listener {
     @Override
     public void castAction(Player caster, ItemStack wand) {
         int arrowCount = (int) getModifiedStat(caster, "arrow_count",
-                ((Number) getOption("arrow_count").getSelectedValue(caster).getValue()).intValue());
+                getOption("arrow_count").getSelectedInt(caster, 0));
         // RAW base power. getPower is applied once per hit, in the collision block.
         // It used to be applied here as well, squaring the option multipliers and
         // the affinity term for every arrow.
@@ -289,7 +289,7 @@ public class FlamingVolley extends AttackSpell implements Listener {
         loc.getWorld().playSound(loc, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 0.6f, 1.2f);
 
         if (caster instanceof Player p
-                && (boolean) getOption("fire_blocks").getSelectedValue(p).getValue()) {
+                && getOption("fire_blocks").getSelectedBoolean(p, false)) {
             if (loc.getBlock().getType() == Material.AIR) {
                 if (Protection.ignite(caster, loc)) {
                     loc.getBlock().setType(Material.FIRE);
