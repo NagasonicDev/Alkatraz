@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "alkatraz:item/connector_straight_v_available"
-  }
-}

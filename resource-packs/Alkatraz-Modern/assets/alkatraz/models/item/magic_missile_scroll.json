@@ -1,6 +1,0 @@
-{
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "alkatraz:item/magic_missile_scroll"
-  }
-}
