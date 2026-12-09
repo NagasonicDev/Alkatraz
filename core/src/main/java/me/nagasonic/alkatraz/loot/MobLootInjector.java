@@ -1,7 +1,6 @@
 package me.nagasonic.alkatraz.loot;
 
 import me.nagasonic.alkatraz.Alkatraz;
-import org.bukkit.Material;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.event.EventHandler;
@@ -13,11 +12,10 @@ import org.bukkit.plugin.Plugin;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 
 public class MobLootInjector implements Listener {
-    private static final List<MobLootInjector> REGISTERED_INJECTORS = new ArrayList<>();
+    private static final List<MobLootInjector> REGISTERED_INJECTORS = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     private final Predicate<Entity> filter;
     private final List<MobLootInjector.WeightedItem> items;
@@ -31,11 +29,7 @@ public class MobLootInjector implements Listener {
         this.items = items;
         this.maxItems = maxItems;
         this.replace = replace;
-        double total = 0;
-        for (WeightedItem wi : items) {
-            total += wi.getWeight();
-        }
-        this.totalWeight = total;
+        this.totalWeight = LootSelection.totalWeight(items);
     }
 
     private static boolean listenerRegistered = false;
@@ -70,23 +64,14 @@ public class MobLootInjector implements Listener {
     }
 
     /**
-     * Weighted item for loot generation
+     * Weighted item for loot generation. Shares its implementation with
+     * {@link LootInjector.WeightedItem} via inheritance; the distinct type is
+     * kept so existing {@code MobLootInjector.WeightedItem} references compile.
      */
-    public static class WeightedItem {
-        private final ItemStack item;
-        private final double weight;
+    public static class WeightedItem extends LootInjector.WeightedItem {
 
         public WeightedItem(ItemStack item, double weight) {
-            this.item = item.clone();
-            this.weight = weight;
-        }
-
-        public ItemStack getItem() {
-            return item.clone();
-        }
-
-        public double getWeight() {
-            return weight;
+            super(item, weight);
         }
     }
 
@@ -197,33 +182,7 @@ public class MobLootInjector implements Listener {
      * Selects items based on weights
      */
     private List<ItemStack> selectItems() {
-        List<ItemStack> selected = new ArrayList<>();
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        double totalWeight = this.totalWeight;
-        // A zero total (e.g. loot_multiplier: 0) would otherwise always pick the
-        // first entry, because randomValue stays 0.
-        if (totalWeight <= 0) return selected;
-
-        for (int i = 0; i < maxItems; i++) {
-            // Select random item based on weight
-            double randomValue = random.nextDouble() * totalWeight;
-            double currentWeight = 0;
-
-            for (MobLootInjector.WeightedItem wi : items) {
-                currentWeight += wi.getWeight();
-                if (randomValue <= currentWeight) {
-                    ItemStack item = wi.getItem();
-                    // Air entries are pure weight ballast; emitting an AIR stack would
-                    // only allocate a throwaway clone.
-                    if (item != null && item.getType() != Material.AIR) {
-                        selected.add(item);
-                    }
-                    break;
-                }
-            }
-        }
-
-        return selected;
+        return LootSelection.select(items, maxItems, totalWeight);
     }
 
     /**

@@ -46,6 +46,7 @@ menu.warp_destination = &5Warp - Destination
 # --- Spells Menu ---
 spells.configure_hotbar = &5Configure Spell Hotbar
 spells.configure_hotbar_lore = &7Assign spells to your wand hotbar slots.
+spells.configure_hotbar_wand_lore = &7These appear when you hold a wand.
 spells.code = &bCode: %value%
 spells.mana_cost = &bMana Cost: %value%
 spells.cooldown = &bCooldown: %value%
@@ -160,6 +161,10 @@ grimoire.spell_select_title = &5Select a Spell
 grimoire.spell_select_back = &cBack to Grimoire
 grimoire.spell_select_assign = &eClick to assign to Page %page%
 grimoire.spell_select_assigned = &aAssigned %spell% to Page %page%.
+grimoire.item_summary = &7%element%  &eCircle %circle%
+grimoire.item_mana_cost = &bMana Cost: &f%cost%
+grimoire.item_cast_time = &bCast Time: &f%cast_time%s
+grimoire.item_cooldown = &bCooldown:  &f%cooldown%s
 
 # --- Recipe Book ---
 recipes.title = &6&lRecipe Book
@@ -185,6 +190,7 @@ recipes.not_found = &cUnknown recipe: &f%id%
 recipes.commands.unlock = &aUnlocked &f%id% &afor %player%.
 recipes.commands.reload = &aRecipes reloaded (&f%count%&a).
 recipes.commands.lock = &cLocked &f%id% &afor %player%.
+recipes.commands.lock_no_requirements = &cRecipe &f%id% &chas no requirements, so it cannot be locked.
 recipes.commands.give = &aGranted &f%id% &ato %player%.
 recipes.commands.check = &f%id% &afor %player%: %status%.
 recipes.commands.usage = &cUsage: /recipes unlock|lock|give <id> [player] | /recipes check <player> <id> | /recipes reload
@@ -257,6 +263,7 @@ recipes.edit.ingredients_list_lore = &7Drag materials into the slots.\n&cRight-c
 recipes.edit.chat_cancelled = &cCancelled.
 recipes.edit.delete_requirement = &cRight-click to remove
 recipes.validation.invalid = &cThe recipe is invalid and was not saved.
+recipes.validation.gated_cooking = &cCooking recipes cannot have requirements or permissions: gated recipes can never smelt.
 recipes.validation.key_exists = &cA recipe with that key already exists.
 recipes.validation.key_invalid = &cInvalid key. Use only lowercase letters, numbers, and underscores.
 recipes.created = &aRecipe created: &f%key%
@@ -273,6 +280,8 @@ recipes.create.key = &eRecipe Key
 recipes.create.continue = &a&lContinue to Edit
 recipes.create.key_prompt = Enter a unique key for this recipe (lowercase letters, numbers, underscores):
 recipes.create.result_hint = &7Drag an item here to set the result.
+recipes.create.result_required = &cDrag an item into the result slot first.
+recipes.create.failed = &cFailed to create the recipe file.
 recipes.no_perm_edit = &cYou don't have permission to edit this recipe.
 recipes.no_perm_delete = &cYou don't have permission to delete recipes.
 recipes.no_perm_create = &cYou don't have permission to create recipes.
@@ -284,6 +293,17 @@ spell_options.circle = &eCircle: &f%circle%
 spell_options.back_to_spells = &cBack to Spells
 spell_options.click_configure = &eClick to configure
 spell_options.description = &7%description%
+spell_options.requirements.number_stat = Requires %stat% >= %minimum%
+spell_options.requirements.boolean_stat = Requires %stat% = %requires%
+spell_options.requirements.permission = Requires permission: %permission%
+spell_options.requirements.option_value = Requires %option% to be %value%
+spell_options.requirements.composite = Multiple requirements
+spell_options.impacts.mana_cost = %change% mana cost
+spell_options.impacts.cooldown = %change% cooldown
+spell_options.impacts.stat_add = %value% %stat%
+spell_options.impacts.stat_multiply = %percent% %stat%
+spell_options.impacts.stat_set = %stat% set to %value%
+spell_options.impacts.tag = Adds tag: %tag%
 
 # --- Spell Option Values ---
 option_values.select_value = &7Select a value below
@@ -293,6 +313,8 @@ option_values.locked = &c&lLOCKED
 option_values.requirements_header = &cRequirements:
 option_values.selected = &aSelected:
 option_values.select_failed = &cFailed to select this option!
+option_values.currently_selected = &a✓ Currently Selected
+option_values.requirements_failed = &cYou don't meet the requirements for this option!
 
 # --- Hotbar Config ---
 hotbar.back_to_spells = &cBack to Spells
@@ -309,6 +331,9 @@ hotbar.item_element = &7%element%
 hotbar.item_mana_cost = &bMana Cost: &f%cost%
 hotbar.item_cast_time = &bCast Time: &f%cast_time%s
 hotbar.item_cooldown = &bCooldown: &f%cooldown%s
+hotbar.item_summary = &7%element%  &eCircle %circle%
+hotbar.already_assigned_chat = &cThat spell is already assigned to a slot.
+hotbar.assigned_message = &aAssigned &f%spell% &ato Slot %slot%.
 
 # --- Scrolls ---
 scroll.blank = &cThis scroll appears to be blank.
@@ -324,6 +349,17 @@ pooled.locked = &c&lLOCKED
 pooled.already_in_slot = &7Already in a slot.
 pooled.click_assign_slot = &eClick to assign to %name%
 pooled.already_assigned = &cThat option is already assigned to a slot.
+pooled.requirements_failed = &cYou don't meet the requirements for this option.
+pooled.slot_locked_chat = &cThis slot is not yet unlocked.
+pooled.slot_locked_name = &8%name% &7(Locked)
+pooled.unlock_hint_1 = &7Unlock by meeting the
+pooled.unlock_hint_2 = &7requirements for this slot.
+pooled.slot_empty = &7Empty
+pooled.left_click_select = &eLeft-click &7to select this slot.
+pooled.effects_header = &eEffects:
+pooled.click_assign_slot_number = &eClick to assign to slot %slot%
+pooled.assigned_to = &aAssigned to %name%.
+pooled.assign_failed = &cFailed to assign option.
 
 # --- Research ---
 research.back_to_graph = &fBack to Graph
@@ -456,6 +492,64 @@ editor.chat.added_requirement = &aAdded requirement: &f%type%
 editor.chat.invalid_requirement_format = &cInvalid format. Use type:field=val,field=val
 editor.chat.updated_requirement = &aUpdated requirement %index%: &f%type%
 editor.chat.unknown_action = &cUnknown action: &f%action%
+editor.file_changed = &cThat file was changed on disk since you loaded it. Reload before saving.
+editor.edit_title = &8Edit: %key%
+editor.click_item_to_edit = &7Click an item to edit its config and recipe.
+editor.click_rune_details = &7Click to view rune details
+editor.current_value = &7Current: &f%value%
+editor.click_edit = &7Click to edit
+editor.click_toggle = &7Click to toggle
+editor.lines_count = &7%count% line(s)
+editor.components_count = &7%count% component(s)
+editor.attributes_count = &7%count% attribute(s)
+editor.triggers_count = &7%count% trigger(s)
+editor.requirements_count = &7%count% requirement(s)
+editor.configure_shape_grid = &7Configure the crafting grid
+editor.configure_ingredients = &7Configure ingredient materials
+editor.save_lore = &7Save changes to config file
+editor.reload_lore = &7Discard changes and reload from file
+editor.back_to_items_lore = &7Return to item list
+editor.get_item_lore = &7Get a copy of this item
+editor.no_session = &cError: No editing session found.
+editor.saved = &aSaved changes to &f%key%&a.
+editor.reloaded = &eReloaded &f%key% &efrom file.
+editor.given_item = &aGiven you a copy of &f%key%&a.
+editor.triggers_not_implemented = &cTriggers editing is not yet implemented in the GUI.
+editor.prompt_display_name = Enter new display name (& color codes supported):
+editor.prompt_material = Enter new material name (e.g. STICK, DIAMOND_SWORD):
+editor.prompt_dye_color = Enter hex color code (e.g. FFCC88) or 'none' to remove:
+editor.prompt_custom_model_data = Enter custom model data number (or 0 for none):
+editor.prompt_max_engravings = Enter max engravings number:
+editor.prompt_spell_id = Enter spell ID (or 'none' to remove):
+editor.edit_section = &8Edit: %section%
+editor.prompt_add_attribute = Enter new attribute as key:value (e.g. spell_power:5):
+editor.prompt_attr_value = Enter new value for &f%key%&f:
+editor.edit_lore_title = &8Edit Lore
+editor.left_click_edit = &eLeft-click to edit
+editor.right_click_delete = &cRight-click to delete
+editor.add_lore_line_hint = &7Click to add a new lore line
+editor.prompt_add_lore = Enter new lore line text:
+editor.prompt_edit_lore = Enter new text for line %line%:
+editor.edit_recipe_title = &8Edit Recipe
+editor.recipe_click_set_ingredient = &7Click to set ingredient
+editor.recipe_material = &7Material: &f%material%
+editor.recipe_left_click_change = &eLeft-click to change material
+editor.recipe_right_click_clear = &cRight-click to clear this slot
+editor.recipe_result_hint = &7This is the result of the recipe.
+editor.recipe_no_recipe = &cNo recipe produces this item.
+editor.recipe_not_shaped = &cThis recipe cannot be edited as a shaped grid.
+editor.recipe_current_ingredients = &eCurrent ingredients:
+editor.recipe_ingredient_entry = &7  '%char%' &f= %value%
+editor.recipe_save_hint = &7Save recipe to config file
+editor.recipe_too_many_types = &cToo many ingredient types! Remove some first.
+editor.prompt_recipe_ingredient = Enter material name for ingredient '%char%' (e.g. STONE, GOLD_INGOT):
+editor.recipe_saved = &aRecipe saved.
+editor.edit_requirements_title = &8Edit Requirements
+editor.requirement_entry = &7%key%: &f%value%
+editor.add_requirement_hint = &7Click to add a new requirement
+editor.prompt_edit_requirement = Edit requirement. Current: %current% Enter new value in format: type:field1=val1,field2=val2
+editor.prompt_add_requirement = Enter requirement in format: type:field1=val1,field2=val2 e.g. permission:permission=alkatraz.craft.archmage e.g. number_stat:stat=circleLevel,minimum=5
+editor.edit_components_title = &8Edit Components
 engraving.unknown_engraving = Unknown
 engraving.back_lore = &7Return to Arcane Table
 engraving.slots_full_unequip = &cEngraving slots are full! Unequip one first.
@@ -498,6 +592,8 @@ recipes.edit.prompt_unlock_message = Enter an unlock message (or "none" to clear
 recipes.edit.prompt_experience = Enter experience (number):
 recipes.edit.prompt_cooking_time = Enter cooking time in ticks:
 recipes.edit.value_negative = &cValue must be 0 or greater.
+recipes.edit.amount_range = &cResult amount must be between 1 and 64.
+recipes.edit.right_click_clear = &cRight-click to clear
 recipes.edit.invalid_number = &cInvalid number: %value%
 recipes.edit.invalid_requirement_format = &cInvalid requirement format.
 
@@ -514,6 +610,7 @@ commands.ak_set = &aSet Arcane Knowledge of %player% to %amount%.
 commands.ak_add = &aAdded %amount% Arcane Knowledge to %player%.
 commands.ak_invalid_op = &cPlease choose a valid operator: set/add.
 commands.give_usage = &cUsage: /alkatraz give <item> [count] [player]
+commands.give_nonstackable_clamped = &eNon-stackable items are limited to 64 per give (gave %count%).
 commands.reload_usage = &cUsage: /alkatraz reload
 commands.cast_mode_set = &aCast mode set to %mode%.
 commands.summon_usage = &cUsage: /alkatraz summon <mob> [count] [location|player]

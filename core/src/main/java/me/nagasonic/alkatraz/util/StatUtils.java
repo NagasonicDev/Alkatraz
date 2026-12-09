@@ -29,8 +29,6 @@ import org.jetbrains.annotations.NotNull;
 import java.util.HashMap;
 import java.util.Map;
 
-import static me.nagasonic.alkatraz.util.ColorFormat.format;
-
 public class StatUtils {
     public static void addMana(Player p, double amount) {
         if (p == null || !Double.isFinite(amount) || amount < 0) return;
@@ -115,14 +113,14 @@ public class StatUtils {
         MagicProfile profile = ProfileManager.getProfile(p.getUniqueId(), MagicProfile.class);
         if (profile == null) return;
         int current = profile.getSpellMastery(spell);
-        if (mastery > 0 && current + mastery >= spell.getMaxMastery()) {
+        if (mastery > 0 && current < spell.getMaxMastery() && current + mastery >= spell.getMaxMastery()) {
             profile.setSpellMastery(spell, spell.getMaxMastery());
             profile.setStatPoints(profile.getStatPoints() + getStatPointsMastery(spell.getLevel()));
             ResearchPointService.addPoints(p, "mastery_max");
         } else if (current + mastery < 0) {
             profile.setSpellMastery(spell, 0);
         } else {
-            profile.setSpellMastery(spell, current + mastery);
+            profile.setSpellMastery(spell, Math.min(spell.getMaxMastery(), current + mastery));
         }
         if (p.isOnline()){
             showMasteryBar(p, spell, profile);
@@ -143,9 +141,6 @@ public class StatUtils {
                         "current", String.valueOf(profile.getSpellMastery(spell)),
                         "max", String.valueOf(spell.getMaxMastery()))
                 : titleKey;
-        if (title.equals(titleKey)) {
-            title = format(spell.getDisplayName() + " Mastery: " + profile.getSpellMastery(spell) + "/" + spell.getMaxMastery());
-        }
         Map<Spell, BossBar> masteryBars = profile.getMasteryBars();
         Map<Spell, Integer> taskIds = profile.getMasteryBarTaskIds();
         BossBar bar = masteryBars.get(spell);
@@ -253,12 +248,15 @@ public class StatUtils {
     public static void addCircle(@NotNull Player p, int circle) {
         if (p == null) return;
         MagicProfile profile = ProfileManager.getProfile(p.getUniqueId(), MagicProfile.class);
+        if (profile == null) return;
 
         int previousCircle = profile.getCircleLevel();
+        int targetCircle = previousCircle + circle;
+        if (targetCircle < 0 || targetCircle > 9) return;
 
         profile.setMaxMana(
                 profile.getMaxMana()
-                        + (getMaxMana(circle + previousCircle)
+                        + (getMaxMana(targetCircle)
                         - getMaxMana(previousCircle))
         );
 
@@ -268,24 +266,28 @@ public class StatUtils {
 
         profile.setManaRegeneration(
                 profile.getManaRegeneration()
-                        + (getManaRegen(circle + previousCircle)
+                        + (getManaRegen(targetCircle)
                         - getManaRegen(previousCircle))
         );
 
         profile.setMagicAffinity(
                 profile.getMagicAffinity()
-                        + (getMagicAffinity(circle + previousCircle)
+                        + (getMagicAffinity(targetCircle)
                         - getMagicAffinity(previousCircle))
         );
 
         profile.setMagicResistance(
                 profile.getMagicResistance()
-                        + (getMagicResistance(circle + previousCircle)
+                        + (getMagicResistance(targetCircle)
                         - getMagicResistance(previousCircle))
         );
 
-        profile.setMaxFocus(profile.getMaxFocus() + (10.0 * circle));
-        profile.setCircleLevel(previousCircle + circle);
+        CircleDefinition previousDefinition = ProgressionService.getCircleDefinition(previousCircle);
+        CircleDefinition nextDefinition = ProgressionService.getCircleDefinition(targetCircle);
+        double previousMaxFocus = previousDefinition != null ? previousDefinition.getMaxFocus() : 100;
+        double nextMaxFocus = nextDefinition != null ? nextDefinition.getMaxFocus() : previousMaxFocus + (10.0 * circle);
+        profile.setMaxFocus(profile.getMaxFocus() + (nextMaxFocus - previousMaxFocus));
+        profile.setCircleLevel(targetCircle);
 
         ItemStack item = p.getInventory().getItemInMainHand();
         if (item.getType() != Material.AIR && item.getAmount() != 0) {

@@ -2,7 +2,6 @@ package me.nagasonic.alkatraz.loot;
 
 import me.nagasonic.alkatraz.Alkatraz;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -16,7 +15,6 @@ import org.bukkit.plugin.Plugin;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 
 /**
@@ -38,7 +36,7 @@ import java.util.function.Predicate;
  */
 public class LootInjector implements Listener {
     
-    private static final List<LootInjector> REGISTERED_INJECTORS = new ArrayList<>();
+    private static final List<LootInjector> REGISTERED_INJECTORS = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final int KEY_CACHE_LIMIT = 512;
     private static final Map<NamespacedKey, String> KEY_STRINGS = new ConcurrentHashMap<>();
     
@@ -54,11 +52,7 @@ public class LootInjector implements Listener {
         this.items = items;
         this.maxItems = maxItems;
         this.replace = replace;
-        double total = 0;
-        for (WeightedItem wi : items) {
-            total += wi.getWeight();
-        }
-        this.totalWeight = total;
+        this.totalWeight = LootSelection.totalWeight(items);
     }
 
     private static boolean listenerRegistered = false;
@@ -237,33 +231,7 @@ public class LootInjector implements Listener {
      * Selects items based on weights
      */
     private List<ItemStack> selectItems() {
-        List<ItemStack> selected = new ArrayList<>();
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        double totalWeight = this.totalWeight;
-        // A zero total (e.g. loot_multiplier: 0) would otherwise always pick the
-        // first entry, because randomValue stays 0.
-        if (totalWeight <= 0) return selected;
-
-        for (int i = 0; i < maxItems; i++) {
-            // Select random item based on weight
-            double randomValue = random.nextDouble() * totalWeight;
-            double currentWeight = 0;
-
-            for (WeightedItem wi : items) {
-                currentWeight += wi.getWeight();
-                if (randomValue <= currentWeight) {
-                    ItemStack item = wi.getItem();
-                    // Air entries are pure weight ballast; emitting an AIR stack would
-                    // only allocate a throwaway clone.
-                    if (item != null && item.getType() != Material.AIR) {
-                        selected.add(item);
-                    }
-                    break;
-                }
-            }
-        }
-
-        return selected;
+        return LootSelection.select(items, maxItems, totalWeight);
     }
     
     /**

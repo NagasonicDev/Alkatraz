@@ -3,7 +3,7 @@ package me.nagasonic.alkatraz.dom;
 import me.nagasonic.alkatraz.Alkatraz;
 
 public enum MinecraftVersion {
-    MINECRAFT_26_3(26.3F, "26.3", "26.3", "v26_R3"),
+    MINECRAFT_26_3(26.3F, "26.3", "26.3", "v26_R2"),
     MINECRAFT_26_2(26.2F, "26.2", "26.2", "v26_R2"),
     MINECRAFT_26_1(26.1F, "26.1", "26.1.2", "v26_R1"),
     MINECRAFT_1_26(19, "1_26", "1.26", null),
@@ -33,7 +33,7 @@ public enum MinecraftVersion {
     MINECRAFT_1_20_2(13.2F, "1_20_2", "1.20.2", "v1_20_R2"),
     MINECRAFT_1_20_1(13.1F, "1_20_1", "1.20.1", "v1_20_R1"),
     MINECRAFT_1_20(13, "1_20", "1.20", "v1_20_R1"),
-    MINECRAFT_1_19_4(12.4F, "1_19_4", "1.19.4", "v1_19_R3"),
+    MINECRAFT_1_19_4(12.4F, "1_19_4", "1.19.4", "v1_19_R2"),
     MINECRAFT_1_19_3(12.3F, "1_19_3", "1.19.3", "v1_19_R2"),
     MINECRAFT_1_19_2(12.2F, "1_19_2", "1.19.2", "v1_19_R1"),
     MINECRAFT_1_19_1(12.1F, "1_19_1", "1.19.1", "v1_19_R1"),
@@ -54,10 +54,31 @@ public enum MinecraftVersion {
     private final String versionString1;
     private final String versionString2;
     private final String nmsVersion;
-    private static final MinecraftVersion serverVersion = init();
+    private static volatile MinecraftVersion serverVersion;
+
+    private static MinecraftVersion resolveServerVersion() {
+        MinecraftVersion cached = serverVersion;
+        if (cached != null) return cached;
+        synchronized (MinecraftVersion.class) {
+            if (serverVersion != null) return serverVersion;
+            try {
+                if (Alkatraz.getInstance() == null) return INCOMPATIBLE;
+            } catch (Exception ignored) {
+                return INCOMPATIBLE;
+            }
+            serverVersion = init();
+            return serverVersion;
+        }
+    }
 
     private static MinecraftVersion init(){
-        String v = Alkatraz.getInstance().getServer().getVersion();
+        String v;
+        try {
+            v = Alkatraz.getInstance().getServer().getVersion();
+        } catch (Exception e) {
+            return INCOMPATIBLE;
+        }
+        if (v == null) return INCOMPATIBLE;
         for (MinecraftVersion version : MinecraftVersion.values()){
             if (version.versionString1 == null || version.versionString2 == null) continue;
             // Match the numeric version as a whole token so that, e.g., "1.20.1"
@@ -87,8 +108,9 @@ public enum MinecraftVersion {
      * @return True if the version is the same or older than the version given
      */
     public static boolean currentVersionOlderThan(MinecraftVersion version){
-        if (serverVersion == MinecraftVersion.INCOMPATIBLE) return false;
-        return serverVersion.v <= version.v;
+        MinecraftVersion current = resolveServerVersion();
+        if (current == MinecraftVersion.INCOMPATIBLE) return false;
+        return current.v <= version.v;
     }
 
     public String getNmsVersion() {
@@ -99,11 +121,12 @@ public enum MinecraftVersion {
      * @return True if the version is the same or newer than the version given
      */
     public static boolean currentVersionNewerThan(MinecraftVersion version){
-        if (serverVersion == MinecraftVersion.INCOMPATIBLE) return false;
-        return serverVersion.v >= version.v;
+        MinecraftVersion current = resolveServerVersion();
+        if (current == MinecraftVersion.INCOMPATIBLE) return false;
+        return current.v >= version.v;
     }
 
     public static MinecraftVersion getServerVersion() {
-        return serverVersion;
+        return resolveServerVersion();
     }
 }

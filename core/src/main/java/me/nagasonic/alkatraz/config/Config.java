@@ -1,11 +1,9 @@
 package me.nagasonic.alkatraz.config;
 
 import me.nagasonic.alkatraz.Alkatraz;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
-import java.io.IOException;
 
 public class Config {
     private final String name;
@@ -18,7 +16,6 @@ public class Config {
             throw new IllegalArgumentException("Invalid config name: " + name);
         }
         this.name = name;
-        save();
     }
 
     public static boolean isValidName(String name) {
@@ -27,19 +24,6 @@ public class Config {
                 && !name.contains("\\")
                 && !name.startsWith("/")
                 && !name.contains(":");
-    }
-
-    public Config save() {
-        if ((this.config == null) || (this.file == null) || !file.exists())
-            return this;
-        try {
-            ConfigurationSection section = config.getConfigurationSection("");
-            if (section != null && !section.getKeys(true).isEmpty())
-                config.save(this.file);
-        } catch (IOException ex) {
-            Alkatraz.getInstance().getLogger().log(java.util.logging.Level.SEVERE, "Failed to save config", ex);
-        }
-        return this;
     }
 
     public YamlConfiguration get() {
@@ -61,7 +45,26 @@ public class Config {
         if (file == null)
             this.file = new File(plugin.getDataFolder(), this.name);
 
-        this.config = YamlConfiguration.loadConfiguration(file);
+        // loadConfiguration swallows YAML errors and returns an empty config,
+        // which would silently replace a good config with an empty one. Load
+        // into a temp and swap only on success; on failure keep the previous
+        // config object.
+        if (!file.exists()) {
+            this.config = new YamlConfiguration();
+            return this;
+        }
+        YamlConfiguration fresh = new YamlConfiguration();
+        try {
+            fresh.load(file);
+        } catch (Exception e) {
+            Alkatraz.getInstance().getLogger().log(java.util.logging.Level.SEVERE,
+                    "Failed to load config " + this.name + "; keeping previous config", e);
+            // No previous config to keep (first load): fall back to empty so
+            // get() never returns null to callers.
+            if (this.config == null) this.config = new YamlConfiguration();
+            return this;
+        }
+        this.config = fresh;
 
         return this;
     }

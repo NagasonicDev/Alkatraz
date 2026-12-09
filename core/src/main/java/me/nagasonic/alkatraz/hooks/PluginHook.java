@@ -7,8 +7,19 @@ public abstract class PluginHook {
     protected final boolean present;
 
     public PluginHook(String pluginName) {
-        this.present = Alkatraz.getInstance().getServer().getPluginManager().getPlugin(pluginName) != null;
+        this.present = isPluginPresent(pluginName);
         this.pluginName = pluginName;
+    }
+
+    private static boolean isPluginPresent(String pluginName) {
+        try {
+            Alkatraz instance = Alkatraz.getInstance();
+            return instance != null && instance.getServer() != null
+                    && instance.getServer().getPluginManager() != null
+                    && instance.getServer().getPluginManager().getPlugin(pluginName) != null;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public String getPluginName() {

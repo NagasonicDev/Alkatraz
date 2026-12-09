@@ -41,21 +41,24 @@ public class ConfigManager {
         if (!Config.isValidName(name)) {
             throw new IllegalArgumentException("Invalid config name: " + name);
         }
-        try {
-            if (!fetchedConfigs.contains(name) && !defaultConfigs.containsKey(name)) {
-                // if a config has already been fetched and didn't exist, we don't need to try again and spam console with errors
+        // Synchronize the first fetch: publish the loaded config before
+        // marking it fetched, so a concurrent caller never sees the fetched
+        // marker without the config and returns null mid-fetch.
+        synchronized (defaultConfigs) {
+            if (defaultConfigs.containsKey(name)) return defaultConfigs.get(name);
+            // if a config has already been fetched and didn't exist, we don't need to try again and spam console with errors
+            if (fetchedConfigs.contains(name)) return null;
+            try {
+                YamlConfiguration fetched = fetchDefaultConfiguration(name);
+                defaultConfigs.put(name, fetched);
                 fetchedConfigs.add(name);
-                defaultConfigs.put(name, fetchDefaultConfiguration(name));
+                return fetched;
+            } catch (FileNotFoundException e) {
+                fetchedConfigs.add(name);
+                Alkatraz.logSevere("Default config " + name + " was called, but doesn't exist in plugin!");
+                return null;
             }
-        } catch (FileNotFoundException e){
-            Alkatraz.logSevere("Default config " + name + " was called, but doesn't exist in plugin!");
-            return null;
         }
-        return defaultConfigs.get(name);
-    }
-
-    public static Config saveConfig(String name) {
-        return getConfig(name).save();
     }
 
     public static Config reloadConfig(String name) {
@@ -81,7 +84,10 @@ public class ConfigManager {
     public static YamlConfiguration fetchDefaultConfiguration(String name) throws FileNotFoundException {
         InputStream customClassStream = Alkatraz.getInstance().getClass().getResourceAsStream("/" + name);
         if (customClassStream == null) throw new FileNotFoundException("Config " + name + " does not exist");
-        InputStreamReader strR = new InputStreamReader(customClassStream);
-        return YamlConfiguration.loadConfiguration(strR);
+        try (InputStreamReader strR = new InputStreamReader(customClassStream)) {
+            return YamlConfiguration.loadConfiguration(strR);
+        } catch (java.io.IOException e) {
+            throw new FileNotFoundException("Failed to read config " + name + " from plugin: " + e.getMessage());
+        }
     }
 }

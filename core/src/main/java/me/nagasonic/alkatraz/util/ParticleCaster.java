@@ -149,10 +149,6 @@ public final class ParticleCaster {
         T payload = withDefaultData(particle, data);
         int particles = normalizeCount(count);
         if (particles <= 0) return;
-        if (!enabled) {
-            world.spawnParticle(particle, location, particles, dx, dy, dz, speed, payload);
-            return;
-        }
         recipient.spawnParticle(particle, location, particles, dx, dy, dz, speed, payload);
     }
 
