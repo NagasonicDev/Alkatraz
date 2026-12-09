@@ -96,7 +96,9 @@ class MagicAiServiceImplTest {
             return null;
         }).when(scheduler).runTask(any(Plugin.class), any(Runnable.class));
 
-        assertTrue(service.overrideActivity(mob, "FIGHT"));
+        // Off-thread calls hop to the main thread and report false (nothing
+        // applied synchronously), matching TaskBrainTicker.attach semantics.
+        assertFalse(service.overrideActivity(mob, "FIGHT"));
         tickerMock.verify(() -> TaskBrainTicker.setPinnedActivity(mob, "FIGHT"));
     }
 

@@ -50,10 +50,4 @@ class BoosterSchedulerTest {
         assertEquals("sched_b", BoosterScheduler.getActive().get(0).scheduleId());
         assertEquals(4.0, ProgressionMultiplierService.getWorldMultiplier("w"), 1e-9);
     }
-
-    @Test
-    void longPauseSemanticsConstant() {
-        assertEquals("wall-clock-no-pause; missed-occurrences-skipped",
-                BoosterScheduler.PAUSE_SEMANTICS);
-    }
 }

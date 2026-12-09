@@ -64,18 +64,24 @@ class MagicBrainsTest {
 
     @Test
     @Order(2)
-    void reloadEmptyYamlDefaults() {
+    void reloadEmptyYamlKeepsPrevious() {
+        // Establish a previous brain deterministically (shared JVM: other test
+        // classes may already have loaded zombie_mage).
+        YamlConfiguration first = new YamlConfiguration();
+        first.set("display-name", "&aFirst");
+        stubCfg(first);
+        MagicBrains.reload("zombie_mage");
+        assertEquals("&aFirst", MagicBrains.displayName(MagicEntityType.ZOMBIE_MAGE));
+
+        // Empty YAML on reload must keep the previous brain, not wipe it to defaults.
         YamlConfiguration yaml = new YamlConfiguration();
         stubCfg(yaml);
 
         MagicBrains.reload("zombie_mage");
 
-        assertEquals("&fzombie_mage", MagicBrains.displayName(MagicEntityType.ZOMBIE_MAGE));
-        assertEquals(0.0, MagicBrains.meleeRange(MagicEntityType.ZOMBIE_MAGE));
-        assertNull(MagicBrains.wand(MagicEntityType.ZOMBIE_MAGE));
+        assertEquals("&aFirst", MagicBrains.displayName(MagicEntityType.ZOMBIE_MAGE));
         assertNotNull(MagicBrains.brain(MagicEntityType.ZOMBIE_MAGE));
-        assertTrue(MagicBrains.brain(MagicEntityType.ZOMBIE_MAGE).entries().isEmpty());
-        cmMock.verify(() -> ConfigManager.getConfig("brains/zombie_mage.yml"));
+        cmMock.verify(() -> ConfigManager.getConfig("brains/zombie_mage.yml"), times(2));
     }
 
     @Test
@@ -122,15 +128,19 @@ class MagicBrainsTest {
 
     @Test
     @Order(5)
-    void applySectionTargetFlagInjectedIntoYamlEntry() {
+    void applySectionTargetFlagPassedWithoutMutatingYamlEntry() {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("targets.hunt.type", "hurt_by_target");
         stubCfg(yaml);
 
         MagicBrains.reload("zombie_mage");
 
-        assertTrue(yaml.getConfigurationSection("targets")
+        // The shared cached config must not be mutated in memory; the target
+        // flag is passed as a parameter instead.
+        assertFalse(yaml.getConfigurationSection("targets")
                 .getConfigurationSection("hunt").getBoolean("target"));
+        assertTrue(MagicBrains.brain("zombie_mage").entries().stream()
+                .anyMatch(GoalBrain.Entry::isTargetGoal));
     }
 
     private static final List<String> EXPECTED_SUMMON_BRAIN_IDS =

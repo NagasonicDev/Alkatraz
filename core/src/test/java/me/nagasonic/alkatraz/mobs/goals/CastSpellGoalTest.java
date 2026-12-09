@@ -66,7 +66,9 @@ class CastSpellGoalTest {
             when(ctx.getTarget()).thenReturn(target);
             when(ctx.distanceSq(any())).thenReturn(0.0);
             when(ctx.hasLineOfSight(any())).thenReturn(true);
-            when(ctx.self()).thenReturn(mock(Mob.class));
+            Mob self = mock(Mob.class);
+            when(self.isValid()).thenReturn(true);
+            when(ctx.self()).thenReturn(self);
         }
         return ctx;
     }
@@ -249,6 +251,26 @@ class CastSpellGoalTest {
 
             m.spellStatic.when(() -> MagicEntities.getSpells(any())).thenReturn(List.of());
             assertFalse(goal.canStart(ctx));
+        });
+    }
+
+    @Test
+    void stopCancelsScheduledCast() {
+        runWithStaticMocks(m -> {
+            MobBrainContext ctx = mockContext(true);
+            Spell good = mockSpell(true);
+            m.spellStatic.when(() -> MagicEntities.getSpells(any())).thenReturn(List.of(good));
+            org.bukkit.scheduler.BukkitTask castTask = mock(org.bukkit.scheduler.BukkitTask.class);
+            when(castTask.getTaskId()).thenReturn(99);
+            when(m.scheduler.runTaskLater(any(), any(Runnable.class), anyLong())).thenReturn(castTask);
+
+            CastSpellGoal goal = buildGoal(0);
+            assertTrue(goal.canStart(ctx));
+            driveWindUp(m, goal, ctx, 15);
+            goal.stop(ctx);
+
+            verify(m.scheduler).cancelTask(99);
+            verify(good, never()).mobCast(any(), any());
         });
     }
 

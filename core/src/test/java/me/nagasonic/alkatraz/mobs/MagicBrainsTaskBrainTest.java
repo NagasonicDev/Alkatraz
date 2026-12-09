@@ -47,7 +47,11 @@ class MagicBrainsTaskBrainTest {
     @Test
     void registerAllClearsTaskBrainCaches() {
         Config cfg = mock(Config.class);
-        when(cfg.get()).thenReturn(new YamlConfiguration());
+        // Non-empty flat brain (no tasks): reload swaps it in and clears task caches.
+        // An empty YAML now keeps the previous brain instead of clearing it.
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("display-name", "&fcleared");
+        when(cfg.get()).thenReturn(yaml);
         cmMock.when(() -> ConfigManager.getConfig(anyString())).thenReturn(cfg);
 
         MagicBrains.registerAll();

@@ -67,7 +67,7 @@ class ProfilePagesTest {
     @Test
     void longSetValuesAreChunkedAcrossContinuationLines() {
         MagicProfile p = profile();
-        for (int i = 0; i < 40; i++) p.getStringSet("discoveredSpells").add("spell_number_" + i);
+        for (int i = 0; i < 40; i++) p.addToStringSet("discoveredSpells", "spell_number_" + i);
         long continuations = pages().build(p).stream()
                 .flatMap(pg -> pg.lines().stream())
                 .filter(l -> l.startsWith("commands.profile.continuation"))

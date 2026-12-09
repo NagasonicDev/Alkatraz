@@ -53,7 +53,19 @@ class SensorRunnerTest {
 
         SensorRunner.run(List.of(new Sensor.NearestPlayers(10)), ctx);
 
-        verify(ctx).setMemory(eq(MemoryKey.NEAREST_HOSTILES), eq(List.of((LivingEntity) player)));
+        verify(ctx).setMemory(eq(SensorRunner.NEAREST_PLAYERS), eq(List.of((LivingEntity) player)));
+    }
+
+    @Test
+    void nearestLivingExcludesPassiveAnimals() {
+        LivingEntity self = mock(LivingEntity.class);
+        LivingEntity zombie = mock(LivingEntity.class);
+        org.bukkit.entity.Animals cow = mock(org.bukkit.entity.Animals.class);
+        TaskBrainContext ctx = ctx(self, List.of(cow, zombie));
+
+        SensorRunner.run(List.of(new Sensor.NearestLivingEntities(16)), ctx);
+
+        verify(ctx).setMemory(eq(MemoryKey.NEAREST_HOSTILES), eq(List.of(zombie)));
     }
 
     @Test

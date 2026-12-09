@@ -60,6 +60,7 @@ class TaskBrainTickerTest {
         when(scheduler.runTask(any(), any(Runnable.class))).thenReturn(mock(BukkitTask.class));
 
         plugin = mock(Alkatraz.class);
+        when(plugin.getLogger()).thenReturn(java.util.logging.Logger.getLogger("TaskBrainTickerTest"));
         world = mock(World.class);
         when(world.getTime()).thenReturn(6000L);
         mob = mock(Mob.class);
@@ -171,6 +172,18 @@ class TaskBrainTickerTest {
 
         assertTrue(TaskBrainTicker.setPinnedActivity(mob, null));
         assertNull(TaskBrainTicker.engine(mob).pinnedActivity());
+    }
+
+    @Test
+    void transientTickFailuresDoNotDetachUntilLimit() {
+        TaskBrainTicker.attach(mob);
+        when(mob.getWorld()).thenThrow(new RuntimeException("boom"));
+        scheduledTask.get().run();
+        assertNotNull(TaskBrainTicker.engine(mob));
+        scheduledTask.get().run();
+        assertNotNull(TaskBrainTicker.engine(mob));
+        scheduledTask.get().run();
+        assertNull(TaskBrainTicker.engine(mob));
     }
 
     @Test

@@ -30,7 +30,7 @@ class BoosterManagerTest {
         BoosterManager.processExpired(future);
         assertFalse(BoosterManager.isActive("world", "w"));
         assertEquals(1.0, ProgressionMultiplierService.getWorldMultiplier("w"), 1e-9);
-        assertEquals(0, BoosterManager.count());
+        assertEquals(0, BoosterManager.list().size());
     }
 
     @Test
@@ -47,16 +47,14 @@ class BoosterManagerTest {
         BoosterManager.start("world", "w", 2.0);
         BoosterManager.start("group", "g", 3.0);
         BoosterManager.clear();
-        assertEquals(0, BoosterManager.count());
         assertEquals(0, BoosterManager.list().size());
     }
 
     @Test
     void playerAndUnknownScopesAreRejectedNotWorld() {
         assertFalse(BoosterManager.start("player", "w", 2.0));
-        assertFalse(BoosterManager.start(BoosterManager.Scope.PLAYER, "w", 2.0));
         assertFalse(BoosterManager.start("bogus", "w", 2.0));
-        assertEquals(0, BoosterManager.count());
+        assertEquals(0, BoosterManager.list().size());
         assertEquals(1.0, ProgressionMultiplierService.getWorldMultiplier("w"), 1e-9);
         assertFalse(BoosterManager.isActive("player", "w"));
     }
