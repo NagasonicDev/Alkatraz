@@ -189,7 +189,7 @@ public final class CombatTriggerListener implements Listener {
         // Prune expired records as we go: a victim that never dies would otherwise
         // leave its entry behind indefinitely.
         rangedKills.cleanup(now);
-        rangedKills.record(victim.getUniqueId(), shooter.getUniqueId(), weapon);
+        rangedKills.record(victim.getUniqueId(), shooter.getUniqueId(), weapon, projectile.getType().name());
     }
 
     /**
@@ -206,8 +206,10 @@ public final class CombatTriggerListener implements Listener {
         if (shooter == null || !shooter.isOnline()) return;
 
         Map<String, Object> params = new HashMap<>();
-        params.put("projectile_type", event.getEntity().getType().name());
-        TriggerDispatch.dispatch(shooter, entry.get().weapon(), null, "on_ranged_kill", params);
+        if (entry.get().projectileType() != null) {
+            params.put("projectile_type", entry.get().projectileType());
+        }
+        TriggerDispatch.dispatch(shooter, entry.get().weapon(), me.nagasonic.alkatraz.api.magic.equipment.EquipmentSlot.MAIN_HAND, "on_ranged_kill", params);
     }
 
     /**

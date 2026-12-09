@@ -25,7 +25,8 @@ public class WorldTimeTracker {
     public static String transitionTrigger(long previous, long current) {
         long prev = Math.floorMod(previous, FULL_CYCLE);
         long curr = Math.floorMod(current, FULL_CYCLE);
-        if (curr < prev) {
+        // Dawn is only a late-cycle -> early wrap; any other backward jump (e.g. /time set) is not.
+        if (curr < prev && prev >= FULL_CYCLE - 2000 && curr <= 2000) {
             return "on_day";
         }
         if (prev < NIGHT_START && curr >= NIGHT_START) {

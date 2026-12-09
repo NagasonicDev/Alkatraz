@@ -20,8 +20,9 @@ import java.util.Map;
  */
 public final class CooldownCondition implements Condition {
 
-    private static final String PENDING_KEY_PARAM = "alkatraz:pending_cooldown_key";
-    private static final String PENDING_END_PARAM = "alkatraz:pending_cooldown_end";
+    private static final String PENDING_PARAM = "alkatraz:pending_cooldowns";
+
+    private record PendingCooldown(String itemKey, long end) {}
 
     private final double seconds;
 
@@ -40,8 +41,7 @@ public final class CooldownCondition implements Condition {
         if (CooldownTracker.isOnCooldown(actor.getUniqueId(), itemKey, now)) {
             return false;
         }
-        context.setParameter(PENDING_KEY_PARAM, itemKey);
-        context.setParameter(PENDING_END_PARAM, now + (long) (seconds * 1000));
+        pendingCooldowns(context).add(new PendingCooldown(itemKey, now + (long) (seconds * 1000)));
         return true;
     }
 
@@ -60,15 +60,30 @@ public final class CooldownCondition implements Condition {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private static java.util.List<PendingCooldown> pendingCooldowns(TriggerContext context) {
+        Object raw = context.parameter(PENDING_PARAM);
+        if (raw instanceof List<?> list) {
+            return (java.util.List<PendingCooldown>) list;
+        }
+        java.util.List<PendingCooldown> pending = new java.util.ArrayList<>();
+        context.setParameter(PENDING_PARAM, pending);
+        return pending;
+    }
+
+    @SuppressWarnings("unchecked")
     private void commit(TriggerContext context) {
         LivingEntity actor = context.actor();
-        Object rawKey = context.parameter(PENDING_KEY_PARAM);
-        Object rawEnd = context.parameter(PENDING_END_PARAM);
-        if (actor == null || rawKey == null || rawEnd == null) {
+        Object raw = context.parameter(PENDING_PARAM);
+        if (actor == null || !(raw instanceof List<?> list) || list.isEmpty()) {
             return;
         }
-        CooldownTracker.markCooldown(
-                actor.getUniqueId(), String.valueOf(rawKey), ((Number) rawEnd).longValue());
+        // Drain once: commitPending calls commit per cooldown condition, later calls are no-ops.
+        java.util.List<PendingCooldown> pending = new java.util.ArrayList<>((java.util.List<PendingCooldown>) list);
+        list.clear();
+        for (PendingCooldown entry : pending) {
+            CooldownTracker.markCooldown(actor.getUniqueId(), entry.itemKey(), entry.end());
+        }
     }
 
     private static String itemKey(TriggerContext context) {

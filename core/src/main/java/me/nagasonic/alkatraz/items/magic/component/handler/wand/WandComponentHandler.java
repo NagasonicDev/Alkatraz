@@ -59,6 +59,14 @@ public class WandComponentHandler implements ComponentHandler {
 
     private static volatile boolean resetListenerRegistered;
 
+    /** Resets the registration guard after the plugin is disabled so a later enable re-registers. */
+    public static void resetRegistration() {
+        synchronized (WandComponentHandler.class) {
+            resetListenerRegistered = false;
+        }
+        castCodes.clear();
+    }
+
     /** Damage aborts a prepared code; death/world change are reset in CastEventListener. */
     private static void ensureResetListener() {
         if (resetListenerRegistered) return;

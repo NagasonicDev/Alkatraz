@@ -2,7 +2,7 @@ package me.nagasonic.alkatraz.items.magic.adapter;
 
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.magic.registry.MagicKeys;
-import me.nagasonic.alkatraz.items.magic.equipment.EquipmentReconcileTask;
+import me.nagasonic.alkatraz.items.magic.MagicItemServices;
 import me.nagasonic.alkatraz.items.magic.trigger.TriggerDispatch;
 import me.nagasonic.alkatraz.items.magic.trigger.TriggerPipeline;
 import me.nagasonic.alkatraz.items.magic.trigger.WorldTimeTracker;
@@ -53,6 +53,10 @@ public final class PeriodicTriggerListener {
         if (current != null) current.cancel();
     }
 
+    private static boolean wearsMagicItem(Player player) {
+        return !MagicItemServices.equipment().profile(player).instances().isEmpty();
+    }
+
     void tick() {
         boolean intervalBound = TriggerPipeline.isBound(ON_INTERVAL);
         boolean dayBound = TriggerPipeline.isBound(ON_DAY);
@@ -68,14 +72,14 @@ public final class PeriodicTriggerListener {
             params.put("world", world.getName());
             params.put("is_night", isNight);
             for (Player player : world.getPlayers()) {
-                if (!EquipmentReconcileTask.wearsMagicItem(player)) continue;
+                if (!wearsMagicItem(player)) continue;
                 TriggerDispatch.dispatch(player, isNight ? ON_NIGHT : ON_DAY, params);
             }
         }
 
         if (!intervalBound) return;
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (!EquipmentReconcileTask.wearsMagicItem(player)) continue;
+            if (!wearsMagicItem(player)) continue;
             TriggerDispatch.dispatch(player, ON_INTERVAL, Map.of());
         }
     }

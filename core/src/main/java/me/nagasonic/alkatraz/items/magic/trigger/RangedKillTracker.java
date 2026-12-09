@@ -14,10 +14,10 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class RangedKillTracker<W> {
 
-    public record Entry<W>(UUID shooter, W weapon) {
+    public record Entry<W>(UUID shooter, W weapon, String projectileType) {
     }
 
-    private record TimedEntry<W>(UUID shooter, W weapon, long recordedAt) {
+    private record TimedEntry<W>(UUID shooter, W weapon, String projectileType, long recordedAt) {
     }
 
     private final long ttlMillis;
@@ -32,7 +32,11 @@ public class RangedKillTracker<W> {
     }
 
     public void record(UUID victim, UUID shooter, W weapon) {
-        entries.put(victim, new TimedEntry<>(shooter, weapon, System.currentTimeMillis()));
+        record(victim, shooter, weapon, null);
+    }
+
+    public void record(UUID victim, UUID shooter, W weapon, String projectileType) {
+        entries.put(victim, new TimedEntry<>(shooter, weapon, projectileType, System.currentTimeMillis()));
     }
 
     /**
@@ -48,7 +52,7 @@ public class RangedKillTracker<W> {
             entries.remove(victim);
             return Optional.empty();
         }
-        return Optional.of(new Entry<>(entry.shooter(), entry.weapon()));
+        return Optional.of(new Entry<>(entry.shooter(), entry.weapon(), entry.projectileType()));
     }
 
     public void cleanup(long nowMillis) {

@@ -2,7 +2,7 @@ package me.nagasonic.alkatraz.items.magic.recipe;
 
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.configuration.requirement.Requirement;
-import me.nagasonic.alkatraz.items.magic.MagicItemService;
+import me.nagasonic.alkatraz.items.magic.MagicItemBootstrap;
 import me.nagasonic.alkatraz.items.magic.recipe.adapter.CraftingEventRouter;
 import me.nagasonic.alkatraz.items.magic.recipe.unlock.UnlockManager;
 import org.bukkit.Bukkit;
@@ -37,6 +37,9 @@ public final class RecipeRegistry {
 
     private static final Map<NamespacedKey, File> BY_FILE = new HashMap<>();
 
+    /** Native keys actually registered with Bukkit; only these may be removed on unregister. */
+    private static final Set<NamespacedKey> NATIVE_REGISTERED = new HashSet<>();
+
     private RecipeRegistry() {}
 
     public static void register(AlkatrazRecipe recipe) {
@@ -51,9 +54,10 @@ public final class RecipeRegistry {
     }
 
     public static void unregisterAll() {
-        for (NamespacedKey key : BY_KEY.keySet()) {
+        for (NamespacedKey key : NATIVE_REGISTERED) {
             Bukkit.removeRecipe(key);
         }
+        NATIVE_REGISTERED.clear();
         BY_KEY.clear();
         BY_OUTPUT_MATERIAL.clear();
         BY_STATION.clear();
@@ -108,6 +112,10 @@ public final class RecipeRegistry {
         return Collections.unmodifiableSet(UNINDEXED);
     }
 
+    public static void registerFile(NamespacedKey key, String path) {
+        BY_FILE.put(key, new File(Alkatraz.getInstance().getDataFolder(), path));
+    }
+
     public static File fileOf(NamespacedKey key) {
         return BY_FILE.get(key);
     }
@@ -130,26 +138,18 @@ public final class RecipeRegistry {
             }
             try {
                 CraftingEventRouter.registerNative(recipe);
-            } catch (IllegalStateException e) {
+            } catch (IllegalStateException | IllegalArgumentException e) {
                 Alkatraz.logWarning("Failed to register native recipe " + recipe.getKey() + ": " + e.getMessage());
                 continue;
             }
+            NATIVE_REGISTERED.add(recipe.getKey());
             count++;
         }
         return count;
     }
 
     public static void reload() {
-        unregisterAll();
-        MagicItemService.loadYamlDefinitions("magic/recipes", (path, config) -> {
-            AlkatrazRecipe recipe = RecipeLoader.load(config);
-            if (recipe != null) {
-                BY_FILE.put(recipe.getKey(), new File(Alkatraz.getInstance().getDataFolder(), path));
-                register(recipe);
-            }
-        });
-        registerNativeRecipes();
-        Alkatraz.logInfo("Registered " + BY_KEY.size() + " recipes.");
+        MagicItemBootstrap.reload();
     }
 
     private static void indexIngredients(NamespacedKey key, AlkatrazRecipe recipe) {

@@ -51,6 +51,9 @@ public final class TriggerPipeline {
      */
     private static final ConcurrentHashMap<String, NamespacedKey> BOUND_KEY_CACHE = new ConcurrentHashMap<>();
 
+    /** Actor+trigger pairs currently being dispatched on this thread, to stop effects re-entering the same trigger. */
+    private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
+
     private final EquipmentService equipmentService;
 
     public TriggerPipeline(EquipmentService equipmentService) {
@@ -155,20 +158,30 @@ public final class TriggerPipeline {
             return;
         }
 
-        List<ResolvedBinding> bindings = collectBindings(baseContext, event.triggerType());
-        bindings.sort(Comparator.comparingInt(ResolvedBinding::priority));
+        // Effects run synchronously and can damage the actor (e.g. an explosion), re-entering
+        // dispatch for the same trigger before its cooldown is committed. Skip the nested call.
+        String flightKey = baseContext.actor().getUniqueId() + "|" + event.triggerType();
+        if (!IN_FLIGHT.add(flightKey)) {
+            return;
+        }
+        try {
+            List<ResolvedBinding> bindings = collectBindings(baseContext, event.triggerType());
+            bindings.sort(Comparator.comparingInt(ResolvedBinding::priority));
 
-        for (ResolvedBinding binding : bindings) {
-            TriggerContext scoped = baseContext.withSource(binding.instance(), binding.slot());
-            if (!ConditionEvaluator.allMatch(binding.binding().conditions(), scoped)) {
-                continue;
+            for (ResolvedBinding binding : bindings) {
+                TriggerContext scoped = baseContext.withSource(binding.instance(), binding.slot());
+                if (!ConditionEvaluator.allMatch(binding.binding().conditions(), scoped)) {
+                    continue;
+                }
+                EffectExecutor.executeAll(binding.binding().effects(), scoped);
+                if (scoped.isCancelled()) {
+                    baseContext.setCancelled(true);
+                    return;
+                }
+                CooldownCondition.commitPending(binding.binding().conditions(), scoped);
             }
-            EffectExecutor.executeAll(binding.binding().effects(), scoped);
-            if (scoped.isCancelled()) {
-                baseContext.setCancelled(true);
-                return;
-            }
-            CooldownCondition.commitPending(binding.binding().conditions(), scoped);
+        } finally {
+            IN_FLIGHT.remove(flightKey);
         }
     }
 
@@ -191,16 +204,18 @@ public final class TriggerPipeline {
     }
 
     /**
-     * Removes duplicate bindings for the same item (definition + slot). A source item
-     * linked into the context (e.g. the weapon that fired a projectile) is usually also
-     * present in the actor's equipment profile, so without deduplication its trigger
-     * would fire twice.
+     * Removes duplicate bindings for the same item (definition + slot + binding identity).
+     * A source item linked into the context (e.g. the weapon that fired a projectile) is
+     * usually also present in the actor's equipment profile, so without deduplication its
+     * trigger would fire twice. Distinct bindings on the same item (different engravings,
+     * or different definition bindings) must each run once.
      */
     private List<ResolvedBinding> deduplicate(List<ResolvedBinding> resolved) {
         Set<String> seen = new HashSet<>();
         List<ResolvedBinding> deduped = new ArrayList<>();
         for (ResolvedBinding binding : resolved) {
-            String key = binding.instance().definitionKey().toString() + "@" + binding.slot().getKey().toString();
+            String slotKey = binding.slot() != null ? binding.slot().getKey().toString() : "null";
+            String key = binding.instance().definitionKey().toString() + "@" + slotKey + "|" + binding.identity();
             if (seen.add(key)) {
                 deduped.add(binding);
             }
@@ -222,7 +237,7 @@ public final class TriggerPipeline {
                 MagicItemRegistries.ENGRAVING_DEFINITIONS.get(engraving.engravingKey()).ifPresent(engDef -> {
                     resolved.add(new ResolvedBinding(
                             new TriggerBinding(engraving.triggerKey(), engDef.conditions(), engDef.effects(), 0),
-                            instance, slot));
+                            instance, slot, "engraving:" + engraving.engravingKey()));
                 });
             }
         }
@@ -235,14 +250,16 @@ public final class TriggerPipeline {
             org.bukkit.NamespacedKey triggerType,
             List<ResolvedBinding> resolved
     ) {
-        for (TriggerBinding binding : definition.triggers()) {
+        List<TriggerBinding> triggers = definition.triggers();
+        for (int i = 0; i < triggers.size(); i++) {
+            TriggerBinding binding = triggers.get(i);
             if (binding.triggerType().equals(triggerType)) {
-                resolved.add(new ResolvedBinding(binding, instance, slot));
+                resolved.add(new ResolvedBinding(binding, instance, slot, "binding:" + i));
             }
         }
     }
 
-    private record ResolvedBinding(TriggerBinding binding, MagicItemInstance instance, EquipmentSlot slot) {
+    private record ResolvedBinding(TriggerBinding binding, MagicItemInstance instance, EquipmentSlot slot, String identity) {
         int priority() {
             return binding.priority();
         }

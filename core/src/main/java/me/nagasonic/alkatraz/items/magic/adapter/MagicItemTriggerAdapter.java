@@ -14,13 +14,7 @@ import me.nagasonic.alkatraz.api.magic.trigger.event.EntityKilledTriggerEvent;
 import me.nagasonic.alkatraz.api.magic.trigger.event.EquipTriggerEvent;
 import me.nagasonic.alkatraz.api.magic.trigger.event.ProjectileHitTriggerEvent;
 import me.nagasonic.alkatraz.api.magic.trigger.event.SpellCastTriggerEvent;
-import me.nagasonic.alkatraz.api.magic.instance.Engraving;
 import me.nagasonic.alkatraz.api.magic.instance.MagicItemInstance;
-import me.nagasonic.alkatraz.api.magic.modifier.EngravingDefinition;
-import me.nagasonic.alkatraz.api.magic.registry.MagicItemRegistries;
-import me.nagasonic.alkatraz.items.magic.condition.ConditionEvaluator;
-import me.nagasonic.alkatraz.items.magic.condition.implementation.CooldownCondition;
-import me.nagasonic.alkatraz.items.magic.effect.EffectExecutor;
 import me.nagasonic.alkatraz.items.magic.persistence.ItemDataKeys;
 import me.nagasonic.alkatraz.items.magic.persistence.ItemInstanceSerializer;
 import me.nagasonic.alkatraz.items.magic.trigger.TriggerPipeline;
@@ -133,41 +127,6 @@ public final class MagicItemTriggerAdapter implements Listener {
     // -----------------------------------------------------------------------
     // New trigger adapters
     // -----------------------------------------------------------------------
-
-    /**
-     * Handles damage-cancelling engravings like Feather Fall Rune.
-     * Evaluates conditions against event parameters (cause, damage)
-     * and cancels the event + executes effects if all conditions match.
-     * Fires at LOWEST priority so we can cancel before damage is applied.
-     */
-    @EventHandler(priority = EventPriority.LOWEST)
-    public void onDamageWithEngraving(EntityDamageEvent event) {
-        if (!(event.getEntity() instanceof Player player)) return;
-
-        EquipmentService equipment = MagicItemServices.equipment();
-        var profile = equipment.profile(player);
-
-        Map<String, Object> params = new HashMap<>();
-        params.put("cause", event.getCause().name());
-        params.put("damage", event.getDamage());
-
-        for (Map.Entry<EquipmentSlot, MagicItemInstance> entry : profile.instances().entrySet()) {
-            EquipmentSlot slot = entry.getKey();
-            MagicItemInstance instance = entry.getValue();
-            for (Engraving engraving : instance.engravings()) {
-                EngravingDefinition def = MagicItemRegistries.ENGRAVING_DEFINITIONS.get(engraving.engravingKey()).orElse(null);
-                if (def == null) continue;
-
-                TriggerContext ctx = new TriggerContext(player, null, null, instance, slot, params);
-                if (!ConditionEvaluator.allMatch(def.conditions(), ctx)) continue;
-
-                event.setCancelled(true);
-                EffectExecutor.executeAll(def.effects(), ctx);
-                CooldownCondition.commitPending(def.conditions(), ctx);
-                return;
-            }
-        }
-    }
 
     /**
      * Fires {@code alkatraz:on_damage_taken} when a player takes damage.

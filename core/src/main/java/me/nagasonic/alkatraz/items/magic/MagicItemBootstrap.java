@@ -276,8 +276,12 @@ public final class MagicItemBootstrap {
 
         final int[] recipeCount = {0};
         MagicItemService.loadYamlDefinitions("magic/recipes", (path, config) -> {
-            MagicItemRecipeManager.registerItemRecipe(config);
-            recipeCount[0]++;
+            try {
+                MagicItemRecipeManager.registerItemRecipe(config, path);
+                recipeCount[0]++;
+            } catch (Exception e) {
+                Alkatraz.logWarning("Skipping invalid recipe " + path + ": " + e.getMessage());
+            }
         });
 
         final int[] engravingCount = {0};

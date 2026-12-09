@@ -1,5 +1,6 @@
 package me.nagasonic.alkatraz.items.magic.lore;
 
+import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.magic.attribute.AttributeType;
 import me.nagasonic.alkatraz.api.magic.modifier.EngravingDefinition;
 import me.nagasonic.alkatraz.api.magic.registry.MagicItemRegistries;
@@ -28,6 +29,21 @@ public final class LoreFormatter {
     private static final String HEADER_FORMAT = "&7&m---&r &6%s &7&m---";
 
     private LoreFormatter() {}
+
+    /** Lang-backed text with an inline fallback until the key ships in english.lang; null manager (tests) uses the fallback. */
+    private static String txt(String key, String fallback, Object... placeholders) {
+        if (Alkatraz.getLangManager() != null) {
+            String resolved = Alkatraz.getLangManager().get(key, placeholders);
+            if (!key.equals(resolved)) {
+                return resolved;
+            }
+        }
+        String result = fallback;
+        for (int i = 0; i < placeholders.length - 1; i += 2) {
+            result = result.replace("%" + placeholders[i] + "%", String.valueOf(placeholders[i + 1]));
+        }
+        return result;
+    }
 
     public static String formatNumber(double value) {
         if (value == Math.rint(value)) {
@@ -63,7 +79,8 @@ public final class LoreFormatter {
         lines.add("");
         lines.add(String.format(HEADER_FORMAT, StringUtils.prettifyKey(definition.getKey().getKey())));
         if (!passive && installedTriggerKey != null) {
-            lines.add("&7Trigger: &f" + StringUtils.prettifyKey(installedTriggerKey.getKey()));
+            lines.add(txt("magic_item.lore.trigger", "&7Trigger: &f%trigger%",
+                    "trigger", StringUtils.prettifyKey(installedTriggerKey.getKey())));
             MagicItemRegistries.TRIGGER_TYPES.get(installedTriggerKey)
                     .ifPresent(trigger -> lines.add("&8&o" + trigger.description()));
         }
@@ -82,11 +99,12 @@ public final class LoreFormatter {
         lines.add("");
         List<String> triggers = triggerKeys(definition.staticConfig());
         if (triggers.isEmpty()) {
-            lines.add("&7Trigger: &fPassive");
+            lines.add(txt("magic_item.lore.passive_trigger", "&7Trigger: &fPassive"));
         } else {
-            lines.add("&7Triggers: &f" + triggers.stream()
-                    .map(StringUtils::prettifyKey)
-                    .collect(Collectors.joining("&7, &f")));
+            lines.add(txt("magic_item.lore.triggers", "&7Triggers: &f%triggers%",
+                    "triggers", triggers.stream()
+                            .map(StringUtils::prettifyKey)
+                            .collect(Collectors.joining("&7, &f"))));
         }
         lines.addAll(appliesToLines(definition));
         lines.addAll(attributeLines(definition.attributes()));
@@ -106,9 +124,10 @@ public final class LoreFormatter {
             return lines;
         }
         lines.add("");
-        lines.add(String.format(HEADER_FORMAT, "Set Bonus: " + StringUtils.prettifyKey(setName)));
+        lines.add(txt("magic_item.lore.set_bonus_header", "&7&m---&r &6Set Bonus: %set% &7&m---",
+                "set", StringUtils.prettifyKey(setName)));
         for (int threshold : data.sortedThresholds()) {
-            lines.add("&f(" + threshold + ") Pieces:");
+            lines.add(txt("magic_item.lore.set_pieces", "&f(%threshold%) Pieces:", "threshold", threshold));
             for (SetBonusConfig.BonusEntry bonus : data.bonuses.get(threshold)) {
                 String displayName = MagicItemRegistries.ATTRIBUTE_TYPES.get(bonus.attribute)
                         .map(AttributeType::displayName)
@@ -133,22 +152,23 @@ public final class LoreFormatter {
         if (types.isEmpty()) {
             return List.of();
         }
-        return List.of("&7Applies to: &f" + types.stream()
-                .map(StringUtils::prettifyKey)
-                .collect(Collectors.joining("&7, &f")));
+        return List.of(txt("magic_item.lore.applies_to", "&7Applies to: &f%types%",
+                "types", types.stream()
+                        .map(StringUtils::prettifyKey)
+                        .collect(Collectors.joining("&7, &f"))));
     }
 
     private static void addSections(List<String> lines, EngravingDefinition definition) {
         List<String> conditionLines = visibleLines(conditionLines(configList(definition.staticConfig(), "conditions")));
         if (!conditionLines.isEmpty()) {
             lines.add("");
-            lines.add("&7Conditions:");
+            lines.add(txt("magic_item.lore.conditions_header", "&7Conditions:"));
             lines.addAll(conditionLines);
         }
         List<String> effectLines = visibleLines(effectLines(configList(definition.staticConfig(), "effects")));
         if (!effectLines.isEmpty()) {
             lines.add("");
-            lines.add("&7Effects:");
+            lines.add(txt("magic_item.lore.effects_header", "&7Effects:"));
             lines.addAll(effectLines);
         }
     }
@@ -193,33 +213,43 @@ public final class LoreFormatter {
             case "always", "permission", "event_parameter":
                 return null;
             case "cooldown":
-                return "Cooldown of " + formatNumber(doubleValue(condition, "seconds", 1.0)) + "s";
+                return txt("magic_item.lore.cond_cooldown", "Cooldown of %seconds%s",
+                        "seconds", formatNumber(doubleValue(condition, "seconds", 1.0)));
             case "circle_level":
-                return "Requires Circle Level " + condition.getOrDefault("min_circle", 1);
+                return txt("magic_item.lore.cond_circle_level", "Requires Circle Level %circle%",
+                        "circle", condition.getOrDefault("min_circle", 1));
             case "mana":
-                return "Requires " + comparisonWord(String.valueOf(condition.getOrDefault("comparison", "GREATER_OR_EQUAL")))
-                        + " &f" + formatNumber(doubleValue(condition, "amount", 10.0)) + " &7mana";
+                return txt("magic_item.lore.cond_mana", "Requires %comparison% &f%amount% &7mana",
+                        "comparison", comparisonWord(String.valueOf(condition.getOrDefault("comparison", "GREATER_OR_EQUAL"))),
+                        "amount", formatNumber(doubleValue(condition, "amount", 10.0)));
             case "random":
-                return formatNumber(doubleValue(condition, "chance", 1.0) * 100) + "% chance to activate";
+                return txt("magic_item.lore.cond_random", "%percent%% chance to activate",
+                        "percent", formatNumber(doubleValue(condition, "chance", 1.0) * 100));
             case "compare_attribute":
                 String attr = String.valueOf(condition.get("attribute"));
                 String display = MagicItemRegistries.ATTRIBUTE_TYPES.get(MagicKeys.require(attr))
                         .map(AttributeType::displayName)
                         .orElse(StringUtils.prettifyKey(MagicKeys.require(attr).getKey()));
-                return "Requires " + comparisonWord(String.valueOf(condition.getOrDefault("comparison", "GREATER_OR_EQUAL")))
-                        + " &f" + formatNumber(doubleValue(condition, "value", 0.0)) + " &7" + display;
+                return txt("magic_item.lore.cond_compare_attribute", "Requires %comparison% &f%value% &7%attribute%",
+                        "comparison", comparisonWord(String.valueOf(condition.getOrDefault("comparison", "GREATER_OR_EQUAL"))),
+                        "value", formatNumber(doubleValue(condition, "value", 0.0)),
+                        "attribute", display);
             case "spell_element":
-                return "Requires &f" + StringUtils.prettifyKey(String.valueOf(condition.get("element"))) + " &7spells";
+                return txt("magic_item.lore.cond_spell_element", "Requires &f%element% &7spells",
+                        "element", StringUtils.prettifyKey(String.valueOf(condition.get("element"))));
             case "world":
                 Object raw = condition.get("worlds");
                 List<String> worlds = raw instanceof List<?> list
                         ? list.stream().map(String::valueOf).collect(Collectors.toList())
                         : List.of();
-                return "Only works in &f" + String.join("&7, &f", worlds);
+                return txt("magic_item.lore.cond_world", "Only works in &f%worlds%",
+                        "worlds", String.join("&7, &f", worlds));
             case "arcane_knowledge":
-                return "Requires &f" + formatNumber(doubleValue(condition, "amount", 0.0)) + " &7Arcane Knowledge";
+                return txt("magic_item.lore.cond_arcane_knowledge", "Requires &f%amount% &7Arcane Knowledge",
+                        "amount", formatNumber(doubleValue(condition, "amount", 0.0)));
             case "has_discovered_spell":
-                return "Requires discovering &f" + StringUtils.prettifyKey(String.valueOf(condition.getOrDefault("spell_id", "")));
+                return txt("magic_item.lore.cond_discovered_spell", "Requires discovering &f%spell%",
+                        "spell", StringUtils.prettifyKey(String.valueOf(condition.getOrDefault("spell_id", ""))));
             default:
                 return null;
         }
@@ -231,42 +261,50 @@ public final class LoreFormatter {
             case "command":
                 return null;
             case "ignite":
-                return "Ignites the target for &f" + formatNumber(ticksToSeconds(intValue(effect, "duration_ticks", 60))) + " &9seconds";
+                return txt("magic_item.lore.fx_ignite", "Ignites the target for &f%seconds% &9seconds",
+                        "seconds", formatNumber(ticksToSeconds(intValue(effect, "duration_ticks", 60))));
             case "heal":
-                return "Heals you for &f" + formatNumber(doubleValue(effect, "amount", 2.0)) + " &9HP";
+                return txt("magic_item.lore.fx_heal", "Heals you for &f%amount% &9HP",
+                        "amount", formatNumber(doubleValue(effect, "amount", 2.0)));
             case "explosion":
-                StringBuilder explosion = new StringBuilder("Creates an explosion of power &f")
-                        .append(formatNumber(doubleValue(effect, "power", 2.0)));
+                StringBuilder explosion = new StringBuilder(txt("magic_item.lore.fx_explosion", "Creates an explosion of power &f%power%",
+                        "power", formatNumber(doubleValue(effect, "power", 2.0))));
                 if (boolValue(effect, "set_fire", false)) {
-                    explosion.append(" (&9ignites fire&7)");
+                    explosion.append(" ").append(txt("magic_item.lore.fx_explosion_fire", "(&9ignites fire&7)"));
                 }
                 if (!boolValue(effect, "break_blocks", true)) {
-                    explosion.append(" (&9no block damage&7)");
+                    explosion.append(" ").append(txt("magic_item.lore.fx_explosion_no_blocks", "(&9no block damage&7)"));
                 }
                 return explosion.toString();
             case "damage":
-                StringBuilder damage = new StringBuilder("Deals &f")
-                        .append(formatNumber(doubleValue(effect, "damage", 1.0)))
-                        .append(" &9damage");
+                StringBuilder damage = new StringBuilder(txt("magic_item.lore.fx_damage", "Deals &f%damage% &9damage",
+                        "damage", formatNumber(doubleValue(effect, "damage", 1.0))));
                 if (boolValue(effect, "bypass_armor", false)) {
-                    damage.append(" (&9ignores armor&7)");
+                    damage.append(" ").append(txt("magic_item.lore.fx_damage_ignore_armor", "(&9ignores armor&7)"));
                 }
                 return damage.toString();
             case "apply_potion":
                 String potion = StringUtils.prettifyKey(String.valueOf(effect.getOrDefault("effect", "SPEED")));
                 int amplifier = intValue(effect, "amplifier", 0);
-                String target = "self".equalsIgnoreCase(String.valueOf(effect.get("target"))) ? "you" : "the target";
-                return "Applies &f" + potion + " " + StringUtils.toRoman(amplifier + 1)
-                        + " &9for &f" + formatNumber(ticksToSeconds(intValue(effect, "duration_ticks", 100)))
-                        + " &9seconds to " + target;
+                String target = "self".equalsIgnoreCase(String.valueOf(effect.get("target")))
+                        ? txt("magic_item.lore.fx_target_self", "you")
+                        : txt("magic_item.lore.fx_target_other", "the target");
+                return txt("magic_item.lore.fx_potion", "Applies &f%potion% %level% &9for &f%seconds% &9seconds to %target%",
+                        "potion", potion,
+                        "level", StringUtils.toRoman(amplifier + 1),
+                        "seconds", formatNumber(ticksToSeconds(intValue(effect, "duration_ticks", 100))),
+                        "target", target);
             case "teleport":
-                return "Teleports you &f" + formatNumber(doubleValue(effect, "distance", 5.0)) + " &9blocks forward";
+                return txt("magic_item.lore.fx_teleport", "Teleports you &f%distance% &9blocks forward",
+                        "distance", formatNumber(doubleValue(effect, "distance", 5.0)));
             case "particle":
-                return "Spawns &f" + StringUtils.prettifyKey(String.valueOf(effect.getOrDefault("particle", "FLAME"))) + " &9particles";
+                return txt("magic_item.lore.fx_particle", "Spawns &f%particle% &9particles",
+                        "particle", StringUtils.prettifyKey(String.valueOf(effect.getOrDefault("particle", "FLAME"))));
             case "play_sound":
-                return "Plays the sound &f" + StringUtils.prettifyKey(String.valueOf(effect.get("sound")));
+                return txt("magic_item.lore.fx_sound", "Plays the sound &f%sound%",
+                        "sound", StringUtils.prettifyKey(String.valueOf(effect.get("sound"))));
             case "message":
-                return "Displays a message";
+                return txt("magic_item.lore.fx_message", "Displays a message");
             default:
                 return null;
         }
@@ -307,11 +345,11 @@ public final class LoreFormatter {
 
     private static String comparisonWord(String comparison) {
         return switch (comparison) {
-            case "GREATER_THAN" -> "more than";
-            case "LESS_THAN" -> "less than";
-            case "LESS_OR_EQUAL" -> "at most";
-            case "EQUAL" -> "exactly";
-            default -> "at least";
+            case "GREATER_THAN" -> txt("magic_item.lore.cmp_greater_than", "more than");
+            case "LESS_THAN" -> txt("magic_item.lore.cmp_less_than", "less than");
+            case "LESS_OR_EQUAL" -> txt("magic_item.lore.cmp_less_or_equal", "at most");
+            case "EQUAL" -> txt("magic_item.lore.cmp_equal", "exactly");
+            default -> txt("magic_item.lore.cmp_greater_or_equal", "at least");
         };
     }
 

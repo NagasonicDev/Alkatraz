@@ -329,11 +329,19 @@ public final class MagicItemStack {
         }
     }
 
+    /** Lang-backed text with an inline fallback until the key ships in english.lang. */
+    private static String txt(String key, String fallback) {
+        LangManager manager = Alkatraz.getLangManager();
+        if (manager == null) return fallback;
+        String resolved = manager.get(key);
+        return key.equals(resolved) ? fallback : resolved;
+    }
+
     private static String resolveTypeLabel(ItemDefinition definition) {
-        if (definition.hasComponent(WAND_COMPONENT)) return "Wand";
-        if (definition.hasComponent(SCROLL_COMPONENT)) return "Scroll";
-        if (definition.hasComponent(GRIMOIRE_COMPONENT)) return "Grimoire";
-        if (definition.hasComponent(EQUIPMENT_COMPONENT)) return "Equipment";
+        if (definition.hasComponent(WAND_COMPONENT)) return txt("magic_item.type_wand", "Wand");
+        if (definition.hasComponent(SCROLL_COMPONENT)) return txt("magic_item.type_scroll", "Scroll");
+        if (definition.hasComponent(GRIMOIRE_COMPONENT)) return txt("magic_item.type_grimoire", "Grimoire");
+        if (definition.hasComponent(EQUIPMENT_COMPONENT)) return txt("magic_item.type_equipment", "Equipment");
         return null;
     }
 
@@ -387,7 +395,7 @@ public final class MagicItemStack {
 
         if (hasStat) {
             lore.add("");
-            lore.add(ColorFormat.format("&7&m---&r &6Attributes &7&m---"));
+            lore.add(ColorFormat.format(txt("magic_item.attributes_header", "&7&m---&r &6Attributes &7&m---")));
             for (String line : statLines) {
                 lore.add(ColorFormat.format(line));
             }

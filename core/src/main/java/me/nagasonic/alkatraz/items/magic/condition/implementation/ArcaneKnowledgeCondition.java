@@ -26,7 +26,10 @@ public final class ArcaneKnowledgeCondition implements Condition {
     @Override
     public boolean test(TriggerContext context) {
         return context.playerActor()
-                .map(player -> ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class).getArcaneKnowledge() >= amount)
+                .map(player -> {
+                    MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
+                    return profile != null && profile.getArcaneKnowledge() >= amount;
+                })
                 .orElse(false);
     }
 }

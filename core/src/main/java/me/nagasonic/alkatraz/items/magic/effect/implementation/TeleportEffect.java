@@ -21,7 +21,10 @@ public final class TeleportEffect implements Effect {
         if (context.actor() instanceof Player player) {
             Location loc = player.getLocation();
             loc.add(loc.getDirection().multiply(distance));
-            loc.setY(loc.getWorld().getHighestBlockYAt(loc) + 1);
+            if (loc.getBlock().getType().isSolid()
+                    || loc.clone().add(0, 1, 0).getBlock().getType().isSolid()) {
+                return;
+            }
             if (!Protection.teleport(player, loc)) {
                 return;
             }

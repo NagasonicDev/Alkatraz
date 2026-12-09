@@ -18,7 +18,7 @@ public final class CircleLevelCondition implements Condition {
     public boolean test(TriggerContext context) {
         return context.playerActor().map(player -> {
             MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
-            return profile.getCircleLevel() >= minCircle;
+            return profile != null && profile.getCircleLevel() >= minCircle;
         }).orElse(false);
     }
 

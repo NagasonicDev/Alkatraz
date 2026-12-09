@@ -21,7 +21,7 @@ public final class HasDiscoveredSpellCondition implements Condition {
             var spell = SpellRegistry.getSpellFromName(spellId);
             if (spell == null) return false;
             MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
-            return profile.hasDiscoveredSpell(spell);
+            return profile != null && profile.hasDiscoveredSpell(spell);
         }).orElse(false);
     }
 

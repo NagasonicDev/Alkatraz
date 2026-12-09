@@ -346,6 +346,8 @@ me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
          UpdateChecker.shutdown();
          LootInjector.resetRegistration();
          MobLootInjector.resetRegistration();
+         me.nagasonic.alkatraz.items.magic.equipment.EquipmentCacheListener.resetRegistration();
+         me.nagasonic.alkatraz.items.magic.component.handler.wand.WandComponentHandler.resetRegistration();
          // Clear the injector lists too; resetting only the guards doubles every roll on re-enable.
          me.nagasonic.alkatraz.loot.implementation.SpellbookLoot.unregisterAll();
          me.nagasonic.alkatraz.items.magic.adapter.MagicDamageListener.clearAll();

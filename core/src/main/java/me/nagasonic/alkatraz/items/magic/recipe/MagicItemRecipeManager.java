@@ -76,10 +76,11 @@ public final class MagicItemRecipeManager {
         }
     }
 
-    public static void registerItemRecipe(ConfigurationSection config) {
+    public static void registerItemRecipe(ConfigurationSection config, String path) {
         AlkatrazRecipe recipe = RecipeLoader.load(config);
         if (recipe != null) {
             RecipeRegistry.register(recipe);
+            RecipeRegistry.registerFile(recipe.getKey(), path);
         }
     }
 

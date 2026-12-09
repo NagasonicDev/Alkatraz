@@ -79,6 +79,18 @@ public final class MagicItemCraftListener implements Listener {
             event.setCancelled(true);
             return;
         }
+        ItemStack result = recipe.getResult().clone();
+        result.setAmount(recipe.getResultAmount());
+        if (!event.isShiftClick()) {
+            ItemStack cursor = event.getCursor();
+            boolean mergeable = cursor == null || cursor.getType().isAir()
+                    || (cursor.isSimilar(result)
+                            && cursor.getAmount() + result.getAmount() <= result.getMaxStackSize());
+            if (!mergeable) {
+                event.setCancelled(true);
+                return;
+            }
+        }
         event.setCancelled(true);
         for (int i = 0; i < matrix.length; i++) {
             ItemStack cell = matrix[i];
@@ -94,8 +106,6 @@ public final class MagicItemCraftListener implements Listener {
             }
         }
         crafting.setMatrix(matrix);
-        ItemStack result = recipe.getResult().clone();
-        result.setAmount(recipe.getResultAmount());
         MagicItemStack.refreshUniqueUuid(result);
         if (event.isShiftClick()) {
             player.getInventory().addItem(result).values()
@@ -179,12 +189,14 @@ public final class MagicItemCraftListener implements Listener {
         for (String row : shape) {
             cols = Math.max(cols, row.length());
         }
-        if (rows > 3 || cols > 3) {
+        // Player 2x2 grid has 4 cells; crafting table has 9. Missing cells read as empty.
+        int grid = matrix.length == 4 ? 2 : 3;
+        if (rows > grid || cols > grid) {
             return false;
         }
-        for (int dy = 0; dy <= 3 - rows; dy++) {
-            for (int dx = 0; dx <= 3 - cols; dx++) {
-                if (matchesAt(matrix, shape, ingredients, dx, dy)) {
+        for (int dy = 0; dy <= grid - rows; dy++) {
+            for (int dx = 0; dx <= grid - cols; dx++) {
+                if (matchesAt(matrix, shape, ingredients, dx, dy, grid)) {
                     return true;
                 }
             }
@@ -193,10 +205,11 @@ public final class MagicItemCraftListener implements Listener {
     }
 
     private static boolean matchesAt(ItemStack[] matrix, String[] shape,
-                                     Map<Character, Ingredient> ingredients, int dx, int dy) {
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 3; col++) {
-                ItemStack cell = matrix[row * 3 + col];
+                                     Map<Character, Ingredient> ingredients, int dx, int dy, int grid) {
+        for (int row = 0; row < grid; row++) {
+            for (int col = 0; col < grid; col++) {
+                int index = row * grid + col;
+                ItemStack cell = index < matrix.length ? matrix[index] : null;
                 char ch = ' ';
                 int sr = row - dy;
                 int sc = col - dx;

@@ -38,6 +38,7 @@ public final class ManaCondition implements Condition {
     public boolean test(TriggerContext context) {
         return context.playerActor().map(player -> {
             MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
+            if (profile == null) return false;
             double mana = profile.getMana();
             return comparison.compare(mana, amount);
         }).orElse(false);

@@ -72,7 +72,7 @@ public final class PlayerStateTriggerListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onLowHealth(EntityRegainHealthEvent event) {
+    public void onLowHealth(org.bukkit.event.entity.EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player player)) return;
         double health = player.getHealth();
         double max = Math.max(1.0, me.nagasonic.alkatraz.util.AttributeCompat.maxHealth(player));

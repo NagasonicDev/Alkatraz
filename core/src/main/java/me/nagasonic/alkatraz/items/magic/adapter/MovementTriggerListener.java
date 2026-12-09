@@ -149,17 +149,36 @@ public final class MovementTriggerListener implements Listener {
         Location to = event.getTo();
         if (to == null) return;
 
-        if (sameBlock(from, to)) return;
-
-        org.bukkit.Material blockType = to.getBlock().getType();
+        // Update on every move so in-block transitions (e.g. leaving the ground to jump)
+        // are seen; only the expensive block/biome reads are gated on crossing a block.
+        PlayerMoveTracker.MoveState previous = tracker.state(player.getUniqueId());
+        boolean crossedBlock = !sameBlock(from, to);
+        String blockKey;
+        String blockType;
+        String biome;
+        boolean inLava;
+        boolean climbing;
+        if (crossedBlock || previous == null) {
+            blockKey = blockKey(to);
+            blockType = to.getBlock().getType().name();
+            biome = to.getWorld().getBiome(to.getBlockX(), to.getBlockZ()).name();
+            inLava = TriggerDispatch.inLava(to);
+            climbing = TriggerDispatch.isClimbing(to);
+        } else {
+            blockKey = previous.blockKey();
+            blockType = previous.blockType();
+            biome = previous.biome();
+            inLava = previous.inLava();
+            climbing = previous.climbing();
+        }
         PlayerMoveTracker.MoveState state = new PlayerMoveTracker.MoveState(
-                blockKey(to),
-                blockType.name(),
+                blockKey,
+                blockType,
                 player.isOnGround(),
                 player.isInWater(),
-                TriggerDispatch.inLava(to),
-                TriggerDispatch.isClimbing(to),
-                to.getWorld().getBiome(to.getBlockX(), to.getBlockZ()).name(),
+                inLava,
+                climbing,
+                biome,
                 to.getY()
         );
 

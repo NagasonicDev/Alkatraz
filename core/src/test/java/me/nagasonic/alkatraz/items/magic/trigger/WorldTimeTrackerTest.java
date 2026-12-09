@@ -42,6 +42,14 @@ class WorldTimeTrackerTest {
         WorldTimeTracker tracker = new WorldTimeTracker();
         tracker.update(WORLD, 12900);
         assertEquals("on_night", tracker.update(WORLD, 13000));
+        assertNull(tracker.update(WORLD, 23900));
         assertEquals("on_day", tracker.update(WORLD, 10));
+    }
+
+    @Test
+    void backwardJumpDoesNotTriggerDay() {
+        assertNull(WorldTimeTracker.transitionTrigger(12000, 6000));
+        assertNull(WorldTimeTracker.transitionTrigger(500, 100));
+        assertNull(WorldTimeTracker.transitionTrigger(13000, 10));
     }
 }

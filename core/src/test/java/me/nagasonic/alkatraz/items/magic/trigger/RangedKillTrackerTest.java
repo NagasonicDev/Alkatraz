@@ -54,6 +54,13 @@ class RangedKillTrackerTest {
     }
 
     @Test
+    void resolveReturnsProjectileTypeRecordedAtHit() {
+        RangedKillTracker<String> tracker = new RangedKillTracker<>(TTL);
+        tracker.record(VICTIM, SHOOTER, "bow#1", "ARROW");
+        assertEquals("ARROW", tracker.resolve(VICTIM, System.currentTimeMillis()).get().projectileType());
+    }
+
+    @Test
     void laterRecordOverwritesPrevious() {
         RangedKillTracker<String> tracker = new RangedKillTracker<>(TTL);
         tracker.record(VICTIM, SHOOTER, "bow#1");
