@@ -3,6 +3,7 @@ package me.nagasonic.alkatraz.spells.implementation;
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
+import me.nagasonic.alkatraz.events.SpellPrepareEvent;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.configuration.OptionValue;
 import me.nagasonic.alkatraz.spells.configuration.SpellOption;
@@ -74,12 +75,16 @@ public class StarfallCrucible extends AttackSpell {
     }
 
     @Override
+    public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
+        return CastCircle.start(this, caster, e, 7.0, 0);
+    }
+
+    @Override
     public void castAction(Player caster, ItemStack wand) {
         World world = caster.getWorld();
         Location center = resolveCenter(caster);
         ElementPalette.Palette palette = ElementPalette.of(Element.FIRE);
 
-        CastCircle.start(this, caster, null, 7.0, 0);
         drawCastMotif(caster, caster.getLocation(), level, 7.0, palette);
         drawAimMarker(caster, center, palette);
         drawCastMotif(caster, center, level, 7.0, palette);

@@ -170,7 +170,8 @@ public final class CastCircle {
         return new BukkitRunnable() {
             @Override
             public void run() {
-                if (event.isCancelled()) {
+                // A null event never cancels; the owner cancels the task itself (see class docs).
+                if (event != null && event.isCancelled()) {
                     cancel();
                     return;
                 }

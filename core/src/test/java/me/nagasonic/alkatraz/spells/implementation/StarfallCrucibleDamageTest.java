@@ -122,6 +122,23 @@ class StarfallCrucibleDamageTest {
     }
 
     @Test
+    void castCircleStartsFromCircleActionWithThePrepareEvent() throws IOException {
+        String source = source();
+
+        // Starting the repeating circle in castAction with a null event NPE'd every tick and,
+        // with its task id discarded, could never be cancelled.
+        assertTrue(source.contains("public int circleAction(LivingEntity caster, SpellPrepareEvent e)"),
+                "the wind-up circle must start from circleAction, where Spell owns its task id");
+        assertTrue(source.contains("return CastCircle.start(this, caster, e, 7.0, 0);"));
+        assertFalse(source.contains("CastCircle.start(this, caster, null"));
+
+        String castCircle = Files.readString(Path.of(
+                "src/main/java/me/nagasonic/alkatraz/spells/vfx/CastCircle.java"), StandardCharsets.UTF_8);
+        assertTrue(castCircle.contains("event != null && event.isCancelled()"),
+                "a null prepare event must not NPE the repeating circle task");
+    }
+
+    @Test
     void areaFieldAdded() throws IOException {
         String source = source();
 
