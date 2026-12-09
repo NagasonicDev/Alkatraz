@@ -1,7 +1,6 @@
 package me.nagasonic.alkatraz.gui;
 
 import me.nagasonic.alkatraz.Alkatraz;
-import me.nagasonic.alkatraz.gui.grimoire.GrimoireLecternState;
 import me.nagasonic.alkatraz.gui.implementation.EquipmentMenu;
 import me.nagasonic.alkatraz.gui.implementation.editor.EditorChatHandler;
 import me.nagasonic.alkatraz.gui.implementation.editor.EditorSession;
@@ -131,16 +130,8 @@ public class MenuListener implements Listener {
 
         Menu menu = Menu.getActiveMenu(player);
         if (menu != null && menu.matches(event.getView().getTopInventory())) {
-            try {
-                Menu.removeActiveMenu(player);
-                menu.onClose();
-            } finally {
-                if (GrimoireLecternState.isActive(player)) {
-                    GrimoireLecternState.remove(player);
-                }
-            }
-        } else if (GrimoireLecternState.isActive(player)) {
-            GrimoireLecternState.remove(player);
+            Menu.removeActiveMenu(player);
+            menu.onClose();
         }
     }
 
@@ -157,23 +148,22 @@ public class MenuListener implements Listener {
         EditorChatHandler.clear(uuid);
         RecipeChatHandler.clear(uuid);
         RecipeListMenu.clearUnlockCache(uuid);
-        GrimoireLecternState.remove(event.getPlayer());
     }
 
     @EventHandler
     public void onPluginDisable(PluginDisableEvent event) {
         if (!event.getPlugin().equals(Alkatraz.getInstance())) return;
+        // Persist editor work first: closing the menus below runs their close
+        // handlers, which drop the sessions (and return staged items).
+        RecipeEditorSession.saveAll();
         Menu.clearActiveMenus();
         EquipmentMenu.clearAllPending();
         EditorSession.clearAll();
         EngravingSession.clearAll();
-        // No online player to return staged items to on disable; at least persist config work.
-        RecipeEditorSession.saveAll();
         RecipeEditorSession.clearAll();
         EditorChatHandler.clearAll();
         RecipeChatHandler.clearAll();
         RecipeListMenu.clearAllUnlockCaches();
-        GrimoireLecternState.clearAll();
         ResearchGraphMenu.clearCaches();
     }
 }

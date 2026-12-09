@@ -12,7 +12,6 @@ import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.texturepack.TexturePackManager;
 
 import java.util.Map;
-import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
@@ -112,17 +111,6 @@ public abstract class Menu {
         }
     }
 
-    protected void fillBorders(int... excludeSlots) {
-        Set<Integer> excluded = new HashSet<>();
-        for (int s : excludeSlots) excluded.add(s);
-        ItemStack blank = TexturePackManager.createBlankPane();
-        for (int i = 0; i < size; i++) {
-            if (!excluded.contains(i)) {
-                inventory.setItem(i, blank);
-            }
-        }
-    }
-
     protected void playOpenSound() {
         viewer.playSound(viewer.getLocation(), org.bukkit.Sound.UI_BUTTON_CLICK, 0.5f, 1.2f);
     }
@@ -142,9 +130,16 @@ public abstract class Menu {
     }
 
     /**
-     * Drops every tracked menu instance (plugin disable)
+     * Drops every tracked menu instance (plugin disable) after closing its viewer.
+     * Closing first matters: with the map cleared but the inventory still open,
+     * MenuListener stops cancelling clicks and display clones can be taken.
      */
     public static void clearActiveMenus() {
+        for (Menu menu : new java.util.ArrayList<>(activeMenus.values())) {
+            try {
+                menu.viewer.closeInventory();
+            } catch (Exception ignored) { }
+        }
         activeMenus.clear();
     }
 

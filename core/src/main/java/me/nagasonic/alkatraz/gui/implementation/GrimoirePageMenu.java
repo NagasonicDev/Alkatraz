@@ -209,7 +209,6 @@ public class GrimoirePageMenu extends Menu {
     public static void savePages(Player player, ItemStack stack, MagicItemInstance instance, List<String> pages) {
         instance.putCustomData("pages", new ArrayList<>(pages));
         MagicItemStack.writeInstance(stack, instance);
-        player.getInventory().setItem(player.getInventory().getHeldItemSlot(), stack);
     }
 
 }

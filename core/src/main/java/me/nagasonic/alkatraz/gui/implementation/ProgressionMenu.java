@@ -173,7 +173,10 @@ public class ProgressionMenu extends Menu {
         }
         if (req instanceof SpellMasteryRequirement smReq) {
             Spell spell = SpellRegistry.getSpell(smReq.getSpellId());
-            String spellName = spell != null ? spell.getDisplayName() : smReq.getSpellId();
+            if (spell == null) {
+                return smReq.describe();
+            }
+            String spellName = spell.getDisplayName();
             int current = context.getProfile().getSpellMastery(spell);
             int needed = smReq.getMastery();
             String metColor = met ? "&a" : "&c";

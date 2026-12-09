@@ -146,7 +146,7 @@ public class EquipmentMenu extends Menu {
                 pendingEquip.remove(viewer.getUniqueId());
                 return true;
             }
-            handleEquipFromInventory(pending, clicked);
+            handleEquipFromInventory(pending, clicked, event);
             pendingEquip.remove(viewer.getUniqueId());
             return true;
         }
@@ -157,7 +157,7 @@ public class EquipmentMenu extends Menu {
             if (targetSlot != null && SLOT_MAP.containsValue(targetSlot)) {
                 Optional<ItemStack> existing = EquipmentStorage.getItem(viewer, targetSlot);
                 if (existing.isEmpty() || existing.get().getType() == Material.AIR) {
-                    handleEquipFromInventory(targetSlot, clicked);
+                    handleEquipFromInventory(targetSlot, clicked, event);
                     return true;
                 }
                 viewer.sendMessage(lang().get("equipment.slot_occupied"));
@@ -177,7 +177,7 @@ public class EquipmentMenu extends Menu {
         viewer.playSound(viewer.getLocation(), Sound.UI_BUTTON_CLICK, 1.0f, 1.0f);
     }
 
-    private void handleEquipFromInventory(EquipmentSlot slot, ItemStack item) {
+    private void handleEquipFromInventory(EquipmentSlot slot, ItemStack item, InventoryClickEvent event) {
         if (item.getType() == Material.AIR) {
             pendingEquip.remove(viewer.getUniqueId());
             viewer.sendMessage(lang().get("equipment.cancelled"));
@@ -185,7 +185,12 @@ public class EquipmentMenu extends Menu {
         }
 
         EquipmentStorage.setItem(viewer, slot, item);
-        item.setAmount(item.getAmount() - 1);
+        // Write the decremented stack back explicitly: mutating the ItemStack alone
+        // leaves a count-0 stack in the slot for a stack of one.
+        int left = item.getAmount() - 1;
+        ItemStack remaining = left > 0 ? item.clone() : null;
+        if (remaining != null) remaining.setAmount(left);
+        event.getClickedInventory().setItem(event.getSlot(), remaining);
 
         String slotName = lang().get("equipment.slot_" + slot.getKey().getKey());
         viewer.sendMessage(lang().get("equipment.equipped", "slot", slotName));

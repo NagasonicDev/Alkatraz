@@ -198,8 +198,7 @@ public class RecipeEditMenu extends Menu {
     }
 
     private ItemStack createBoolField(Material material, RecipeField field, boolean value) {
-        Material icon = value ? Material.LIME_DYE : Material.RED_CONCRETE;
-        return ItemBuilder.of(icon)
+        return ItemBuilder.of(material)
                 .name(lang().get(field.langKey()))
                 .lore(lang().get("recipes.edit.current", "value", String.valueOf(value)))
                 .lore(lang().get("recipes.edit.click_toggle"))
@@ -275,6 +274,16 @@ public class RecipeEditMenu extends Menu {
             case FIELD_SLOT_SPECIAL_A -> {
                 if (type == RecipeType.SHAPED) openSubMenu(new RecipeShapeSubMenu(viewer, this));
                 else if (type == RecipeType.SHAPELESS) openSubMenu(new RecipeShapelessIngredientsSubMenu(viewer, this));
+            }
+            case FIELD_SLOT_SPECIAL_B -> {
+                if (RecipeField.EXPERIENCE.appliesTo().contains(type)) {
+                    promptField(RecipeField.EXPERIENCE, "Enter experience (number):");
+                }
+            }
+            case FIELD_SLOT_SPECIAL_C -> {
+                if (RecipeField.COOKING_TIME.appliesTo().contains(type)) {
+                    promptField(RecipeField.COOKING_TIME, "Enter cooking time in ticks:");
+                }
             }
             default -> {}
         }

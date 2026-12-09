@@ -352,7 +352,8 @@ public class EngravingTableMenu extends Menu {
         // Verify the target item is still in the player's inventory before spending anything.
         boolean targetPresent = false;
         for (ItemStack invItem : viewer.getInventory().getContents()) {
-            if (invItem == session.targetStack()) { targetPresent = true; break; }
+            // getContents() returns fresh wrappers, so identity never matches.
+            if (invItem != null && invItem.isSimilar(session.targetStack())) { targetPresent = true; break; }
         }
         if (!targetPresent) {
             viewer.sendMessage(ColorFormat.format("&cThat item is no longer in your inventory."));

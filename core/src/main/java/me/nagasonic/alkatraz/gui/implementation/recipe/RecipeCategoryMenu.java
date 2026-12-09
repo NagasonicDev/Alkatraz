@@ -74,9 +74,6 @@ public class RecipeCategoryMenu extends Menu {
                 .lore(lang().get(empty ? "recipes.category_empty" : "recipes.category_lore", "count", String.valueOf(count)))
                 .lore(lang().get("recipes.click_details"))
                 .build();
-        if (empty) {
-            item.setAmount(1);
-        }
         setMenuData(item, "action", "category_" + category.getId());
         return item;
     }

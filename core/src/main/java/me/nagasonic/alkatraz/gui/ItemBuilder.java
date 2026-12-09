@@ -33,14 +33,17 @@ public class ItemBuilder {
         this.meta = item.getItemMeta();
     }
 
+    private ItemBuilder(ItemStack existing) {
+        this.item = existing.clone();
+        this.meta = item.getItemMeta();
+    }
+
     public static ItemBuilder of(Material material) {
         return new ItemBuilder(material);
     }
 
     public static ItemBuilder of(ItemStack existing) {
-        ItemBuilder b = new ItemBuilder(existing.getType());
-        b.meta = existing.getItemMeta();
-        return b;
+        return new ItemBuilder(existing);
     }
 
     /** Set display name with color formatting (& codes and hex). */

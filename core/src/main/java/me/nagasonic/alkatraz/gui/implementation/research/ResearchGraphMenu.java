@@ -140,8 +140,20 @@ public class ResearchGraphMenu extends Menu {
         if (clicked == null || clicked.getType() == Material.AIR) return true;
         int s = event.getSlot();
 
-        if (s >= 45 && s < 54) {
+        if (s >= 45 && s < 53) {
             handleScrollbarClick(s);
+            return true;
+        }
+
+        String action = getStringData(clicked, "action");
+        if ("research".equals(action)) {
+            String id = getStringData(clicked, "research_id");
+            ResearchService.getNode(id).ifPresent(node ->
+                    new ResearchEntryMenu(viewer, node, category, viewCenterX, viewCenterY).open());
+            return true;
+        }
+        if ("back_table".equals(action)) {
+            new WandTableSelectionMenu(viewer).open();
             return true;
         }
 
@@ -190,18 +202,6 @@ public class ResearchGraphMenu extends Menu {
             return true;
         }
 
-        String action = getStringData(clicked, "action");
-        if ("back_table".equals(action)) {
-            new WandTableSelectionMenu(viewer).open();
-            return true;
-        }
-        if ("research".equals(action)) {
-            String id = getStringData(clicked, "research_id");
-            ResearchService.getNode(id).ifPresent(node ->
-                    new ResearchEntryMenu(viewer, node, category, viewCenterX, viewCenterY).open());
-            return true;
-        }
-
         return true;
     }
 
@@ -223,14 +223,21 @@ public class ResearchGraphMenu extends Menu {
     }
 
     private void drawNavigationArrows() {
-        inventory.setItem(SLOT_PAN_NW, panArrow("research.pan_up_left"));
-        inventory.setItem(SLOT_PAN_N, panArrow("research.pan_up"));
-        inventory.setItem(SLOT_PAN_NE, panArrow("research.pan_up_right"));
-        inventory.setItem(SLOT_PAN_W, panArrow("research.pan_left"));
-        inventory.setItem(SLOT_PAN_E, panArrow("research.pan_right"));
-        inventory.setItem(SLOT_PAN_SW, panArrow("research.pan_down_left"));
-        inventory.setItem(SLOT_PAN_S, panArrow("research.pan_down"));
-        inventory.setItem(SLOT_PAN_SE, panArrow("research.pan_down_right"));
+        drawPanArrow(SLOT_PAN_NW, "research.pan_up_left");
+        drawPanArrow(SLOT_PAN_N, "research.pan_up");
+        drawPanArrow(SLOT_PAN_NE, "research.pan_up_right");
+        drawPanArrow(SLOT_PAN_W, "research.pan_left");
+        drawPanArrow(SLOT_PAN_E, "research.pan_right");
+        drawPanArrow(SLOT_PAN_SW, "research.pan_down_left");
+        drawPanArrow(SLOT_PAN_S, "research.pan_down");
+        drawPanArrow(SLOT_PAN_SE, "research.pan_down_right");
+    }
+
+    /** A node on an arrow slot wins: the arrow must not hide it or steal its click. */
+    private void drawPanArrow(int slot, String nameKey) {
+        ItemStack current = inventory.getItem(slot);
+        if (current != null && "research".equals(getStringData(current, "action"))) return;
+        inventory.setItem(slot, panArrow(nameKey));
     }
 
     private void drawScrollbar() {

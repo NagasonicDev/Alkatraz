@@ -23,6 +23,8 @@ public class RecipeShapeSubMenu extends Menu {
     private static final int BACK_SLOT = 40;
 
     private final RecipeEditMenu parent;
+    /** Values placed from a player stack this session, so clearing them gives the item back. */
+    private final List<String> placedThisSession = new ArrayList<>();
 
     public RecipeShapeSubMenu(Player viewer, RecipeEditMenu parent) {
         super(viewer, packTitle("recipe_shape", ColorFormat.format(Alkatraz.getLangManager().get("recipes.edit.shape"))), 45);
@@ -146,13 +148,17 @@ public class RecipeShapeSubMenu extends Menu {
             return;
         }
         String[] shape = currentShape();
-        if (shape.length == 0) shape = new String[3];
+        if (shape.length < 3) shape = java.util.Arrays.copyOf(shape, 3);
         for (int i = 0; i < 3; i++) {
             if (shape[i] == null) shape[i] = "   ";
             while (shape[i].length() < 3) shape[i] = shape[i] + " ";
         }
         char letter = letterForValue(shape, value);
         if (letter == 0) return;
+        char previous = shape[row].charAt(col);
+        if (previous != ' ' && previous != letter) {
+            returnIfPlaced(parent.session().config().getString("ingredients." + previous));
+        }
         char[] rowChars = shape[row].toCharArray();
         rowChars[col] = letter;
         shape[row] = new String(rowChars);
@@ -160,6 +166,7 @@ public class RecipeShapeSubMenu extends Menu {
         for (String s : shape) shapeList.add(s);
         parent.session().config().set("shape", shapeList);
         parent.session().config().set("ingredients." + letter, value);
+        placedThisSession.add(value);
         refresh();
     }
 
@@ -174,16 +181,21 @@ public class RecipeShapeSubMenu extends Menu {
             List<String> shapeList = new ArrayList<>();
             for (String s : shape) shapeList.add(s);
             parent.session().config().set("shape", shapeList);
+            returnIfPlaced(parent.session().config().getString("ingredients." + c));
         }
         refresh();
     }
 
-    private char charAt(int row, int col) {
-        String[] shape = currentShape();
-        if (row < shape.length && col < shape[row].length()) {
-            return shape[row].charAt(col);
-        }
-        return ' ';
+    /** Gives back a stack the player placed this session; config-only entries are not returned. */
+    private void returnIfPlaced(String value) {
+        if (value == null) return;
+        int index = placedThisSession.lastIndexOf(value);
+        if (index < 0) return;
+        placedThisSession.remove(index);
+        ItemStack returned = RecipeEditorSession.deserializeItem(value);
+        if (returned == null) return;
+        viewer.getInventory().addItem(returned).values().forEach(leftover ->
+                viewer.getWorld().dropItemNaturally(viewer.getLocation(), leftover));
     }
 
     private char letterForValue(String[] shape, String value) {

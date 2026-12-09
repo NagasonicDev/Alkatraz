@@ -129,6 +129,7 @@ public class RecipeDetailMenu extends Menu {
                     int idx = 0;
                     for (String row : recipe.getShape()) {
                         for (int c = 0; c < row.length(); c++) {
+                            if (idx >= GRID.length) break;
                             char ch = row.charAt(c);
                             if (ch != ' ' && recipe.getIngredientMap().get(ch) != null) {
                                 inventory.setItem(GRID[idx], makeIngredientItem(recipe.getIngredientMap().get(ch).toChoice()));
@@ -260,6 +261,11 @@ public class RecipeDetailMenu extends Menu {
         if (action == null) return true;
         switch (action) {
             case "unlock" -> {
+                // The menu can stay open while requirements change; re-check before unlocking.
+                if (isUnlocked(viewer) || !allRequirementsMet(viewer)) {
+                    refresh();
+                    return true;
+                }
                 UnlockManager.unlock(viewer, recipe.getKey().toString());
                 refresh();
             }

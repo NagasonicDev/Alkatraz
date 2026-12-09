@@ -38,7 +38,7 @@ public class SpellsMenu extends PagedMenu<Spell> {
     }
 
     private static List<Spell> getSortedSpells() {
-        return SpellRegistry.getAllSpellsByIdFull().values().stream()
+        return SpellRegistry.getAllSpellsByID().values().stream()
                 .sorted(Comparator.comparingInt(Spell::getLevel)
                         .thenComparing(Spell::getDisplayName))
                 .collect(Collectors.toList());

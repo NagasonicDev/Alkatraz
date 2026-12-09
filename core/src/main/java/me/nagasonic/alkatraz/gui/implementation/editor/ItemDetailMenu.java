@@ -32,10 +32,6 @@ public class ItemDetailMenu extends Menu {
     private static final int SAVE_SLOT = 39;
     private static final int FIELD_SLOT_UNBREAKABLE = 15;
     private static final int FIELD_SLOT_HIDE_ATTRIBUTES = 16;
-    private static final int[] FIELD_SLOTS = {10, 11, 12, 13, 14, 15, 16,
-            19, 20, 21, 23, 24, 25,
-            28, 29, 30, 32, 33, 34,
-            39, 40, 41, 43};
 
     final ItemDefinition definition;
     final String defKey;

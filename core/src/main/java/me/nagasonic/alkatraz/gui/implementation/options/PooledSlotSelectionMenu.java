@@ -200,7 +200,7 @@ public class PooledSlotSelectionMenu extends PagedMenu<OptionValue<?>> {
         if (clicked == null || clicked.getType() == Material.AIR) return true;
 
         String action = getStringData(clicked, "action");
-        if (action == null) return true;
+        if (action == null) return super.handleClick(event, clicked);
 
         if ("focus_slot".equals(action)) {
             int slotNum = getIntData(clicked, "slot_num");
