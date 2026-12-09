@@ -52,14 +52,17 @@ public final class ResearchService {
 
     public static void initialize() {
         reload();
-        ResearchProgressRegistry.register("alkatraz", (player, researchId) ->
-                ProfileManager.getProfile(player, MagicProfile.class).hasCompletedResearch(researchId));
+        ResearchProgressRegistry.register("alkatraz", (player, researchId) -> {
+            MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+            return profile != null && profile.hasCompletedResearch(researchId);
+        });
     }
 
     public static void reload() {
         YamlConfiguration config = ConfigManager.reloadConfig(CONFIG_NAME).get();
         Map<String, ResearchCategory> loadedCategories = loadCategories(config);
         Map<String, ResearchNode> loadedNodes = loadNodes(config);
+        validateParents(loadedNodes);
 
         try {
             validateAcyclic(loadedNodes);
@@ -97,7 +100,9 @@ public final class ResearchService {
     }
 
     public static ResearchState getState(Player player, ResearchNode node) {
+        if (player == null || node == null) return ResearchState.LOCKED;
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return ResearchState.LOCKED;
         if (profile.hasCompletedResearch(node.getId())) return ResearchState.COMPLETED;
         if (profile.hasStartedResearch(node.getId())) return ResearchState.IN_PROGRESS;
         if (meetsParents(profile, node)) return ResearchState.AVAILABLE;
@@ -108,6 +113,7 @@ public final class ResearchService {
         ResearchState state = getState(player, node);
         if (state != ResearchState.AVAILABLE) return false;
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return false;
         int cost = node.getResearchPointsCost();
         if (cost > 0 && profile.getResearchPoints() < cost) return false;
         if (cost > 0) profile.addResearchPoints(-cost);
@@ -120,6 +126,7 @@ public final class ResearchService {
         if (state != ResearchState.AVAILABLE && state != ResearchState.IN_PROGRESS) return false;
         if (!objectivesComplete(player, node)) return false;
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return false;
         profile.setResearchStarted(node.getId(), false);
         profile.setResearchCompleted(node.getId(), true);
         applyRewards(player, node);
@@ -129,7 +136,9 @@ public final class ResearchService {
     }
 
     public static boolean objectivesComplete(Player player, ResearchNode node) {
+        if (player == null || node == null) return false;
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return false;
         for (ResearchObjective objective : node.getObjectives()) {
             if (profile.getResearchObjectiveProgress(node.getId(), objective.getId()) < objective.getAmount()) {
                 return false;
@@ -139,8 +148,10 @@ public final class ResearchService {
     }
 
     public static int getObjectiveProgress(Player player, ResearchNode node, ResearchObjective objective) {
-        return ProfileManager.getProfile(player, MagicProfile.class)
-                .getResearchObjectiveProgress(node.getId(), objective.getId());
+        if (player == null || node == null || objective == null) return 0;
+        MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return 0;
+        return profile.getResearchObjectiveProgress(node.getId(), objective.getId());
     }
 
     public static void recordObjectiveEvent(Player player, String event, Map<String, Object> context) {
@@ -149,6 +160,7 @@ public final class ResearchService {
         List<ResearchNode> candidates = nodesByEvent.getOrDefault(key, List.of());
         if (candidates.isEmpty()) return;
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return;
         for (ResearchNode node : candidates) {
             ResearchState state = getState(player, node);
             if (state != ResearchState.IN_PROGRESS) continue;
@@ -281,9 +293,23 @@ public final class ResearchService {
     }
 
     public static void applyCompletedRewards(Player player) {
+        if (player == null) return;
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return;
         for (String researchId : profile.getCompletedResearchIds()) {
             getNode(researchId).ifPresent(node -> applyRewards(player, node));
+        }
+    }
+
+    private static void validateParents(Map<String, ResearchNode> loadedNodes) {
+        for (ResearchNode node : loadedNodes.values()) {
+            for (String parent : node.getParents()) {
+                if (!loadedNodes.containsKey(parent) && Alkatraz.getInstance() != null) {
+                    Alkatraz.getInstance().getLogger().warning(
+                            "Research node '" + node.getId() + "' lists missing parent '" + parent
+                                    + "'; it will stay locked until the parent node exists");
+                }
+            }
         }
     }
 

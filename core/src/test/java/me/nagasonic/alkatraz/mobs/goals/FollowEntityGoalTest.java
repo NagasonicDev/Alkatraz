@@ -5,7 +5,9 @@ import me.nagasonic.alkatraz.api.mobs.GoalFlag;
 import me.nagasonic.alkatraz.api.mobs.MobBrainContext;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.junit.jupiter.api.AfterEach;
@@ -72,6 +74,22 @@ class FollowEntityGoalTest {
 
     private void followedAt(double x, double y, double z) {
         when(followed.getLocation()).thenReturn(new Location(world, x, y, z));
+    }
+
+    /** Stubs an all-safe surface (stone at y=0, air above) for teleport searches. */
+    private void stubSafeSurface(World w) {
+        when(w.getHighestBlockYAt(anyInt(), anyInt())).thenReturn(0);
+        when(w.getBlockAt(anyInt(), anyInt(), anyInt())).thenAnswer(inv -> {
+            Block block = mock(Block.class);
+            int y = inv.getArgument(1);
+            if (y == 0) {
+                when(block.getType()).thenReturn(Material.STONE);
+            } else {
+                when(block.getType()).thenReturn(Material.AIR);
+                when(block.isPassable()).thenReturn(true);
+            }
+            return block;
+        });
     }
 
     // ── flags ──────────────────────────────────────────────────────────
@@ -181,8 +199,9 @@ class FollowEntityGoalTest {
     @Test
     void tickTeleportsWhenBeyondTeleportRange() {
         followedAt(0, 0, 100);
+        stubSafeSurface(world);
         goal.tick(ctx);
-        verify(self).teleport(eq(new Location(world, 0, 0, 98.5)));
+        verify(self).teleport(eq(new Location(world, 0.5, 1, 98.5)));
         verify(ctx).stopNavigating();
         verify(ctx, never()).moveTo(any(), anyDouble());
     }
@@ -191,11 +210,22 @@ class FollowEntityGoalTest {
     void tickTeleportsWhenCrossWorld() {
         followedAt(0, 0, 1);
         World other = mock(World.class);
+        stubSafeSurface(other);
         when(followed.getWorld()).thenReturn(other);
         when(followed.getLocation()).thenReturn(new Location(other, 0, 0, 1));
         goal.tick(ctx);
-        verify(self).teleport(new Location(other, 1, 0, 2));
+        verify(self).teleport(new Location(other, 1.5, 1, 2.5));
         verify(ctx, never()).moveTo(any(), anyDouble());
+    }
+
+    @Test
+    void tickDoesNotTeleportWhenNoSafeSurface() {
+        followedAt(0, 0, 100);
+        // No stubbed blocks: the world mock yields no safe surface, so the
+        // goal must path toward the followed entity instead of teleporting.
+        goal.tick(ctx);
+        verify(self, never()).teleport(any(Location.class));
+        verify(ctx).moveTo(eq(new Location(world, 0, 0, 100)), eq(SPEED));
     }
 
     @Test

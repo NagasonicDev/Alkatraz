@@ -54,21 +54,33 @@ public class BoosterManager {
 
     protected BoosterManager() {}
 
+    // Null means "use the default (world) scope"; any other unrecognised scope
+    // (including "player", for which no per-player multiplier exists yet) is
+    // rejected instead of silently becoming a world booster.
     private static String normalizeScope(String scope) {
         if (scope == null) return "world";
-        String s = scope.toLowerCase();
+        String s = scope.trim().toLowerCase(java.util.Locale.ROOT);
+        if (s.isEmpty()) return "world";
         if (s.equals("worlds") || s.equals("world")) return "world";
         if (s.equals("groups") || s.equals("group")) return "group";
         if (s.equals("server") || s.equals("global") || s.equals("servers") || s.equals("globals")) return "global";
-        return "world";
+        return null;
+    }
+
+    private static void warnUnsupportedScope(String scope) {
+        java.util.logging.Logger.getLogger(BoosterManager.class.getName()).warning(
+                "Unsupported booster scope '" + scope + "' rejected (supported: world, group, global/server; "
+                        + "player boosters are not implemented yet)");
     }
 
     private static String key(String scope, String target) {
-        return normalizeScope(scope) + ":" + (target == null ? "" : target);
+        String sc = normalizeScope(scope);
+        return (sc == null ? "invalid:" + scope : sc) + ":" + (target == null ? "" : target);
     }
 
     private static double currentMultiplier(String scope, String target) {
         String sc = normalizeScope(scope);
+        if (sc == null) return 1.0;
         if (sc.equals("world")) return ProgressionMultiplierService.getWorldMultiplier(target);
         if (sc.equals("group")) return ProgressionMultiplierService.getGroupMultiplier(target);
         return ProgressionMultiplierService.getGlobalMultiplier();
@@ -87,6 +99,10 @@ public class BoosterManager {
     public static boolean start(String scope, String target, double multiplier, long durationMillis) {
         if (!Double.isFinite(multiplier) || multiplier <= 0) return false;
         String sc = normalizeScope(scope);
+        if (sc == null) {
+            warnUnsupportedScope(scope);
+            return false;
+        }
         boolean global = sc.equals("global") || sc.equals("server");
         // Global/server boosters have no meaningful per-target key: use an empty target.
         String tgt = global ? "" : (target == null ? "" : target.trim());
@@ -112,6 +128,7 @@ public class BoosterManager {
 
     public static boolean stop(String scope, String target) {
         String sc = normalizeScope(scope);
+        if (sc == null) return false;
         boolean global = sc.equals("global") || sc.equals("server");
         String tgt = global ? "" : (target == null ? "" : target.trim());
         if (!global && tgt.isBlank()) return false;
@@ -147,6 +164,7 @@ public class BoosterManager {
     public static List<Booster> list(String scope) {
         if (scope == null || scope.isBlank()) return list();
         String s = scope.toLowerCase();
+        if (s.equals("player") || s.equals("players")) return List.of();
         if (s.equals("world") || s.equals("worlds") || s.equals("group") || s.equals("groups")
                 || s.equals("global") || s.equals("server") || s.equals("servers")) {
             String sc = normalizeScope(scope);
@@ -208,6 +226,14 @@ public class BoosterManager {
         processExpired();
         BoosterScheduler.reload();
         for (Booster b : new ArrayList<>(ACTIVE.values())) {
+            // The multiplier service has just been reloaded from config, so refresh
+            // the restore value from it before re-applying the booster; otherwise
+            // expiry would restore the pre-reload config value. Skip when the
+            // current value still equals the booster value (service not reloaded).
+            double current = currentMultiplier(b.scope(), b.target());
+            if (Double.compare(current, b.multiplier()) != 0) {
+                PREVIOUS.put(key(b.scope(), b.target()), current);
+            }
             applyMultiplier(b.scope(), b.target(), b.multiplier());
         }
     }
@@ -241,12 +267,26 @@ public class BoosterManager {
         if (file == null) return;
         YamlConfiguration config = new YamlConfiguration();
         saveActive(config);
+        File parent = file.getParentFile();
+        File temp = parent == null
+                ? new File(file.getName() + ".tmp")
+                : new File(parent, file.getName() + ".tmp");
         try {
-            file.getParentFile().mkdirs();
-            config.save(file);
+            if (parent != null) parent.mkdirs();
+            config.save(temp);
+            try {
+                java.nio.file.Files.move(temp.toPath(), file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (Exception moveEx) {
+                java.nio.file.Files.move(temp.toPath(), file.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (IOException e) {
             java.util.logging.Logger.getLogger(BoosterManager.class.getName())
                     .severe("Failed to save active boosters to " + file + ": " + e);
+        } finally {
+            if (temp.exists()) temp.delete();
         }
     }
 

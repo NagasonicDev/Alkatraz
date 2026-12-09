@@ -44,7 +44,8 @@ public final class SummonSpawnLocation {
         return closestSurface(forward);
     }
 
-    private static Location closestSurface(Location center) {
+    /** Nearest safe surface position at or around {@code center}, or {@code null} if none is safe. */
+    public static Location closestSurface(Location center) {
         World world = center.getWorld();
         if (world == null) return null;
         int centerX = center.getBlockX();
@@ -62,6 +63,7 @@ public final class SummonSpawnLocation {
                     Block floor = world.getBlockAt(x, y, z);
                     Block feet = world.getBlockAt(x, y + 1, z);
                     Block head = world.getBlockAt(x, y + 2, z);
+                    if (floor == null || feet == null || head == null) continue;
                     if (!isSafeFloor(floor.getType()) || !passable(feet) || !passable(head)) continue;
 
                     double px = x + 0.5;

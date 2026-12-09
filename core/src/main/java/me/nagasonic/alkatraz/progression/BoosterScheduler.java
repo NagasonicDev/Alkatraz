@@ -161,13 +161,34 @@ public class BoosterScheduler {
         }
     }
 
+    // The single BoosterManager target key for a schedule/active boost: the
+    // explicit scope_key wins, then target, then the booster id. Storage,
+    // overlap checks, stop and expiry must all use this, never the raw fields.
+    private static String effectiveScope(BoosterManager.Scope scope) {
+        if (scope == BoosterManager.Scope.GLOBAL || scope == BoosterManager.Scope.SERVER) return "global";
+        return scopeToken(scope);
+    }
+
+    private static String effectiveKey(Schedule schedule) {
+        if (!schedule.scopeKey().isBlank()) return schedule.scopeKey();
+        if (!schedule.target().isBlank()) return schedule.target();
+        return schedule.boosterId();
+    }
+
+    private static String effectiveKey(ActiveScheduledBoost boost) {
+        if (!boost.scopeKey().isBlank()) return boost.scopeKey();
+        return boost.target();
+    }
+
+    private static boolean sameEffective(ActiveScheduledBoost boost, Schedule schedule) {
+        return effectiveScope(boost.scope()).equals(effectiveScope(schedule.scope()))
+                && effectiveKey(boost).equals(effectiveKey(schedule));
+    }
+
     private static void fireIfAllowed(Schedule schedule, long nowMillis) {
         List<ActiveScheduledBoost> overlapping = new ArrayList<>();
         for (ActiveScheduledBoost b : ACTIVE.values()) {
-            if (b.scope() == schedule.scope()
-                    && b.scopeKey().equals(schedule.scopeKey())
-                    && b.target().equals(schedule.target())
-                    && !b.isExpired(nowMillis)) {
+            if (sameEffective(b, schedule) && !b.isExpired(nowMillis)) {
                 overlapping.add(b);
             }
         }
@@ -183,7 +204,7 @@ public class BoosterScheduler {
                     for (ActiveScheduledBoost b : overlapping) {
                         if (b.multiplier() < schedule.multiplier()) {
                             ACTIVE.remove(b.scheduleId());
-                            BoosterManager.stop(scopeToken(b.scope()), b.scopeKey().isBlank() ? b.target() : b.scopeKey());
+                            BoosterManager.stop(scopeToken(b.scope()), effectiveKey(b));
                         }
                     }
                 }
@@ -191,7 +212,7 @@ public class BoosterScheduler {
             case REPLACE, REFRESH -> {
                 for (ActiveScheduledBoost b : overlapping) {
                     ACTIVE.remove(b.scheduleId());
-                    BoosterManager.stop(scopeToken(b.scope()), b.scopeKey().isBlank() ? b.target() : b.scopeKey());
+                    BoosterManager.stop(scopeToken(b.scope()), effectiveKey(b));
                 }
             }
             case STACK -> { }
@@ -200,12 +221,12 @@ public class BoosterScheduler {
         if (!fire) return;
 
         long duration = schedule.durationMillis();
-        String targetKey = schedule.scopeKey().isBlank() ? (schedule.target().isBlank() ? schedule.boosterId() : schedule.target()) : schedule.scopeKey();
+        String targetKey = effectiveKey(schedule);
         boolean ok = BoosterManager.start(scopeToken(schedule.scope()), targetKey, schedule.multiplier(), duration);
         if (ok) {
             ACTIVE.put(schedule.id(), new ActiveScheduledBoost(
                     schedule.id(), schedule.scope(),
-                    schedule.scopeKey().isBlank() ? schedule.target() : schedule.scopeKey(),
+                    targetKey,
                     schedule.target(), schedule.multiplier(), nowMillis, nowMillis + duration));
             schedule.setLastRunAtMillis(nowMillis);
             if (announceFlag(schedule.boosterId(), "announce")) {
@@ -239,10 +260,11 @@ public class BoosterScheduler {
             ActiveScheduledBoost b = ACTIVE.remove(id);
             if (b == null) continue;
             boolean others = ACTIVE.values().stream().anyMatch(x ->
-                    x.scope() == b.scope() && x.scopeKey().equals(b.scopeKey()) && x.target().equals(b.target())
+                    effectiveScope(x.scope()).equals(effectiveScope(b.scope()))
+                            && effectiveKey(x).equals(effectiveKey(b))
                             && !x.isExpired(nowMillis));
             if (!others) {
-                BoosterManager.stop(scopeToken(b.scope()), b.scopeKey().isBlank() ? b.target() : b.scopeKey());
+                BoosterManager.stop(scopeToken(b.scope()), effectiveKey(b));
                 Schedule schedule = SCHEDULES.get(id);
                 if (schedule != null && announceFlag(schedule.boosterId(), "announce")) {
                     BoosterAnnouncer.announceStop(Bukkit.getOnlinePlayers(), schedule.boosterId(),

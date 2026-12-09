@@ -276,4 +276,33 @@ class MobMemoryStoreTest {
         MobMemoryStore restored = MobMemoryStore.readFrom(null, 0, uuid -> null, name -> null);
         assertTrue(restored.liveValues(0).isEmpty());
     }
+
+    @Test
+    void writeToSkipsUnsupportedValuesWithoutCreatingSlot() {
+        NBTCompound nbt = mock(NBTCompound.class);
+        when(nbt.getKeys()).thenReturn(Set.of());
+        MobMemoryStore store = MobMemoryStore.empty();
+        store.set(new MemoryKey<Object>("unsupported"), new Object());
+        store.set(new MemoryKey<Object>("empty_list"), java.util.List.of());
+        store.set(new MemoryKey<Object>("nowhere"), new Location(null, 0, 0, 0));
+
+        store.writeTo(nbt, 0);
+
+        verify(nbt, never()).getOrCreateCompound(anyString());
+        verify(nbt).removeKey("unsupported");
+        verify(nbt).removeKey("empty_list");
+        verify(nbt).removeKey("nowhere");
+    }
+
+    @Test
+    void readFromSlotWithoutTypeIsEmptyNotCrash() {
+        NBTCompound nbt = mock(NBTCompound.class);
+        NBTCompound slot = mock(NBTCompound.class);
+        when(nbt.getKeys()).thenReturn(Set.of("broken"));
+        when(nbt.getCompound("broken")).thenReturn(slot);
+        when(slot.getString("type")).thenReturn(null);
+
+        MobMemoryStore restored = MobMemoryStore.readFrom(nbt, 0, uuid -> null, name -> null);
+        assertTrue(restored.liveValues(0).isEmpty());
+    }
 }

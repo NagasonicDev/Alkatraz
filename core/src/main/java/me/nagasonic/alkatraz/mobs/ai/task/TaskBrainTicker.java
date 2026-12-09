@@ -169,7 +169,12 @@ public final class TaskBrainTicker implements Listener {
             try {
                 engine.tick(currentTick);
             } catch (Exception e) {
-                Alkatraz.getInstance().getLogger().severe("Task brain tick failed for " + entity.getType() + " " + entity.getUniqueId() + ": " + e);
+                // Detach after the first failure so a broken brain logs once per
+                // second forever no longer; the mob keeps its last applied goals.
+                synchronized (lock) {
+                    attached.remove(entity.getUniqueId(), engine);
+                }
+                Alkatraz.getInstance().getLogger().severe("Task brain tick failed for " + entity.getType() + " " + entity.getUniqueId() + "; engine detached, mob keeps last goals: " + e);
             }
         }
         currentTick += TICK_INTERVAL;

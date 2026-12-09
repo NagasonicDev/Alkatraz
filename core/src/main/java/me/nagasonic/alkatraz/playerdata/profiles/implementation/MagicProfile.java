@@ -754,11 +754,23 @@ public class MagicProfile extends Profile {
     }
 
     public void setCooldown(Spell spell, Long cooldown) {
-        String id = spell.getId() + "_cooldown";
+        if (spell == null) return;
+        setCooldown(spell.getId(), cooldown);
+    }
+
+    /** String-id form of {@link #setCooldown(Spell, Long)}; {@code null} clears the cooldown. */
+    public void setCooldown(String spellId, Long cooldown) {
+        if (spellId == null) return;
+        String id = spellId + "_cooldown";
+        if (cooldown == null) {
+            longs.remove(id);
+            allStatNames.remove(id);
+            return;
+        }
         if (!longs.containsKey(id)) {
-            longStat(id, cooldown);
-        }else{
-            setLong(id, cooldown);
+            longStat(id, cooldown.longValue());
+        } else {
+            setLong(id, cooldown.longValue());
         }
     }
 
@@ -787,7 +799,14 @@ public class MagicProfile extends Profile {
      * Sets the mastery level for a spell (matches old PlayerData.setSpellMastery())
      */
     public void setSpellMastery(Spell spell, int mastery) {
-        String key = "mastery_" + spell.getId();
+        if (spell == null) return;
+        setSpellMastery(spell.getId(), mastery);
+    }
+
+    /** String-id form of {@link #setSpellMastery(Spell, int)}; creates the stat lazily. */
+    public void setSpellMastery(String spellId, int mastery) {
+        if (spellId == null) return;
+        String key = "mastery_" + spellId;
         // Dynamically create the stat if it doesn't exist
         if (!isInt(key)) {
             intStat(key, mastery);

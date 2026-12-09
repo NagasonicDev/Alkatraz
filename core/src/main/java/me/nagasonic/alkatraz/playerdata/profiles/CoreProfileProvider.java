@@ -113,7 +113,7 @@ public class CoreProfileProvider implements ProfileProvider, StatsProvider {
         }
         @Override public void setSpellMastery(String spellId, int mastery) {
             if (spellId == null) return;
-            delegate.setInt("mastery_" + spellId, mastery);
+            delegate.setSpellMastery(spellId, mastery);
         }
 
         @Override public Long getCooldown(String spellId) {
@@ -123,12 +123,7 @@ public class CoreProfileProvider implements ProfileProvider, StatsProvider {
         }
         @Override public void setCooldown(String spellId, Long cooldown) {
             if (spellId == null) return;
-            String id = spellId + "_cooldown";
-            if (!delegate.isLong(id)) {
-                delegate.longStat(id, cooldown);
-            } else {
-                delegate.setLong(id, cooldown);
-            }
+            delegate.setCooldown(spellId, cooldown);
         }
     }
 }

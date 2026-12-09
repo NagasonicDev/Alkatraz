@@ -99,11 +99,21 @@ public final class TaskBrainFactory {
         if (rawType == null) throw new IllegalStateException("a sensor is missing a type");
         String type = String.valueOf(rawType);
         return switch (type) {
-            case "nearest_living" -> new Sensor.NearestLivingEntities(intValue(sensorMap, "radius", 16));
-            case "nearest_players" -> new Sensor.NearestPlayers(intValue(sensorMap, "radius", 16));
+            case "nearest_living" -> new Sensor.NearestLivingEntities(clampedRadius(sensorMap, type));
+            case "nearest_players" -> new Sensor.NearestPlayers(clampedRadius(sensorMap, type));
             case "hurt_by" -> new Sensor.HurtBy();
             default -> throw new IllegalStateException("unknown sensor type: " + type);
         };
+    }
+
+    private static int clampedRadius(Map<?, ?> sensorMap, String type) {
+        int radius = intValue(sensorMap, "radius", 16);
+        int clamped = Math.max(1, Math.min(64, radius));
+        if (clamped != radius) {
+            java.util.logging.Logger.getLogger(TaskBrainFactory.class.getName()).warning(
+                    "Sensor '" + type + "' radius " + radius + " clamped to " + clamped + " (allowed 1..64)");
+        }
+        return clamped;
     }
 
     private static TimeOfDayPredicate scheduleOf(String value) {

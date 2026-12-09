@@ -58,6 +58,7 @@ public final class ResearchPointService {
                 * getResearchPointMultiplier(resolvedWorld, group));
         if (adjusted == 0) return;
         MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
+        if (profile == null) return;
         profile.addResearchPoints(adjusted);
     }
 

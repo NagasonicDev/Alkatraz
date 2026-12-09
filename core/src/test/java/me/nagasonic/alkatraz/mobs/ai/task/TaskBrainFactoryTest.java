@@ -60,6 +60,17 @@ class TaskBrainFactoryTest {
     }
 
     @Test
+    void sensorRadiusIsClampedToOneToSixtyFour() {
+        YamlConfiguration yaml = fixture();
+        yaml.set("tasks.core-sensors", java.util.List.of(
+                java.util.Map.of("type", "nearest_living", "radius", 999),
+                java.util.Map.of("type", "nearest_players", "radius", 0)));
+        TaskBrainFactory.Result result = TaskBrainFactory.load(yaml.getConfigurationSection("tasks"));
+        assertEquals(64, ((Sensor.NearestLivingEntities) result.brain().coreSensors().get(0)).radius());
+        assertEquals(1, ((Sensor.NearestPlayers) result.brain().coreSensors().get(1)).radius());
+    }
+
+    @Test
     void unknownSensorTypeFailsLoudly() {
         YamlConfiguration yaml = fixture();
         yaml.set("tasks.core-sensors", java.util.List.of(java.util.Map.of("type", "mind_reader")));

@@ -125,51 +125,53 @@ public class StatUtils {
             profile.setSpellMastery(spell, current + mastery);
         }
         if (p.isOnline()){
-            Map<Spell, BossBar> masteryBars = profile.getMasteryBars();
-            Map<Spell, Integer> taskIds = profile.getMasteryBarTaskIds();
-            if (masteryBars.containsKey(spell)){
-                BossBar bar = masteryBars.get(spell);
-                bar.removePlayer(p.getPlayer());
-                bar.setTitle(format(spell.getDisplayName() + " Mastery: " + profile.getSpellMastery(spell) + "/" + spell.getMaxMastery()));
-                if ((double) profile.getSpellMastery(spell) / spell.getMaxMastery() > 1){
-                    bar.setProgress(1);
-                }else if ((double) profile.getSpellMastery(spell) / spell.getMaxMastery() < 0){
-                    bar.setProgress(0);
-                }else {bar.setProgress((double) profile.getSpellMastery(spell) / spell.getMaxMastery()); }
-                bar.addPlayer(p.getPlayer());
-                masteryBars.replace(spell, bar);
-                profile.setMasteryBars(masteryBars);
-                int prevTask = taskIds.getOrDefault(spell, -1);
-                if (prevTask != -1) {
-                    Bukkit.getScheduler().cancelTask(prevTask);
-                }
-                int taskId = Bukkit.getScheduler().scheduleSyncDelayedTask(Alkatraz.getInstance(), () -> {
-                    if (p.isOnline()) {
-                        bar.removePlayer(p.getPlayer());
-                    }
-                }, 100L);
-                taskIds.put(spell, taskId);
-                profile.setMasteryBarTaskIds(taskIds);
-            }else{
-                BossBar bar = Bukkit.createBossBar(format(spell.getDisplayName() + ": " + profile.getSpellMastery(spell) + "/" + spell.getMaxMastery()), spell.getMasteryBarColor(), BarStyle.SOLID);
-                if ((double) profile.getSpellMastery(spell) / spell.getMaxMastery() > 1){
-                    bar.setProgress(1);
-                }else if ((double) profile.getSpellMastery(spell) / spell.getMaxMastery() < 0){
-                    bar.setProgress(0);
-                }else {bar.setProgress((double) profile.getSpellMastery(spell) / spell.getMaxMastery()); }
-                bar.addPlayer(p.getPlayer());
-                masteryBars.put(spell, bar);
-                profile.setMasteryBars(masteryBars);
-                int taskId = Bukkit.getScheduler().scheduleSyncDelayedTask(Alkatraz.getInstance(), () -> {
-                    if (p.isOnline()) {
-                        bar.removePlayer(p.getPlayer());
-                    }
-                }, 100L);
-                taskIds.put(spell, taskId);
-                profile.setMasteryBarTaskIds(taskIds);
-            }
+            showMasteryBar(p, spell, profile);
         }
         UnlockManager.refresh(p);
+    }
+
+    private static void showMasteryBar(Player p, Spell spell, MagicProfile profile) {
+        if (!Bukkit.isPrimaryThread()) {
+            if (Alkatraz.getInstance() != null) {
+                Bukkit.getScheduler().runTask(Alkatraz.getInstance(), () -> showMasteryBar(p, spell, profile));
+            }
+            return;
+        }
+        String titleKey = "progression.spell_mastery_bar";
+        String title = Alkatraz.getLangManager() != null
+                ? Alkatraz.getLangManager().get(titleKey, "spell", spell.getDisplayName(),
+                        "current", String.valueOf(profile.getSpellMastery(spell)),
+                        "max", String.valueOf(spell.getMaxMastery()))
+                : titleKey;
+        if (title.equals(titleKey)) {
+            title = format(spell.getDisplayName() + " Mastery: " + profile.getSpellMastery(spell) + "/" + spell.getMaxMastery());
+        }
+        Map<Spell, BossBar> masteryBars = profile.getMasteryBars();
+        Map<Spell, Integer> taskIds = profile.getMasteryBarTaskIds();
+        BossBar bar = masteryBars.get(spell);
+        if (bar != null) {
+            bar.removePlayer(p.getPlayer());
+            bar.setTitle(title);
+        } else {
+            bar = Bukkit.createBossBar(title, spell.getMasteryBarColor(), BarStyle.SOLID);
+            masteryBars.put(spell, bar);
+        }
+        double progress = (double) profile.getSpellMastery(spell) / spell.getMaxMastery();
+        bar.setProgress(Math.max(0, Math.min(1, progress)));
+        bar.addPlayer(p.getPlayer());
+        profile.setMasteryBars(masteryBars);
+        int prevTask = taskIds.getOrDefault(spell, -1);
+        if (prevTask != -1) {
+            Bukkit.getScheduler().cancelTask(prevTask);
+        }
+        final BossBar shownBar = bar;
+        int taskId = Bukkit.getScheduler().scheduleSyncDelayedTask(Alkatraz.getInstance(), () -> {
+            if (p.isOnline()) {
+                shownBar.removePlayer(p.getPlayer());
+            }
+        }, 100L);
+        taskIds.put(spell, taskId);
+        profile.setMasteryBarTaskIds(taskIds);
     }
 
     public static int getStatPointsMastery(int circle){

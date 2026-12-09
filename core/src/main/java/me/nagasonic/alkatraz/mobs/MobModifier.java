@@ -52,7 +52,8 @@ public class MobModifier implements Listener {
     private static final double SPAWN_SCAN_RADIUS = 50;
 
     /** Cache parsed configs so we only hit disk once per entity type per session. */
-    private static final Map<EntityType, MobProfile> PROFILE_CACHE = new HashMap<>();
+    private static final Map<EntityType, MobProfile> PROFILE_CACHE =
+            Collections.synchronizedMap(new HashMap<>());
 
     /** Drops cached profiles so edited mob YAML takes effect on /alkatraz reload. */
     public static void clearProfiles() {
@@ -118,14 +119,7 @@ public class MobModifier implements Listener {
         }
 
         YamlConfiguration cfg = configOpt.get();
-        MobProfile profile = new MobProfile();
-
-        for (Element element : Element.values()) {
-            String key = elementKey(element);
-            profile.affinities.put(element,  cfg.getDouble(key + "_affinity",   0.0));
-            profile.resistances.put(element, cfg.getDouble(key + "_resistance", 0.0));
-        }
-        profile.spellIds = cfg.getStringList("spells");
+        MobProfile profile = new MobProfile(cfg);
 
         PROFILE_CACHE.put(type, profile);
         return profile;
@@ -150,11 +144,11 @@ public class MobModifier implements Listener {
             for (Element element : Element.values()) {
                 String key = elementKey(element);
                 nbt.setDouble(key + "_affinity",
-                        profile.affinities.getOrDefault(element, 0.0) * scaleFactor);
+                        profile.getAffinity(element) * scaleFactor);
                 nbt.setDouble(key + "_resistance",
-                        profile.resistances.getOrDefault(element, 0.0) * scaleFactor);
+                        profile.getResistance(element) * scaleFactor);
             }
-            nbt.setString("mob_spells", String.join(",", profile.spellIds));
+            nbt.setString("mob_spells", String.join(",", profile.getSpellIds()));
         });
     }
 
@@ -228,15 +222,5 @@ public class MobModifier implements Listener {
 
     private static String elementKey(Element element) {
         return (element == Element.NONE) ? "magic" : element.name().toLowerCase();
-    }
-
-    // -------------------------------------------------------------------------
-    // Profile cache entry
-    // -------------------------------------------------------------------------
-
-    private static class MobProfile {
-        final Map<Element, Double> affinities  = new HashMap<>();
-        final Map<Element, Double> resistances = new HashMap<>();
-        List<String> spellIds = new ArrayList<>();
     }
 }

@@ -54,6 +54,10 @@ public class SpellHotbarManager {
     public static final int SPELL_SLOT_COUNT = 8;
 
     private static final Map<UUID, Long> persistedSnapshotGeneration = new ConcurrentHashMap<>();
+    // Serializes the async writer's generation-check + atomic move against
+    // main-thread snapshot deletes, so a late writer cannot move a stale
+    // backup over (or mistake) a newer one.
+    private static final Object snapshotFileLock = new Object();
     private static final AtomicLong snapshotCounter = new AtomicLong();
     private static final Map<UUID, ItemStack[]> savedInventories = new ConcurrentHashMap<>();
     private static final Map<UUID, ItemStack> savedOffhand = new ConcurrentHashMap<>();
@@ -345,31 +349,47 @@ public class SpellHotbarManager {
         Bukkit.getScheduler().runTaskAsynchronously(Alkatraz.getInstance(), () -> {
             Long currentGeneration = persistedSnapshotGeneration.get(uuid);
             if (currentGeneration == null || currentGeneration.longValue() != generation) return;
-            if (!hotbarActive.containsKey(uuid)) {
-                deletePersistedSnapshot(uuid);
-                return;
-            }
+            if (!hotbarActive.containsKey(uuid)) return;
+            // Write to a per-generation temp file and atomically move it over the
+            // backup only if this generation is still current. Never delete the
+            // backup afterwards based on a stale generation: by then the file on
+            // disk may already be a newer entry's backup.
+            File temp = new File(file.getParentFile(), file.getName() + ".tmp-" + generation);
             try {
                 if (file.getParentFile() != null) {
                     file.getParentFile().mkdirs();
                 }
-                NBT.writeFile(file, compound);
+                NBT.writeFile(temp, compound);
+                synchronized (snapshotFileLock) {
+                    Long latestGeneration = persistedSnapshotGeneration.get(uuid);
+                    if (latestGeneration == null || latestGeneration.longValue() != generation
+                            || !hotbarActive.containsKey(uuid)) {
+                        return;
+                    }
+                    try {
+                        java.nio.file.Files.move(temp.toPath(), file.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                    } catch (Exception moveEx) {
+                        java.nio.file.Files.move(temp.toPath(), file.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
             } catch (Exception e) {
                 Alkatraz.getInstance().getLogger().severe("Failed to persist hotbar inventory snapshot for " + uuid
                         + " (" + e.getClass().getSimpleName() + ": " + e.getMessage() + ")");
-            }
-            currentGeneration = persistedSnapshotGeneration.get(uuid);
-            if (currentGeneration == null || currentGeneration.longValue() != generation
-                    || !hotbarActive.containsKey(uuid)) {
-                deletePersistedSnapshot(uuid);
+            } finally {
+                if (temp.exists()) temp.delete();
             }
         });
     }
 
     private static void deletePersistedSnapshot(UUID uuid) {
-        File file = snapshotFile(uuid);
-        if (file.exists()) {
-            file.delete();
+        synchronized (snapshotFileLock) {
+            File file = snapshotFile(uuid);
+            if (file.exists()) {
+                file.delete();
+            }
         }
     }
 

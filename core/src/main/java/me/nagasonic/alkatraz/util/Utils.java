@@ -176,20 +176,6 @@ public class Utils {
         return ChatColor.translateAlternateColorCodes('&', matcher.appendTail(buffer).toString());
     }
 
-    public static <T> Map<Integer, List<T>> paginate(int pageSize, List<T> allEntries) {
-        Map<Integer, List<T>> pages = new HashMap<>();
-
-        int maxPages = (int) Math.ceil((double) allEntries.size() / (double) pageSize);
-        for (int pageNumber = 0; pageNumber < maxPages; pageNumber++) {
-            pages.put(pageNumber, allEntries.subList( // sublist from start of page to start of next page
-                    Math.min(pageNumber * pageSize, allEntries.size()),
-                    Math.min((pageNumber + 1) * pageSize, allEntries.size())
-            ));
-        }
-
-        return pages;
-    }
-
     public static void sendActionBar(Player whomst, String message){
         if (StringUtils.isEmpty(message)) return;
         String chat = chat(message);

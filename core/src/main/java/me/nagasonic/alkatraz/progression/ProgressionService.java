@@ -130,7 +130,9 @@ public final class ProgressionService {
     }
 
     public static boolean canAdvance(Player player) {
+        if (player == null) return false;
         MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
+        if (profile == null) return false;
         int target = profile.getCircleLevel() + 1;
         return canAdvance(player, target);
     }
@@ -141,7 +143,7 @@ public final class ProgressionService {
         if (definition == null) return false;
 
         MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
-        if (profile.getCircleLevel() >= targetCircle) return false;
+        if (profile == null || profile.getCircleLevel() >= targetCircle) return false;
 
         RequirementContext context = new RequirementContext(player, profile, targetCircle);
         for (ProgressionRequirement requirement : definition.getRequirements()) {
@@ -153,7 +155,9 @@ public final class ProgressionService {
     }
 
     public static boolean advance(Player player) {
+        if (player == null) return false;
         MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
+        if (profile == null) return false;
         int target = profile.getCircleLevel() + 1;
         if (!canAdvance(player, target)) {
             Alkatraz.logHigh("Circle advance failed for " + player.getName() + " to circle " + target);
@@ -174,8 +178,10 @@ public final class ProgressionService {
     }
 
     public static void advanceWhileEligible(Player player) {
+        if (player == null) return;
         while (advance(player)) {
-            if (ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class).getCircleLevel() >= 9) {
+            MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
+            if (profile == null || profile.getCircleLevel() >= 9) {
                 return;
             }
         }
@@ -191,8 +197,10 @@ public final class ProgressionService {
         ProgressionRequirementRegistry.register("arcane_knowledge", ArcaneKnowledgeRequirement::fromConfig);
         ProgressionRequirementRegistry.register("research", ResearchRequirement::fromConfig);
         ProgressionRequirementRegistry.register("spell_mastery", SpellMasteryRequirement::fromConfig);
-        ResearchProgressRegistry.register("alkatraz", (player, researchId) ->
-                ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class).hasResearch(researchId));
+        ResearchProgressRegistry.register("alkatraz", (player, researchId) -> {
+            MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
+            return profile != null && profile.hasResearch(researchId);
+        });
     }
 
     private static void loadArcaneKnowledge(ConfigurationSection section) {
@@ -279,12 +287,24 @@ public final class ProgressionService {
 
     private static void showArcaneKnowledgeBar(OfflinePlayer player, MagicProfile profile) {
         if (!player.isOnline()) return;
+        if (!Bukkit.isPrimaryThread()) {
+            if (Alkatraz.getInstance() != null) {
+                Bukkit.getScheduler().runTask(Alkatraz.getInstance(), () -> showArcaneKnowledgeBar(player, profile));
+            }
+            return;
+        }
 
         BossBar bar = profile.getArcaneKnowledgeBar();
         String max = profile.getCircleLevel() < 9
                 ? String.valueOf(nextArcaneKnowledgeRequirement(profile.getCircleLevel() + 1))
                 : "MAX";
-        String title = ColorFormat.format("&bArcane Knowledge: " + profile.getArcaneKnowledge() + "/" + max);
+        String titleKey = "progression.arcane_knowledge_bar";
+        String title = lang() != null
+                ? lang().get(titleKey, "current", String.valueOf(profile.getArcaneKnowledge()), "max", max)
+                : titleKey;
+        if (title.equals(titleKey)) {
+            title = ColorFormat.format("&bArcane Knowledge: " + profile.getArcaneKnowledge() + "/" + max);
+        }
         double progress = profile.getCircleLevel() < 9
                 ? profile.getArcaneKnowledge() / Math.max(1, nextArcaneKnowledgeRequirement(profile.getCircleLevel() + 1))
                 : 1;

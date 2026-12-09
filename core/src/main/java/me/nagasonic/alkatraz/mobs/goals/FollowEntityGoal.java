@@ -4,6 +4,7 @@ import de.tr7zw.changeme.nbtapi.NBT;
 import me.nagasonic.alkatraz.api.mobs.Goal;
 import me.nagasonic.alkatraz.api.mobs.GoalFlag;
 import me.nagasonic.alkatraz.api.mobs.MobBrainContext;
+import me.nagasonic.alkatraz.util.SummonSpawnLocation;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -82,11 +83,17 @@ public class FollowEntityGoal implements Goal {
             ctx.setTarget(null);
         }
         if (shouldTeleport(ctx, followed)) {
-            ctx.self().teleport(teleportTarget(ctx, followed));
-            ctx.stopNavigating();
-            return;
+            Location safe = teleportTarget(ctx, followed);
+            if (safe != null) {
+                ctx.self().teleport(safe);
+                ctx.stopNavigating();
+                return;
+            }
+            // No safe surface near the followed entity: do not teleport into a
+            // wall or hazard; fall through and path toward them instead.
+            if (!sameWorld(ctx, followed)) return;
         }
-        if (isFar(ctx, followed)) {
+        if (isFar(ctx, followed) && sameWorld(ctx, followed)) {
             ctx.moveTo(followed.getLocation(), config.speed());
         }
     }
@@ -107,16 +114,22 @@ public class FollowEntityGoal implements Goal {
         return Objects.equals(ctx.self().getWorld(), followed.getWorld());
     }
 
+    @Nullable
     private static Location teleportTarget(MobBrainContext ctx, LivingEntity followed) {
         Location base = followed.getLocation();
+        Location desired;
         if (sameWorld(ctx, followed)) {
             Vector v = ctx.self().getLocation().toVector().subtract(base.toVector());
             if (v.lengthSquared() > 0) {
                 v.normalize().multiply(TELEPORT_OFFSET);
-                return base.clone().add(v.getX(), 0, v.getZ());
+                desired = base.clone().add(v.getX(), 0, v.getZ());
+            } else {
+                desired = base.clone().add(CROSS_WORLD_OFFSET_X, 0, CROSS_WORLD_OFFSET_Z);
             }
+        } else {
+            desired = base.clone().add(CROSS_WORLD_OFFSET_X, 0, CROSS_WORLD_OFFSET_Z);
         }
-        return base.clone().add(CROSS_WORLD_OFFSET_X, 0, CROSS_WORLD_OFFSET_Z);
+        return SummonSpawnLocation.closestSurface(desired);
     }
 
     private LivingEntity resolveFollowed(MobBrainContext ctx) {

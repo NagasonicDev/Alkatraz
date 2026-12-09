@@ -20,11 +20,12 @@ import java.util.HashSet;
 import java.util.Optional;
 
 /**
- * Core {@link MagicAiService}: extends {@link MagicBrainServiceImpl} and routes
- * task-brain mobs through the {@link TaskBrainTicker} so activities (not the
- * flat brain) are applied.
+ * Core {@link MagicAiService}: routes task-brain mobs through the
+ * {@link TaskBrainTicker} so activities (not the flat brain) are applied.
+ * (Folds in the former flat-brain base implementation, which was fully
+ * overridden here and never instantiated.)
  */
-public final class MagicAiServiceImpl extends MagicBrainServiceImpl implements MagicAiService {
+public final class MagicAiServiceImpl implements MagicAiService {
 
     private static void ensureMainThread(Runnable task) {
         if (Bukkit.isPrimaryThread()) task.run();
@@ -217,6 +218,12 @@ public final class MagicAiServiceImpl extends MagicBrainServiceImpl implements M
         if (instance == null) return false;
         instance.setBaseValue(value);
         return true;
+    }
+
+    @Override
+    public @Nullable String getBrain(LivingEntity entity) {
+        if (entity == null) return null;
+        return resolveBrainId(entity);
     }
 
     @Override

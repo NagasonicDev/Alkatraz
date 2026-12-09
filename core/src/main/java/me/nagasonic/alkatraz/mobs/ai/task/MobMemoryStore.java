@@ -104,6 +104,12 @@ public final class MobMemoryStore {
         for (Map.Entry<MemoryKey<?>, TimedValue> entry : values.entrySet()) {
             TimedValue timed = entry.getValue();
             if (timed.isExpired(nowTick)) continue;
+            // Only create the slot once the value is known serializable, otherwise
+            // a slot with no type survives and crashes the next read.
+            if (!isSerializable(timed.value())) {
+                nbt.removeKey(entry.getKey().id());
+                continue;
+            }
             NBTCompound slot = nbt.getOrCreateCompound(entry.getKey().id());
             // Persist the remaining lifetime, not the absolute tick: the tick clock
             // restarts at 0 on server restart, so an absolute expiry would be
@@ -112,6 +118,16 @@ public final class MobMemoryStore {
             slot.setLong("remaining", remaining);
             writeValue(slot, timed.value());
         }
+    }
+
+    private static boolean isSerializable(Object value) {
+        if (value instanceof Boolean || value instanceof Integer || value instanceof Long
+                || value instanceof Double || value instanceof String || value instanceof LivingEntity) {
+            return true;
+        }
+        if (value instanceof Location loc) return loc.getWorld() != null;
+        if (value instanceof List<?> list) return joinEntityIds(list) != null;
+        return false;
     }
 
     private static void writeValue(NBTCompound slot, Object value) {
@@ -220,6 +236,8 @@ public final class MobMemoryStore {
                                     Function<UUID, LivingEntity> entityResolver,
                                     Function<String, World> worldResolver) {
         String type = slot.getString("type");
+        // Slots written before the serializable-check (or by hand) may lack a type.
+        if (type == null) return null;
         NBTCompound v = slot.getCompound("value");
         if (v == null) return null;
         return switch (type) {

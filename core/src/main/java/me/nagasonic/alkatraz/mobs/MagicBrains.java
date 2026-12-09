@@ -45,12 +45,9 @@ public final class MagicBrains {
 
     /** (Re)loads every magic mob brain from disk. Call once at startup and on reload. */
     public static void registerAll() {
-        brainCache.clear();
-        displayNameCache.clear();
-        meleeRangeCache.clear();
-        wandCache.clear();
-        taskBrainCache.clear();
-        activityBrainCache.clear();
+        // Keep the previous entries on failure: reload() only replaces a brain's
+        // cache entries after that brain loaded fully, so one bad file cannot
+        // break every other brain on reload.
         for (MagicEntityType type : MagicEntityType.values()) {
             reload(type.getId());
         }
@@ -63,31 +60,57 @@ public final class MagicBrains {
 
     /** (Re)loads one brain (and its display-name / melee-range / wand) from disk. */
     public static void reload(String id) {
-        Config cfg = ConfigManager.getConfig("brains/" + id + ".yml");
-        var root = cfg.get();
+        String displayName;
+        double meleeRange;
+        String wand;
+        GoalBrain built;
+        TaskBrain taskBrain = null;
+        Map<String, GoalBrain> activityBrains = null;
+        boolean hasTasks;
+        try {
+            Config cfg = ConfigManager.getConfig("brains/" + id + ".yml");
+            var root = cfg.get();
 
-        String displayName = root.getString("display-name", "&f" + id);
+            displayName = root.getString("display-name", "&f" + id);
+            meleeRange = root.getDouble("melee-range", 0);
+            wand = root.getString("wand");
+
+            GoalBrain.Builder builder = GoalBrain.builder();
+            applySection(builder, root, "goals", false);
+            applySection(builder, root, "targets", true);
+            built = builder.build();
+
+            ConfigurationSection tasks = root.getConfigurationSection("tasks");
+            hasTasks = tasks != null;
+            if (hasTasks) {
+                TaskBrainFactory.Result result = TaskBrainFactory.load(tasks);
+                taskBrain = result.brain();
+                activityBrains = result.activityBrains();
+            }
+        } catch (Exception e) {
+            if (Alkatraz.getInstance() != null) {
+                Alkatraz.logWarning("Failed to load brain '" + id + "'; keeping previous brain: " + e.getMessage());
+            }
+            return;
+        }
+
         if (displayName != null) displayNameCache.put(id, displayName);
-        double meleeRange = root.getDouble("melee-range", 0);
         meleeRangeCache.put(id, meleeRange);
-        String wand = root.getString("wand");
         if (wand != null) {
             wandCache.put(id, wand);
         } else {
             wandCache.remove(id);
         }
-
-        GoalBrain.Builder builder = GoalBrain.builder();
-        applySection(builder, root, "goals", false);
-        applySection(builder, root, "targets", true);
-        GoalBrain built = builder.build();
-        if (built != null) brainCache.put(id, built);
-
-        ConfigurationSection tasks = root.getConfigurationSection("tasks");
-        if (tasks != null) {
-            TaskBrainFactory.Result result = TaskBrainFactory.load(tasks);
-            if (result.brain() != null) taskBrainCache.put(id, result.brain());
-            if (result.activityBrains() != null) activityBrainCache.put(id, result.activityBrains());
+        if (built != null) {
+            brainCache.put(id, built);
+        } else {
+            brainCache.remove(id);
+        }
+        if (hasTasks) {
+            if (taskBrain != null) taskBrainCache.put(id, taskBrain);
+            else taskBrainCache.remove(id);
+            if (activityBrains != null) activityBrainCache.put(id, activityBrains);
+            else activityBrainCache.remove(id);
         } else {
             taskBrainCache.remove(id);
             activityBrainCache.remove(id);

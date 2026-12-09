@@ -16,6 +16,7 @@ public final class GoalFactory {
 
     private static final Map<String, Function<ConfigurationSection, Goal>> CUSTOM = new ConcurrentHashMap<>();
     private static final Map<String, Function<ConfigurationSection, NativeGoalSpec>> NATIVE = new ConcurrentHashMap<>();
+    private static final java.util.Set<String> WARNED_UNKNOWN = ConcurrentHashMap.newKeySet();
 
     static {
         CUSTOM.put("cast_spell", section -> {
@@ -87,10 +88,12 @@ public final class GoalFactory {
 
     public static void addCustomGoal(String type, Function<ConfigurationSection, Goal> factory) {
         CUSTOM.put(type, factory);
+        WARNED_UNKNOWN.remove(type);
     }
 
     public static void addNativeGoal(String type, Function<ConfigurationSection, NativeGoalSpec> factory) {
         NATIVE.put(type, factory);
+        WARNED_UNKNOWN.remove(type);
     }
 
     public static void applyFromConfig(GoalBrain.Builder builder, ConfigurationSection section) {
@@ -111,6 +114,12 @@ public final class GoalFactory {
             NativeGoalSpec spec = nativeFactory.apply(section);
             if (target) builder.addNativeTarget(priority, spec);
             else builder.addNative(priority, spec);
+            return;
+        }
+
+        if (WARNED_UNKNOWN.add(type)) {
+            java.util.logging.Logger.getLogger(GoalFactory.class.getName()).warning(
+                    "Unknown goal type '" + type + "' in mob brain config; goal skipped");
         }
     }
 }
