@@ -32,20 +32,10 @@ public class BoosterManager {
             this(scope, target, multiplier, startedAt, Long.MAX_VALUE, id);
         }
 
-        public long startTime() { return startedAt; }
-        public long expiryTime() { return expiresAt; }
-
-        public long durationMillis() {
-            if (expiresAt == Long.MAX_VALUE) return Long.MAX_VALUE;
-            return Math.max(0L, expiresAt - startedAt);
-        }
-
         public boolean isExpired() { return isExpiredAt(System.currentTimeMillis()); }
         public boolean isExpiredAt(long nowMillis) { return expiresAt > 0 && expiresAt <= nowMillis; }
         public boolean isActive() { return !isExpired(); }
         public boolean isActive(long nowMillis) { return !isExpiredAt(nowMillis); }
-
-        public String scopeKey() { return scope + ":" + (target == null ? "" : target); }
     }
 
     private static final Map<String, Booster> ACTIVE = new ConcurrentHashMap<>();
@@ -89,12 +79,6 @@ public class BoosterManager {
     public static boolean start(String scope, String target, double multiplier) {
         return start(scope, target, multiplier, 0L);
     }
-    public static boolean start(Scope scope, String target, double multiplier) {
-        return start(scope == null ? "world" : scope.name().toLowerCase(), target, multiplier, 0L);
-    }
-    public static boolean start(Scope scope, String target, double multiplier, long durationMillis) {
-        return start(scope == null ? "world" : scope.name().toLowerCase(), target, multiplier, durationMillis);
-    }
 
     public static boolean start(String scope, String target, double multiplier, long durationMillis) {
         if (!Double.isFinite(multiplier) || multiplier <= 0) return false;
@@ -132,19 +116,16 @@ public class BoosterManager {
         boolean global = sc.equals("global") || sc.equals("server");
         String tgt = global ? "" : (target == null ? "" : target.trim());
         if (!global && tgt.isBlank()) return false;
-        processExpired();
         String k = key(sc, tgt);
-        Booster b = ACTIVE.remove(k);
-        Double prev = PREVIOUS.remove(k);
-        // Nothing to restore: an expiry already put the configured value back.
-        // Writing 1.0 here would clobber that configured multiplier.
-        if (b == null && prev == null) return false;
-        applyMultiplier(sc, tgt, prev == null ? 1.0 : prev);
-        return b != null;
-    }
-
-    public static boolean stop(String target) {
-        return stop("world", target);
+        synchronized (ACTIVE) {
+            processExpired();
+            Booster b = ACTIVE.remove(k);
+            Double prev = PREVIOUS.remove(k);
+            // Skip applying when there is no restore value: an expiry already put
+            // the configured value back, and writing 1.0 would clobber it.
+            if (prev != null) applyMultiplier(sc, tgt, prev);
+            return b != null;
+        }
     }
 
     public static boolean isActive(String scope, String target) {
@@ -152,12 +133,9 @@ public class BoosterManager {
         return b != null && b.isActive();
     }
 
-    public static boolean isActive(String target) { return isActive("world", target); }
     public static Booster get(String scope, String target) {
         return ACTIVE.get(key(scope, target));
     }
-
-    public static Booster get(String target) { return get("world", target); }
 
     public static List<Booster> list() { return new ArrayList<>(ACTIVE.values()); }
 
@@ -209,44 +187,37 @@ public class BoosterManager {
     public static void processExpired() { processExpired(System.currentTimeMillis()); }
 
     public static void processExpired(long nowMillis) {
-        List<Booster> expired = new ArrayList<>();
-        for (Booster b : ACTIVE.values()) {
-            if (b.isExpiredAt(nowMillis)) expired.add(b);
-        }
-        for (Booster b : expired) {
-            ACTIVE.remove(key(b.scope(), b.target()));
-            Double prev = PREVIOUS.remove(key(b.scope(), b.target()));
-            double restore = prev == null ? 1.0 : prev;
-            applyMultiplier(b.scope(), b.target(), restore);
+        synchronized (ACTIVE) {
+            List<Booster> expired = new ArrayList<>();
+            for (Booster b : ACTIVE.values()) {
+                if (b.isExpiredAt(nowMillis)) expired.add(b);
+            }
+            for (Booster b : expired) {
+                String k = key(b.scope(), b.target());
+                if (!ACTIVE.remove(k, b)) continue;
+                Double prev = PREVIOUS.remove(k);
+                if (prev != null) applyMultiplier(b.scope(), b.target(), prev);
+            }
         }
     }
 
-    // Lifecycle hooks
+    // Lifecycle hook
     public static void onReload() {
         processExpired();
         BoosterScheduler.reload();
         for (Booster b : new ArrayList<>(ACTIVE.values())) {
-            // The multiplier service has just been reloaded from config, so refresh
-            // the restore value from it before re-applying the booster; otherwise
-            // expiry would restore the pre-reload config value. Skip when the
-            // current value still equals the booster value (service not reloaded).
-            double current = currentMultiplier(b.scope(), b.target());
-            if (Double.compare(current, b.multiplier()) != 0) {
-                PREVIOUS.put(key(b.scope(), b.target()), current);
-            }
+            // The multiplier service has just been reloaded from config (the
+            // reload path runs ProgressionService.reload() before this), so
+            // always refresh the restore value from the just-reloaded config
+            // value before re-applying the booster; otherwise expiry would
+            // restore the pre-reload config value.
+            PREVIOUS.put(key(b.scope(), b.target()), currentMultiplier(b.scope(), b.target()));
             applyMultiplier(b.scope(), b.target(), b.multiplier());
         }
     }
-    public static void reload() { onReload(); }
-    public static void onPlayerQuit(UUID playerId) { /* boosters are world/group scoped; nothing player-specific */ }
-    public static void onQuit(UUID playerId) { onPlayerQuit(playerId); }
-    public static void onPlayerDeath(UUID playerId) { onPlayerQuit(playerId); }
-    public static void onDeath(UUID playerId) { onPlayerQuit(playerId); }
-    public static void onWorldChange(UUID playerId) { processExpired(); }
-    public static void onWorldChange(UUID playerId, String newWorld) { processExpired(); }
 
     // Persistence: only active (non-expired) configured boosters.
-    public static void saveActive(YamlConfiguration config) {
+    private static void saveActive(YamlConfiguration config) {
         if (config == null) return;
         config.set("active_boosters", null);
         ConfigurationSection root = config.createSection("active_boosters");
@@ -290,12 +261,7 @@ public class BoosterManager {
         }
     }
 
-    public static void saveActive(String path) {
-        if (path == null) return;
-        saveActive(new File(path));
-    }
-
-    public static void loadActive(YamlConfiguration config) {
+    private static void loadActive(YamlConfiguration config) {
         if (config == null || !config.isConfigurationSection("active_boosters")) return;
         ConfigurationSection root = config.getConfigurationSection("active_boosters");
         long now = System.currentTimeMillis();
@@ -324,17 +290,6 @@ public class BoosterManager {
         loadActive(YamlConfiguration.loadConfiguration(file));
     }
 
-    public static void loadActive(String path) {
-        if (path == null) return;
-        loadActive(new File(path));
-    }
-
-    public static YamlConfiguration toYaml() {
-        YamlConfiguration config = new YamlConfiguration();
-        saveActive(config);
-        return config;
-    }
-
     private static void applyMultiplier(String scope, String target, double multiplier) {
         if (scope.equals("world")) {
             ProgressionMultiplierService.setWorldMultiplier(target, multiplier);
@@ -344,8 +299,4 @@ public class BoosterManager {
             ProgressionMultiplierService.setGlobalMultiplier(multiplier);
         }
     }
-
-    public static int count() { return ACTIVE.size(); }
-
-    public static int count(String scope) { return list(scope).size(); }
 }

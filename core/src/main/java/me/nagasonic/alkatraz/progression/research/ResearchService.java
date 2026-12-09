@@ -73,6 +73,14 @@ public final class ResearchService {
             return;
         }
 
+        if (loadedNodes.isEmpty() && config.getConfigurationSection("nodes") == null && !nodes.isEmpty()) {
+            if (Alkatraz.getInstance() != null) {
+                Alkatraz.getInstance().getLogger().warning(
+                        "Research config loaded no nodes; keeping previous graph");
+            }
+            return;
+        }
+
         categories = Collections.unmodifiableMap(loadedCategories);
         nodes = Collections.unmodifiableMap(loadedNodes);
         nodesByCategory = Collections.unmodifiableMap(indexByCategory(loadedNodes));
@@ -432,8 +440,8 @@ public final class ResearchService {
             List<Map<?, ?>> waypointMaps = section.getMapList(parentId);
             List<int[]> waypoints = new ArrayList<>();
             for (Map<?, ?> wp : waypointMaps) {
-                int wx = wp.containsKey("x") ? ((Number) wp.get("x")).intValue() : 0;
-                int wy = wp.containsKey("y") ? ((Number) wp.get("y")).intValue() : 0;
+                int wx = (int) number(wp.get("x"));
+                int wy = (int) number(wp.get("y"));
                 waypoints.add(new int[]{wx, wy});
             }
             paths.put(parentId.toLowerCase(), List.copyOf(waypoints));

@@ -3,7 +3,6 @@ package me.nagasonic.alkatraz.progression;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -53,33 +52,19 @@ public class BoosterScheduler {
         }
 
         public String id() { return id; }
-        public String getId() { return id; }
         public String boosterId() { return boosterId; }
-        public String getBoosterId() { return boosterId; }
         public BoosterManager.Scope scope() { return scope; }
-        public BoosterManager.Scope getScope() { return scope; }
         public String scopeKey() { return scopeKey; }
-        public String getScopeKey() { return scopeKey; }
         public String target() { return target; }
-        public String getTarget() { return target; }
         public double multiplier() { return multiplier; }
-        public double getMultiplier() { return multiplier; }
         public long durationMillis() { return durationMillis; }
-        public long getDurationMillis() { return durationMillis; }
         public long intervalMillis() { return intervalMillis; }
-        public long getIntervalMillis() { return intervalMillis; }
         public StackPolicy stackPolicy() { return stackPolicy; }
-        public StackPolicy getStackPolicy() { return stackPolicy; }
         public boolean enabled() { return enabled; }
-        public boolean isEnabled() { return enabled; }
         public long endAtMillis() { return endAtMillis; }
-        public long getEndAtMillis() { return endAtMillis; }
         public long firstRunAtMillis() { return firstRunAtMillis; }
-        public long getFirstRunAtMillis() { return firstRunAtMillis; }
         public long nextRunAtMillis() { return nextRunAtMillis; }
-        public long getNextRunAtMillis() { return nextRunAtMillis; }
         public long lastRunAtMillis() { return lastRunAtMillis; }
-        public long getLastRunAtMillis() { return lastRunAtMillis; }
         public void setNextRunAtMillis(long value) { this.nextRunAtMillis = value; }
         public void setLastRunAtMillis(long value) { this.lastRunAtMillis = value; }
         public boolean isExpiredSchedule(long nowMillis) { return endAtMillis > 0 && nowMillis > endAtMillis; }
@@ -130,19 +115,8 @@ public class BoosterScheduler {
         SCHEDULES.put(schedule.id(), schedule);
         return true;
     }
-    public static boolean removeSchedule(String id) {
-        if (id == null) return false;
-        Schedule removed = SCHEDULES.remove(id);
-        if (removed != null) ACTIVE.remove(id);
-        return removed != null;
-    }
-    public static Schedule getSchedule(String id) { return (id == null) ? null : SCHEDULES.get(id); }
-    public static List<Schedule> getSchedules() { return new ArrayList<>(SCHEDULES.values()); }
-
     public static List<ActiveScheduledBoost> getActive() { return new ArrayList<>(ACTIVE.values()); }
 
-    public static void clearSchedules() { SCHEDULES.clear(); }
-    public static void clearActive() { ACTIVE.clear(); }
     public static void clear() { SCHEDULES.clear(); ACTIVE.clear(); }
     public static void shutdown() { clear(); }
 
@@ -215,7 +189,6 @@ public class BoosterScheduler {
                     BoosterManager.stop(scopeToken(b.scope()), effectiveKey(b));
                 }
             }
-            case STACK -> { }
         }
 
         if (!fire) return;
@@ -379,8 +352,7 @@ public class BoosterScheduler {
         try { policy = StackPolicy.valueOf(policyStr.toUpperCase(java.util.Locale.ROOT)); }
         catch (IllegalArgumentException ignored) { policy = StackPolicy.STRONGEST; }
         if (policy == StackPolicy.STACK) {
-            Alkatraz.logWarning("Booster schedule '" + id + "' uses stack_policy STACK, which is not supported; "
-                    + "a second boost on the same scope/target is refused. Use IGNORE or STRONGEST.");
+            policy = StackPolicy.IGNORE;
         }
         boolean enabled = sec.getBoolean("enabled", true);
         long endAt = sec.getLong("end_at", sec.getLong("until", 0L));
@@ -391,14 +363,4 @@ public class BoosterScheduler {
         return new Schedule(id, boosterId, scope, scopeKey, target, multiplier, duration, interval,
                 policy, enabled, firstRun, endAt);
     }
-
-    public static YamlConfiguration toYaml() { return BoosterManager.toYaml(); }
-    public static void saveActive(YamlConfiguration config) { BoosterManager.saveActive(config); }
-    public static void saveActive(File file) { BoosterManager.saveActive(file); }
-    public static void saveActive(String path) { BoosterManager.saveActive(path); }
-    public static void loadActive(YamlConfiguration config) { BoosterManager.loadActive(config); }
-    public static void loadActive(File file) { BoosterManager.loadActive(file); }
-    public static void loadActive(String path) { BoosterManager.loadActive(path); }
-
-    public static final String PAUSE_SEMANTICS = "wall-clock-no-pause; missed-occurrences-skipped";
 }

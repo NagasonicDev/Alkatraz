@@ -303,7 +303,10 @@ public class MagicProfile extends Profile {
     }
 
     public void setFocus(double value) {
-        setDouble("focus", Math.max(0, Math.min(value, getMaxFocus())));
+        double sanitized = Double.isFinite(value) ? Math.max(0, value) : 0;
+        double max = getMaxFocus();
+        double cappedMax = Double.isFinite(max) ? Math.max(0, max) : 0;
+        setDouble("focus", Math.min(sanitized, cappedMax));
     }
 
     public double getMaxFocus() {
@@ -311,7 +314,12 @@ public class MagicProfile extends Profile {
     }
 
     public void setMaxFocus(double value) {
-        double capped = Math.max(0, Math.min(value, FocusConfig.getMaxFocus()));
+        double currentMax = getMaxFocus();
+        double fallback = Double.isFinite(currentMax) ? currentMax : 100;
+        double sanitized = !Double.isFinite(value) && Double.isNaN(value) ? fallback : value;
+        double limit = FocusConfig.getMaxFocus();
+        if (!Double.isFinite(limit) || limit < 0) limit = fallback;
+        double capped = Math.max(0, Math.min(sanitized, limit));
         setDouble("maxFocus", capped);
         if (getFocus() > capped) {
             setDouble("focus", capped);
@@ -361,12 +369,15 @@ public class MagicProfile extends Profile {
     public double getArcaneKnowledge() {
         double arcaneKnowledge = getDouble("arcaneKnowledge");
         double legacyExperience = isDouble("experience") ? getDouble("experience") : 0;
-        return Math.max(arcaneKnowledge, legacyExperience);
+        double saneArcane = Double.isFinite(arcaneKnowledge) ? Math.max(0, arcaneKnowledge) : 0;
+        double saneLegacy = Double.isFinite(legacyExperience) ? Math.max(0, legacyExperience) : 0;
+        return Math.max(saneArcane, saneLegacy);
     }
     public void setArcaneKnowledge(double value) {
-        setDouble("arcaneKnowledge", value);
+        double sanitized = Double.isFinite(value) ? Math.max(0, value) : 0;
+        setDouble("arcaneKnowledge", sanitized);
         if (isDouble("experience")) {
-            setDouble("experience", value);
+            setDouble("experience", sanitized);
         }
     }
 
@@ -551,15 +562,14 @@ public class MagicProfile extends Profile {
      * Marks a spell as discovered (matches old PlayerData.setDiscovered())
      */
     public void setDiscoveredSpell(Spell spell, boolean discovered) {
-        Collection<String> discoveredSpells = getStringSet("discoveredSpells");
         String idKey = spell.getId().toLowerCase(java.util.Locale.ROOT);
         String typeKey = spell.getType().toLowerCase(java.util.Locale.ROOT);
         if (discovered) {
-            discoveredSpells.add(idKey);
-            discoveredSpells.add(typeKey);
+            addToStringSet("discoveredSpells", idKey);
+            addToStringSet("discoveredSpells", typeKey);
         } else {
-            discoveredSpells.remove(idKey);
-            discoveredSpells.remove(typeKey);
+            removeFromStringSet("discoveredSpells", idKey);
+            removeFromStringSet("discoveredSpells", typeKey);
         }
     }
 
@@ -582,9 +592,9 @@ public class MagicProfile extends Profile {
         if (recipeKey == null || recipeKey.isBlank()) return;
         String key = recipeKey.toLowerCase();
         if (unlocked) {
-            getStringSet("unlockedRecipes").add(key);
+            addToStringSet("unlockedRecipes", key);
         } else {
-            getStringSet("unlockedRecipes").remove(key);
+            removeFromStringSet("unlockedRecipes", key);
         }
     }
 
@@ -621,9 +631,9 @@ public class MagicProfile extends Profile {
         if (researchId == null || researchId.isBlank()) return;
         String key = researchId.toLowerCase();
         if (started && !hasCompletedResearch(key)) {
-            getStringSet("researchStarted").add(key);
+            addToStringSet("researchStarted", key);
         } else {
-            getStringSet("researchStarted").remove(key);
+            removeFromStringSet("researchStarted", key);
         }
     }
 
@@ -631,12 +641,12 @@ public class MagicProfile extends Profile {
         if (researchId == null || researchId.isBlank()) return;
         String key = researchId.toLowerCase();
         if (completed) {
-            getStringSet("researchCompleted").add(key);
-            getStringSet("researchProgress").add(key);
-            getStringSet("researchStarted").remove(key);
+            addToStringSet("researchCompleted", key);
+            addToStringSet("researchProgress", key);
+            removeFromStringSet("researchStarted", key);
         } else {
-            getStringSet("researchCompleted").remove(key);
-            getStringSet("researchProgress").remove(key);
+            removeFromStringSet("researchCompleted", key);
+            removeFromStringSet("researchProgress", key);
         }
     }
 
@@ -657,8 +667,8 @@ public class MagicProfile extends Profile {
     public void setResearchObjectiveProgress(String researchId, String objectiveId, int progress) {
         if (researchId == null || objectiveId == null) return;
         String prefix = researchProgressPrefix(researchId, objectiveId);
-        getStringSet("researchObjectiveProgress").removeIf(entry -> entry.startsWith(prefix));
-        getStringSet("researchObjectiveProgress").add(prefix + Math.max(0, progress));
+        removeIfFromStringSet("researchObjectiveProgress", entry -> entry.startsWith(prefix));
+        addToStringSet("researchObjectiveProgress", prefix + Math.max(0, progress));
     }
 
     public int addResearchObjectiveProgress(String researchId, String objectiveId, int amount, int max) {
@@ -675,9 +685,9 @@ public class MagicProfile extends Profile {
         if (researchId == null || researchId.isBlank()) return;
         String key = researchId.toLowerCase();
         if (applied) {
-            getStringSet("researchRewardsApplied").add(key);
+            addToStringSet("researchRewardsApplied", key);
         } else {
-            getStringSet("researchRewardsApplied").remove(key);
+            removeFromStringSet("researchRewardsApplied", key);
         }
     }
 
@@ -696,8 +706,8 @@ public class MagicProfile extends Profile {
         if (researchId == null || researchId.isBlank() || version == null) return;
         String prefix = researchId.toLowerCase() + "=";
         String entry = prefix + version;
-        getStringSet("researchRewardVersions").removeIf(e -> e.startsWith(prefix));
-        getStringSet("researchRewardVersions").add(entry);
+        removeIfFromStringSet("researchRewardVersions", e -> e.startsWith(prefix));
+        addToStringSet("researchRewardVersions", entry);
     }
 
     public boolean addMagicStat(String stat, double amount, String operation) {
@@ -709,6 +719,14 @@ public class MagicProfile extends Profile {
         }
         if ("maxFocus".equals(stat)) {
             setMaxFocus(applyRewardOperation(getMaxFocus(), amount, mode));
+            return true;
+        }
+        if ("arcaneKnowledge".equals(stat) || "experience".equals(stat)) {
+            setArcaneKnowledge(applyRewardOperation(getArcaneKnowledge(), amount, mode));
+            return true;
+        }
+        if ("maxMana".equals(stat)) {
+            setMaxMana(applyRewardOperation(getMaxMana(), amount, mode));
             return true;
         }
         if (isInt(stat)) {
@@ -823,8 +841,8 @@ public class MagicProfile extends Profile {
      * Sets the selected value for a spell option
      */
     public void setSpellOption(String optionId, String valueId) {
-        getStringSet("spellOptions").removeIf(s -> s.startsWith(optionId + ":"));
-        getStringSet("spellOptions").add(optionId + ":" + valueId);
+        removeIfFromStringSet("spellOptions", s -> s.startsWith(optionId + ":"));
+        addToStringSet("spellOptions", optionId + ":" + valueId);
     }
 
     /**
@@ -952,7 +970,7 @@ public class MagicProfile extends Profile {
      */
     public void addSpellTag(Spell spell, String tag) {
         ensureSpellTagsSet(spell);
-        getStringSet(spellTagsKey(spell)).add(tag);
+        addToStringSet(spellTagsKey(spell), tag);
     }
 
     /**
@@ -960,7 +978,7 @@ public class MagicProfile extends Profile {
      */
     public void removeSpellTag(Spell spell, String tag) {
         if (!isStringSet(spellTagsKey(spell))) return;
-        getStringSet(spellTagsKey(spell)).remove(tag);
+        removeFromStringSet(spellTagsKey(spell), tag);
     }
 
     /**
@@ -1062,15 +1080,15 @@ public class MagicProfile extends Profile {
 
     public void setHotbarSpell(int slotIndex, String spellId) {
         if (slotIndex < 0 || slotIndex >= SpellHotbarManager.SPELL_SLOT_COUNT) return;
-        getStringSet("hotbarSpells").removeIf(entry -> entry.startsWith(slotIndex + ":"));
+        removeIfFromStringSet("hotbarSpells", entry -> entry.startsWith(slotIndex + ":"));
         if (spellId != null) {
-            getStringSet("hotbarSpells").add(slotIndex + ":" + spellId);
+            addToStringSet("hotbarSpells", slotIndex + ":" + spellId);
         }
     }
 
     public void removeHotbarSpell(String spellId) {
         if (spellId == null) return;
-        getStringSet("hotbarSpells").removeIf(entry -> {
+        removeIfFromStringSet("hotbarSpells", entry -> {
             int colon = entry.indexOf(':');
             return colon > 0 && spellId.equals(entry.substring(colon + 1));
         });

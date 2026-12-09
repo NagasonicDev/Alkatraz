@@ -41,14 +41,13 @@ public class BoosterAnnouncer {
                                      double multiplier, long durationSeconds, String scope) {
         if (players == null) return;
         LangManager lm = lang();
-        String title = lm == null ? name : lm.get("boosters.title_start", "name", name);
+        String title = lm == null ? "boosters.title_start" : lm.get("boosters.title_start", "name", name);
         String subtitle = lm == null
-                ? multiplierText(multiplier) + "x for " + fmtDuration(durationSeconds)
+                ? "boosters.subtitle_start"
                 : lm.get("boosters.subtitle_start", "name", name,
                         "multiplier", multiplierText(multiplier), "duration", fmtDuration(durationSeconds));
         String chat = lm == null
-                ? "[Booster] " + name + " started (" + multiplierText(multiplier) + "x for "
-                        + fmtDuration(durationSeconds) + ")"
+                ? "boosters.announce_start"
                 : lm.get("boosters.announce_start", "id", boosterId == null ? "" : boosterId,
                         "name", name, "multiplier", multiplierText(multiplier),
                         "duration", fmtDuration(durationSeconds), "scope", scope == null ? "server" : scope);
@@ -71,7 +70,7 @@ public class BoosterAnnouncer {
         if (players == null) return;
         LangManager lm = lang();
         String chat = lm == null
-                ? "[Booster] " + name + " has ended."
+                ? "boosters.announce_stop"
                 : lm.get("boosters.announce_stop", "id", boosterId == null ? "" : boosterId,
                         "name", name, "scope", scope == null ? "server" : scope);
         for (Player p : players) {
@@ -84,9 +83,9 @@ public class BoosterAnnouncer {
                                  long secondsRemaining) {
         if (players == null) return;
         LangManager lm = lang();
-        String title = lm == null ? secondsRemaining + "s" : lm.getRaw("boosters.countdown_title",
+        String title = lm == null ? "boosters.countdown_title" : lm.getRaw("boosters.countdown_title",
                 "seconds", String.valueOf(secondsRemaining));
-        String subtitle = lm == null ? name + " ending" : lm.getRaw("boosters.countdown_subtitle", "name", name);
+        String subtitle = lm == null ? "boosters.countdown_subtitle" : lm.getRaw("boosters.countdown_subtitle", "name", name);
         for (Player p : players) {
             if (p == null) continue;
             Utils.sendTitle(p, title, subtitle, 20, 5);
@@ -99,8 +98,7 @@ public class BoosterAnnouncer {
 
     public static String formatChat(String name, double multiplier, String source, String scope) {
         LangManager lm = lang();
-        if (lm == null) return "[Booster] " + name + " - " + multiplierText(multiplier) + "x ("
-                + (source == null ? "" : source) + ")";
+        if (lm == null) return "boosters.chat_format";
         return lm.get("boosters.chat_format", "name", name, "multiplier", multiplierText(multiplier),
                 "source", source == null ? "" : source, "scope", scope == null ? "server" : scope);
     }

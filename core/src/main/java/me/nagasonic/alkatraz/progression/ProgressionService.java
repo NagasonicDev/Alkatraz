@@ -18,7 +18,6 @@ import me.nagasonic.alkatraz.progression.requirement.implementation.ArcaneKnowle
 import me.nagasonic.alkatraz.progression.requirement.implementation.ResearchRequirement;
 import me.nagasonic.alkatraz.progression.requirement.implementation.SpellMasteryRequirement;
 import me.nagasonic.alkatraz.progression.research.ResearchPointService;
-import me.nagasonic.alkatraz.util.ColorFormat;
 import me.nagasonic.alkatraz.util.StringUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -33,7 +32,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Central progression entry point. Content is loaded from configuration;
@@ -43,7 +41,6 @@ public final class ProgressionService {
 
     private static final Map<Integer, CircleDefinition> circles = new LinkedHashMap<>();
     private static boolean autoAdvance;
-    private static final Map<String, Double> arcaneKnowledgeBoosters = new ConcurrentHashMap<>();
 
     private static LangManager lang() { return Alkatraz.getLangManager(); }
 
@@ -55,15 +52,38 @@ public final class ProgressionService {
     }
 
     public static void reload() {
-        ArcaneKnowledgeRegistry.clear();
-        circles.clear();
-
         YamlConfiguration config = ConfigManager.getConfig("progression.yml").get();
+        ConfigurationSection akSection = config.getConfigurationSection("arcane_knowledge.sources");
+        ConfigurationSection circleSection = config.getConfigurationSection("circle.levels");
+        List<ArcaneKnowledgeSource> loadedSources = loadArcaneKnowledge(akSection);
+        Map<Integer, CircleDefinition> loadedCircles = loadCircles(circleSection);
+        boolean hasPrevious = !circles.isEmpty() || !ArcaneKnowledgeRegistry.all().isEmpty();
+
         // Before booster multipliers are re-applied on top of the config values.
-        ProgressionMultiplierService.reload(config);
-        autoAdvance = config.getBoolean("circle.auto_advance", true);
-        loadArcaneKnowledge(config.getConfigurationSection("arcane_knowledge.sources"));
-        loadCircles(config.getConfigurationSection("circle.levels"));
+        if (!config.getKeys(false).isEmpty() || !hasPrevious) {
+            ProgressionMultiplierService.reload(config);
+        } else {
+            Alkatraz.logWarning("Progression config loaded empty; keeping previous multipliers");
+        }
+        if (config.contains("circle.auto_advance")) {
+            autoAdvance = config.getBoolean("circle.auto_advance", true);
+        } else if (!hasPrevious) {
+            autoAdvance = config.getBoolean("circle.auto_advance", true);
+        }
+        if (!loadedSources.isEmpty() || akSection != null) {
+            ArcaneKnowledgeRegistry.clear();
+            for (ArcaneKnowledgeSource source : loadedSources) {
+                ArcaneKnowledgeRegistry.register(source);
+            }
+        } else if (!ArcaneKnowledgeRegistry.all().isEmpty()) {
+            Alkatraz.logWarning("Progression config loaded no arcane knowledge sources; keeping previous sources");
+        }
+        if (!loadedCircles.isEmpty() || circleSection != null) {
+            circles.clear();
+            circles.putAll(loadedCircles);
+        } else if (!circles.isEmpty()) {
+            Alkatraz.logWarning("Progression config loaded no circles; keeping previous circles");
+        }
         ResearchPointService.reload();
     }
 
@@ -100,8 +120,7 @@ public final class ProgressionService {
         if (player == null || amount == 0) return;
         String resolvedWorld = (world == null && player instanceof Player online) ? online.getWorld().getName() : world;
         MagicProfile profile = ProfileManager.getOrLoadProfile(player.getUniqueId(), MagicProfile.class);
-        double multiplier = ProgressionMultiplierService.resolve(resolvedWorld, group)
-                * getArcaneKnowledgeMultiplier();
+        double multiplier = ProgressionMultiplierService.resolve(resolvedWorld, group);
         double adjusted = amount * multiplier;
         profile.setArcaneKnowledge(Math.max(0, profile.getArcaneKnowledge() + adjusted));
         showArcaneKnowledgeBar(player, profile);
@@ -109,24 +128,6 @@ public final class ProgressionService {
             UnlockManager.evaluate(online);
             if (autoAdvance) advanceWhileEligible(online);
         }
-    }
-
-    public static void clearArcaneKnowledgeBoosters() {
-        arcaneKnowledgeBoosters.clear();
-    }
-
-    public static void addArcaneKnowledgeBooster(String name, double multiplier) {
-        if (name == null || name.isBlank()) return;
-        if (!Double.isFinite(multiplier) || multiplier <= 0) return;
-        arcaneKnowledgeBoosters.put(name, multiplier);
-    }
-
-    public static double getArcaneKnowledgeMultiplier() {
-        double result = 1.0;
-        for (Double value : arcaneKnowledgeBoosters.values()) {
-            if (value != null) result *= value;
-        }
-        return result;
     }
 
     public static boolean canAdvance(Player player) {
@@ -203,18 +204,20 @@ public final class ProgressionService {
         });
     }
 
-    private static void loadArcaneKnowledge(ConfigurationSection section) {
-        if (section == null) return;
+    private static List<ArcaneKnowledgeSource> loadArcaneKnowledge(ConfigurationSection section) {
+        List<ArcaneKnowledgeSource> loaded = new ArrayList<>();
+        if (section == null) return loaded;
         for (String key : section.getKeys(false)) {
             ConfigurationSection source = section.getConfigurationSection(key);
             if (source == null) continue;
-            ArcaneKnowledgeRegistry.register(new ArcaneKnowledgeSource(
+            loaded.add(new ArcaneKnowledgeSource(
                     key,
                     source.getDouble("amount", 0),
                     source.getBoolean("enabled", true),
                     parseCircleAmounts(source.getConfigurationSection("circle_amounts"))
             ));
         }
+        return loaded;
     }
 
     private static Map<Integer, Double> parseCircleAmounts(ConfigurationSection section) {
@@ -230,8 +233,9 @@ public final class ProgressionService {
         return amounts;
     }
 
-    private static void loadCircles(ConfigurationSection section) {
-        if (section == null) return;
+    private static Map<Integer, CircleDefinition> loadCircles(ConfigurationSection section) {
+        Map<Integer, CircleDefinition> loaded = new LinkedHashMap<>();
+        if (section == null) return loaded;
         for (String key : section.getKeys(false)) {
             int circle;
             try {
@@ -244,7 +248,7 @@ public final class ProgressionService {
             ConfigurationSection circleSection = section.getConfigurationSection(key);
             if (circleSection == null) continue;
             List<ProgressionRequirement> requirements = parseRequirements(circleSection.getMapList("requirements"));
-            circles.put(circle, new CircleDefinition(
+            loaded.put(circle, new CircleDefinition(
                     circle,
                     requirements,
                     circleSection.getInt("stat_points", 0),
@@ -255,6 +259,7 @@ public final class ProgressionService {
                     circleSection.getDouble("max_focus", 100)
             ));
         }
+        return loaded;
     }
 
     private static List<ProgressionRequirement> parseRequirements(List<Map<?, ?>> rawRequirements) {
@@ -302,9 +307,6 @@ public final class ProgressionService {
         String title = lang() != null
                 ? lang().get(titleKey, "current", String.valueOf(profile.getArcaneKnowledge()), "max", max)
                 : titleKey;
-        if (title.equals(titleKey)) {
-            title = ColorFormat.format("&bArcane Knowledge: " + profile.getArcaneKnowledge() + "/" + max);
-        }
         double progress = profile.getCircleLevel() < 9
                 ? profile.getArcaneKnowledge() / Math.max(1, nextArcaneKnowledgeRequirement(profile.getCircleLevel() + 1))
                 : 1;

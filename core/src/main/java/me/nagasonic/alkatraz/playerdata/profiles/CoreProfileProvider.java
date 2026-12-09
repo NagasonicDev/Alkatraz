@@ -15,6 +15,13 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 
+/**
+ * Threading contract: profiles are confined to the Bukkit main thread.
+ * {@code getProfile}/{@code getStats} may be called from any thread (disk
+ * loads happen on the calling thread), but every mutating method on the
+ * returned view must be called on the main thread; async callers must hop
+ * via the scheduler first. Saving snapshots on the main thread internally.
+ */
 public class CoreProfileProvider implements ProfileProvider, StatsProvider {
 
     @Override

@@ -49,8 +49,6 @@ public class ProgressionMultiplierService {
         Object multipliersObj = root.get("multipliers");
         if (multipliersObj instanceof ConfigurationSection multipliers) {
             global = multipliers.getDouble("global", 1.0);
-            loadMap(multipliers.getConfigurationSection("worlds"), worldMultipliers);
-            loadMap(multipliers.getConfigurationSection("groups"), groupMultipliers);
         } else if (multipliersObj != null) {
             try {
                 global = Double.parseDouble(String.valueOf(multipliersObj));
@@ -80,7 +78,11 @@ public class ProgressionMultiplierService {
         if (worldSection != null) loadMap(worldSection, worldMultipliers);
         if (groupSection != null) loadMap(groupSection, groupMultipliers);
 
-        globalMultiplier = global;
+        globalMultiplier = sane(global);
+    }
+
+    private static double sane(double value) {
+        return Double.isFinite(value) && value > 0 ? value : 1.0;
     }
 
     private static ConfigurationSection firstSection(YamlConfiguration config, String... paths) {
@@ -108,7 +110,7 @@ public class ProgressionMultiplierService {
                     continue;
                 }
             }
-            target.put(key, parsed);
+            target.put(key, sane(parsed));
         }
     }
 
@@ -117,7 +119,7 @@ public class ProgressionMultiplierService {
     }
 
     public static void setGlobalMultiplier(double value) {
-        globalMultiplier = value;
+        globalMultiplier = sane(value);
     }
 
     public static double getWorldMultiplier(String world) {
@@ -127,7 +129,7 @@ public class ProgressionMultiplierService {
 
     public static void setWorldMultiplier(String world, double value) {
         if (world == null) return;
-        worldMultipliers.put(world, value);
+        worldMultipliers.put(world, sane(value));
     }
 
     public static double getGroupMultiplier(String group) {
@@ -137,7 +139,7 @@ public class ProgressionMultiplierService {
 
     public static void setGroupMultiplier(String group, double value) {
         if (group == null) return;
-        groupMultipliers.put(group, value);
+        groupMultipliers.put(group, sane(value));
     }
 
     public static Map<String, Double> getWorldMultipliers() {

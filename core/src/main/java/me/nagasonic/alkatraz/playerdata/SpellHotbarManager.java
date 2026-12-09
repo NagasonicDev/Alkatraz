@@ -109,7 +109,17 @@ public class SpellHotbarManager {
         savedHeldSlot.put(uuid, heldSlot);
         persistedSnapshotGeneration.put(uuid, snapshotGenerationValue);
 
-        persistSnapshot(uuid, snapshotGenerationValue, storageContents, offhand, heldSlot);
+        if (!persistSnapshot(uuid, snapshotGenerationValue, storageContents, offhand, heldSlot)) {
+            // No disk backup: clearing the live inventory now could lose the
+            // items permanently on a crash, so abort the enter untouched.
+            hotbarActive.remove(uuid);
+            profile.setCanCast(true);
+            savedInventories.remove(uuid);
+            savedOffhand.remove(uuid);
+            savedHeldSlot.remove(uuid);
+            persistedSnapshotGeneration.remove(uuid);
+            return;
+        }
 
         justEntered.put(uuid, System.currentTimeMillis() + 500);
 
@@ -331,7 +341,7 @@ public class SpellHotbarManager {
         player.updateInventory();
     }
 
-    private static void persistSnapshot(UUID uuid, long generation, ItemStack[] storage, ItemStack offhand, int heldSlot) {
+    private static boolean persistSnapshot(UUID uuid, long generation, ItemStack[] storage, ItemStack offhand, int heldSlot) {
         ItemStack[] storageCopy = storage == null ? null : new ItemStack[storage.length];
         if (storage != null) {
             for (int i = 0; i < storage.length; i++) {
@@ -346,42 +356,43 @@ public class SpellHotbarManager {
         }
         compound.setInteger("heldSlot", heldSlot);
         File file = snapshotFile(uuid);
-        Bukkit.getScheduler().runTaskAsynchronously(Alkatraz.getInstance(), () -> {
-            Long currentGeneration = persistedSnapshotGeneration.get(uuid);
-            if (currentGeneration == null || currentGeneration.longValue() != generation) return;
-            if (!hotbarActive.containsKey(uuid)) return;
-            // Write to a per-generation temp file and atomically move it over the
-            // backup only if this generation is still current. Never delete the
-            // backup afterwards based on a stale generation: by then the file on
-            // disk may already be a newer entry's backup.
-            File temp = new File(file.getParentFile(), file.getName() + ".tmp-" + generation);
-            try {
-                if (file.getParentFile() != null) {
-                    file.getParentFile().mkdirs();
-                }
-                NBT.writeFile(temp, compound);
-                synchronized (snapshotFileLock) {
-                    Long latestGeneration = persistedSnapshotGeneration.get(uuid);
-                    if (latestGeneration == null || latestGeneration.longValue() != generation
-                            || !hotbarActive.containsKey(uuid)) {
-                        return;
-                    }
-                    try {
-                        java.nio.file.Files.move(temp.toPath(), file.toPath(),
-                                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-                    } catch (Exception moveEx) {
-                        java.nio.file.Files.move(temp.toPath(), file.toPath(),
-                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                    }
-                }
-            } catch (Exception e) {
-                Alkatraz.getInstance().getLogger().severe("Failed to persist hotbar inventory snapshot for " + uuid
-                        + " (" + e.getClass().getSimpleName() + ": " + e.getMessage() + ")");
-            } finally {
-                if (temp.exists()) temp.delete();
+        // Written synchronously on the main thread: enter() clears the live
+        // inventory right after this returns, so the on-disk backup must
+        // already exist before the clear (an async write racing a crash
+        // would leave the player with neither copy). The snapshot is small
+        // (one inventory), so the brief main-thread write is acceptable.
+        // Write to a per-generation temp file and atomically move it over the
+        // backup only if this generation is still current.
+        File temp = new File(file.getParentFile(), file.getName() + ".tmp-" + generation);
+        boolean persisted = false;
+        try {
+            if (file.getParentFile() != null) {
+                file.getParentFile().mkdirs();
             }
-        });
+            NBT.writeFile(temp, compound);
+            synchronized (snapshotFileLock) {
+                Long latestGeneration = persistedSnapshotGeneration.get(uuid);
+                if (latestGeneration == null || latestGeneration.longValue() != generation
+                        || !hotbarActive.containsKey(uuid)) {
+                    return false;
+                }
+                try {
+                    java.nio.file.Files.move(temp.toPath(), file.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+                } catch (Exception moveEx) {
+                    java.nio.file.Files.move(temp.toPath(), file.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+                persisted = true;
+            }
+        } catch (Exception e) {
+            Alkatraz.getInstance().getLogger().severe("Failed to persist hotbar inventory snapshot for " + uuid
+                    + " (" + e.getClass().getSimpleName() + ": " + e.getMessage() + ")");
+        } finally {
+            if (temp.exists()) temp.delete();
+        }
+        return persisted;
     }
 
     private static void deletePersistedSnapshot(UUID uuid) {

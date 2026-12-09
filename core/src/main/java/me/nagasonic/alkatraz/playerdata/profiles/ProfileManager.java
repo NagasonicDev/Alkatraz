@@ -28,6 +28,13 @@ import java.util.logging.Level;
 /**
  * Main manager for player profiles
  * Handles caching, loading, and saving of all profile types
+ *
+ * <p>Threading contract: {@link Profile} objects are confined to the Bukkit
+ * main thread. Mutating a profile (stats, discovered spells, mana/focus) is
+ * only safe on the main thread; async callers must hop back via the scheduler
+ * before touching a profile. Cache lookups and disk loads may run on the
+ * calling thread, and periodic saves snapshot profiles on the main thread
+ * before serialising them asynchronously.
  */
 public class ProfileManager implements Listener {
     private static ProfileCache cache;
@@ -76,6 +83,7 @@ public class ProfileManager implements Listener {
         manaRegenTask = Bukkit.getScheduler().runTaskTimer(Alkatraz.getInstance(), () -> {
             // Periodic sweep of expired timed modifiers/effects so empty buckets do not linger.
             me.nagasonic.alkatraz.spells.modifier.ModifierManager.pruneAll();
+            me.nagasonic.alkatraz.spells.effect.EffectRegistry.pruneAll();
             for (Player player : Bukkit.getOnlinePlayers()) {
                 MagicProfile profile = getProfile(player.getUniqueId(), MagicProfile.class);
                 if (profile == null) continue;
@@ -204,13 +212,22 @@ public class ProfileManager implements Listener {
         }
 
         // Wait for any in-flight periodic save to finish before writing synchronously.
+        boolean allSaved;
         saveLock.lock();
         try {
-            saveAllCachedProfiles();
+            allSaved = saveAllCachedProfiles();
         } finally {
             saveLock.unlock();
         }
-        cache.clear();
+        // Only discard the cache when every profile was saved; on failure the
+        // unsaved profiles stay cached (and the failure was logged per player)
+        // instead of silently losing the only copy.
+        if (allSaved) {
+            cache.clear();
+        } else {
+            Alkatraz.getInstance().getLogger().log(Level.SEVERE,
+                    "ProfileManager shutdown: some profiles failed to save; keeping cached profiles instead of discarding them");
+        }
         initialized = false;
         shuttingDown = false;
 
@@ -284,11 +301,13 @@ public class ProfileManager implements Listener {
 
         // Serialise the miss path per UUID so two async callers cannot each
         // build a different profile object and have one overwrite the other.
-        Object lock = loadLocks.computeIfAbsent(uuid, k -> new Object());
-        try {
+        while (true) {
+            Object lock = loadLocks.computeIfAbsent(uuid, k -> new Object());
             synchronized (lock) {
+                if (loadLocks.get(uuid) != lock) continue;
                 profile = cache.getProfile(uuid, profileClass);
                 if (profile != null) {
+                    loadLocks.remove(uuid, lock);
                     return profile;
                 }
                 if (Bukkit.getPlayer(uuid) == null) {
@@ -296,6 +315,7 @@ public class ProfileManager implements Listener {
                         Alkatraz.logDebug("Profile cache miss for non-online player " + uuid
                                 + " (" + profileClass.getSimpleName() + ") - skipped disk load");
                     }
+                    loadLocks.remove(uuid, lock);
                     return null;
                 }
 
@@ -303,15 +323,11 @@ public class ProfileManager implements Listener {
                 if (Alkatraz.isLoggable(VerbosityLevel.HIGH)) {
                     Alkatraz.logHigh("Loading profile " + profileClass.getSimpleName() + " for " + uuid);
                 }
-                profile = ProfilePersistence.loadProfile(uuid, profileClass);
-                cache.cacheProfile(uuid, profile);
+                profile = (T) cache.cacheProfile(uuid, ProfilePersistence.loadProfile(uuid, profileClass));
 
+                loadLocks.remove(uuid, lock);
                 return profile;
             }
-        } finally {
-            // Evict the per-UUID lock after the load completes so admin inspection
-            // of offline players (and transient lookups) do not leak lock objects.
-            loadLocks.remove(uuid, lock);
         }
     }
 
@@ -335,41 +351,54 @@ public class ProfileManager implements Listener {
         }
 
         Map<UUID, Collection<Profile>> evicted = new HashMap<>();
-        Object lock = loadLocks.computeIfAbsent(uuid, k -> new Object());
-        try {
+        while (true) {
+            Object lock = loadLocks.computeIfAbsent(uuid, k -> new Object());
             synchronized (lock) {
+                if (loadLocks.get(uuid) != lock) continue;
                 profile = cache.getProfile(uuid, profileClass);
                 if (profile != null) {
+                    loadLocks.remove(uuid, lock);
                     return profile;
                 }
 
                 if (Alkatraz.isLoggable(VerbosityLevel.HIGH)) {
                     Alkatraz.logHigh("Loading profile " + profileClass.getSimpleName() + " for " + uuid);
                 }
-                profile = ProfilePersistence.loadProfile(uuid, profileClass);
-                cache.cacheProfile(uuid, profile);
+                profile = (T) cache.cacheProfile(uuid, ProfilePersistence.loadProfile(uuid, profileClass));
 
                 // Bound the cache: offline profiles loaded for admin paths are
                 // kept (so mutations persist), but evict older offline entries
-                // once the cache grows past a sane size.
+                // once the cache grows past a sane size. Only collect the
+                // candidates here; they are saved and removed below, outside
+                // the load lock, so a failed save never loses the only copy.
                 if (cache.size() > 512) {
                     for (UUID cached : cache.getCachedPlayers()) {
                         if (!cached.equals(uuid) && Bukkit.getPlayer(cached) == null) {
-                            evicted.put(cached, cache.removePlayer(cached).values());
+                            evicted.put(cached, cache.getAllProfiles(cached));
                         }
                     }
                 }
+                loadLocks.remove(uuid, lock);
             }
-        } finally {
-            // Evict the per-UUID lock after the load completes so admin inspection
-            // of offline players does not leak lock objects for the process lifetime.
-            loadLocks.remove(uuid, lock);
+            break;
         }
         // Save outside the load lock: waiting for saveLock while holding it can
         // deadlock against reloadPlayer, which takes the two in the other order.
-        for (Collection<Profile> profiles : evicted.values()) {
-            for (Profile evictedProfile : profiles) {
-                saveProfile(evictedProfile);
+        // Save first, remove from cache only on success, and stop once the
+        // cache is back down to the target size instead of evicting everyone.
+        for (Map.Entry<UUID, Collection<Profile>> entry : evicted.entrySet()) {
+            if (cache.size() <= 256) break;
+            UUID cached = entry.getKey();
+            if (Bukkit.getPlayer(cached) != null) continue;
+            boolean saved = true;
+            for (Profile evictedProfile : entry.getValue()) {
+                saved &= saveProfile(evictedProfile);
+            }
+            if (saved) {
+                cache.removePlayer(cached);
+            } else {
+                Alkatraz.getInstance().getLogger().log(Level.SEVERE,
+                        "Failed to save evicted profiles for " + cached + "; keeping them cached");
             }
         }
         return profile;
@@ -408,11 +437,11 @@ public class ProfileManager implements Listener {
      * Saves a profile to disk
      * @param profile The profile to save
      */
-    public static void saveProfile(Profile profile) {
+    public static boolean saveProfile(Profile profile) {
         ensureInitialized();
         saveLock.lock();
         try {
-            ProfilePersistence.saveProfile(profile);
+            return ProfilePersistence.saveProfile(profile);
         } finally {
             saveLock.unlock();
         }
@@ -436,10 +465,10 @@ public class ProfileManager implements Listener {
         try {
             Collection<Profile> profiles = cache.getAllProfiles(uuid);
 
-            if (profiles.isEmpty()) {
-                // Not cached, load from disk to save (ensures all profiles are saved)
-                profiles = ProfilePersistence.loadAllProfiles(uuid).values();
-            }
+            // Nothing cached: there is nothing to save. Loading from disk only
+            // to write it straight back would re-save a blank load-error
+            // profile over the original file, so skip instead.
+            if (profiles.isEmpty()) return;
 
             ProfilePersistence.saveAllProfiles(uuid, profiles);
         } finally {
@@ -464,14 +493,19 @@ public class ProfileManager implements Listener {
 
         // Join loading and async getProfile() callers must share one lock per UUID,
         // or both parse an instance and the loser's changes are never saved. The lock
-        // is left in place until quit (getProfile removes it after its own load).
-        Object lock = loadLocks.computeIfAbsent(uuid, k -> new Object());
-        synchronized (lock) {
-            for (Class<? extends Profile> profileClass : ProfileRegistry.getRegisteredProfiles()) {
-                if (cache.getProfile(uuid, profileClass) != null) continue;
-                Profile profile = ProfilePersistence.loadProfile(uuid, profileClass);
-                cache.cacheProfile(uuid, profile);
+        // is evicted inside the synchronized block; a waiter on an evicted lock
+        // retries with the current lock instead of loading a second copy.
+        while (true) {
+            Object lock = loadLocks.computeIfAbsent(uuid, k -> new Object());
+            synchronized (lock) {
+                if (loadLocks.get(uuid) != lock) continue;
+                for (Class<? extends Profile> profileClass : ProfileRegistry.getRegisteredProfiles()) {
+                    if (cache.getProfile(uuid, profileClass) != null) continue;
+                    cache.cacheProfile(uuid, ProfilePersistence.loadProfile(uuid, profileClass));
+                }
+                loadLocks.remove(uuid, lock);
             }
+            break;
         }
     }
 
@@ -490,11 +524,14 @@ public class ProfileManager implements Listener {
     public static void unloadPlayer(UUID uuid) {
         ensureInitialized();
         saveLock.lock();
+        boolean saved = false;
         try {
             // Save all cached profiles
             Collection<Profile> profiles = cache.getAllProfiles(uuid);
-            if (!profiles.isEmpty()) {
-                ProfilePersistence.saveAllProfiles(uuid, profiles);
+            saved = profiles.isEmpty() || ProfilePersistence.saveAllProfiles(uuid, profiles);
+            if (!saved) {
+                Alkatraz.getInstance().getLogger().log(Level.SEVERE,
+                        "Failed to save profiles for " + uuid + "; keeping cached profile so unsaved data is not discarded");
             }
 
             // Drop mastery boss bars and their delayed-cancel tasks before discarding
@@ -519,9 +556,11 @@ public class ProfileManager implements Listener {
             }
 
         } finally {
-            // Always evict from cache even if save/cleanup threw, so a failed quit
-            // cannot leave a stale row cached.
-            try { cache.removePlayer(uuid); } catch (Exception ignored) { }
+            // Evict from cache only after a successful save; on failure keep the
+            // cached profile so a later autosave can retry instead of losing data.
+            if (saved) {
+                try { cache.removePlayer(uuid); } catch (Exception ignored) { }
+            }
             loadLocks.remove(uuid);
             saveLock.unlock();
         }
@@ -562,10 +601,13 @@ public class ProfileManager implements Listener {
         ensureInitialized();
         saveLock.lock();
         try {
-            // Save any cached profiles before discarding them
+            // Save any cached profiles before discarding them; on failure keep
+            // the live cached profile instead of dropping unsaved data.
             Collection<Profile> cached = cache.getAllProfiles(uuid);
-            if (!cached.isEmpty()) {
-                ProfilePersistence.saveAllProfiles(uuid, cached);
+            if (!cached.isEmpty() && !ProfilePersistence.saveAllProfiles(uuid, cached)) {
+                Alkatraz.getInstance().getLogger().log(Level.SEVERE,
+                        "Failed to save profiles for " + uuid + " before reload; keeping cached profile and skipping reload");
+                return;
             }
             // Remove from cache before loading fresh from disk
             cache.removePlayer(uuid);
@@ -580,16 +622,24 @@ public class ProfileManager implements Listener {
     /**
      * Saves all currently cached profiles
      */
-    public static void saveAllCachedProfiles() {
+    public static boolean saveAllCachedProfiles() {
         ensureInitialized();
-        
+
         int saved = 0;
+        boolean allSaved = true;
         for (UUID uuid : cache.getCachedPlayers()) {
             Collection<Profile> profiles = cache.getAllProfiles(uuid);
-            if (ProfilePersistence.saveAllProfiles(uuid, profiles)) saved++;
+            if (ProfilePersistence.saveAllProfiles(uuid, profiles)) {
+                saved++;
+            } else {
+                allSaved = false;
+                Alkatraz.getInstance().getLogger().log(Level.SEVERE,
+                        "Failed to save profiles for " + uuid + "; keeping cached profile so unsaved data is not discarded");
+            }
         }
-        
+
         Alkatraz.getInstance().getLogger().info("Saved " + saved + " player profiles");
+        return allSaved;
     }
 
     /**

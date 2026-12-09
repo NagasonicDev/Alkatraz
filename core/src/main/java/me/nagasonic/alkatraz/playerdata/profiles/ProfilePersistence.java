@@ -6,6 +6,7 @@ import me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -25,6 +26,46 @@ public class ProfilePersistence {
 
     private static final Map<UUID, File> playerFolders = new ConcurrentHashMap<>();
 
+    // Profiles whose on-disk file could not be read and could not be moved
+    // aside: saving the blank fallback would overwrite the real file, so
+    // saves for these (uuid, profile class) keys are refused until restart.
+    private static final java.util.Set<String> loadErrorKeys = ConcurrentHashMap.newKeySet();
+
+    private static String loadErrorKey(UUID uuid, Class<?> profileClass) {
+        return uuid + ":" + profileClass.getName();
+    }
+
+    private static java.util.logging.Logger logger() {
+        try {
+            Alkatraz instance = Alkatraz.getInstance();
+            if (instance != null && instance.getLogger() != null) return instance.getLogger();
+        } catch (Exception ignored) {
+        }
+        return java.util.logging.Logger.getLogger(ProfilePersistence.class.getName());
+    }
+
+    private static File dataFolder() {
+        return Alkatraz.getInstance().getDataFolder();
+    }
+
+    /** Moves an unreadable profile file to a unique {@code .bak-<timestamp>} name. */
+    private static boolean backupUnreadable(File file) {
+        long stamp = System.currentTimeMillis();
+        File backup = new File(file.getParentFile(), file.getName() + ".bak-" + stamp);
+        int suffix = 0;
+        while (backup.exists()) {
+            backup = new File(file.getParentFile(), file.getName() + ".bak-" + stamp + "-" + (++suffix));
+        }
+        try {
+            Files.move(file.toPath(), backup.toPath());
+            return true;
+        } catch (IOException moveEx) {
+            logger().log(java.util.logging.Level.SEVERE,
+                    "Failed to back up unreadable profile file " + file, moveEx);
+            return false;
+        }
+    }
+
     /**
      * Gets the folder path for a player's data
      * @param uuid Player UUID
@@ -42,6 +83,7 @@ public class ProfilePersistence {
      */
     public static void forgetPlayer(UUID uuid) {
         playerFolders.remove(uuid);
+        loadErrorKeys.removeIf(key -> key.startsWith(uuid + ":"));
     }
 
     /**
@@ -53,6 +95,11 @@ public class ProfilePersistence {
     private static File getProfileFile(UUID uuid, Class<? extends Profile> profileClass) {
         String fileName = getProfileFileName(profileClass);
         return new File(getPlayerFolder(uuid), fileName);
+    }
+
+    private static File getProfileFile(File dataFolder, UUID uuid, Class<? extends Profile> profileClass) {
+        return new File(new File(dataFolder, PLAYERDATA_FOLDER + "/" + uuid),
+                getProfileFileName(profileClass));
     }
 
     /**
@@ -82,7 +129,18 @@ public class ProfilePersistence {
      * @param profile The profile to save
      */
     public static boolean saveProfile(UUID uuid, Profile profile) {
-        File file = getProfileFile(uuid, profile.getClass());
+        return saveProfile(dataFolder(), uuid, profile);
+    }
+
+    /** Save overload taking the data folder explicitly (unit-test seam). */
+    static boolean saveProfile(File dataFolder, UUID uuid, Profile profile) {
+        if (loadErrorKeys.contains(loadErrorKey(uuid, profile.getClass()))) {
+            logger().log(java.util.logging.Level.SEVERE,
+                    "Refusing to save profile " + profile.getClass().getSimpleName() + " for player " + uuid
+                            + ": its file failed to load and could not be backed up, so saving would overwrite the original");
+            return false;
+        }
+        File file = getProfileFile(dataFolder, uuid, profile.getClass());
         file.getParentFile().mkdirs();
         FileConfiguration config = new YamlConfiguration();
 
@@ -130,8 +188,8 @@ public class ProfilePersistence {
                 Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException e) {
-            Alkatraz.getInstance().getLogger().severe("Failed to save profile " + profile.getClass().getSimpleName() + " for player " + uuid);
-            Alkatraz.getInstance().getLogger().log(java.util.logging.Level.SEVERE, "Failed to save profile", e);
+            logger().severe("Failed to save profile " + profile.getClass().getSimpleName() + " for player " + uuid);
+            logger().log(java.util.logging.Level.SEVERE, "Failed to save profile", e);
             playerFolders.remove(uuid);
             return false;
         } finally {
@@ -147,7 +205,12 @@ public class ProfilePersistence {
      * @return Loaded profile, or a blank profile if file doesn't exist
      */
     public static <T extends Profile> T loadProfile(UUID uuid, Class<T> profileClass) {
-        File file = getProfileFile(uuid, profileClass);
+        return loadProfile(dataFolder(), uuid, profileClass);
+    }
+
+    /** Load overload taking the data folder explicitly (unit-test seam). */
+    static <T extends Profile> T loadProfile(File dataFolder, UUID uuid, Class<T> profileClass) {
+        File file = getProfileFile(dataFolder, uuid, profileClass);
         T profile = ProfileRegistry.createBlankProfile(uuid, profileClass);
 
         if (!file.exists()) {
@@ -155,7 +218,34 @@ public class ProfilePersistence {
             return profile;
         }
 
-        FileConfiguration config = YamlConfiguration.loadConfiguration(file);
+        if (file.length() == 0) {
+            logger().log(java.util.logging.Level.SEVERE,
+                    "Empty profile file " + file + " for player " + uuid + "; backing it up before loading a blank profile");
+            if (!backupUnreadable(file)) {
+                loadErrorKeys.add(loadErrorKey(uuid, profileClass));
+            }
+            return profile;
+        }
+
+        FileConfiguration config = new YamlConfiguration();
+        try {
+            config.load(file);
+        } catch (InvalidConfigurationException e) {
+            logger().log(java.util.logging.Level.SEVERE,
+                    "Corrupt profile file " + file + " for player " + uuid + "; backing it up before loading a blank profile", e);
+            if (!backupUnreadable(file)) {
+                loadErrorKeys.add(loadErrorKey(uuid, profileClass));
+            }
+            return profile;
+        } catch (IOException e) {
+            logger().log(java.util.logging.Level.SEVERE,
+                    "Failed to load profile file " + file + " for player " + uuid + "; backing it up before loading a blank profile", e);
+            if (!backupUnreadable(file)) {
+                loadErrorKeys.add(loadErrorKey(uuid, profileClass));
+            }
+            return profile;
+        }
+        loadErrorKeys.remove(loadErrorKey(uuid, profileClass));
 
         // Load all integer stats
         if (config.contains("stats.ints")) {
@@ -187,6 +277,7 @@ public class ProfilePersistence {
             mp.setMana(mp.getMana());
             mp.setMaxFocus(mp.getMaxFocus());
             mp.setFocus(mp.getFocus());
+            mp.setArcaneKnowledge(mp.getArcaneKnowledge());
         }
 
         // Load all float stats
@@ -259,7 +350,7 @@ public class ProfilePersistence {
                 try {
                     mp.setHotbarSpell(Integer.parseInt(key), hotbarSection.getString(key));
                 } catch (NumberFormatException e) {
-                    Alkatraz.getInstance().getLogger().warning("Invalid hotbar slot key '" + key + "' for player " + uuid);
+                    logger().warning("Invalid hotbar slot key '" + key + "' for player " + uuid);
                 }
             }
         }
