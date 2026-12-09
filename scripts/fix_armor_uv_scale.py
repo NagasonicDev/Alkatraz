@@ -8,9 +8,12 @@ texture_size/16 keeps the exact same texel sampling on the same textures.
 """
 import json
 import glob
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
 
 for path in sorted(glob.glob(
-        'resource-packs/Alkatraz-Modern/assets/alkatraz/models/item/*_3d.json')):
+        str(ROOT / 'resource-packs/Alkatraz-Modern/assets/alkatraz/models/item/*_3d.json'))):
     with open(path) as f:
         model = json.load(f)
     ts_w, ts_h = model['texture_size']

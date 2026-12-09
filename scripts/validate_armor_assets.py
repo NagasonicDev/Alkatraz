@@ -1,6 +1,8 @@
 import json, glob, os, re, struct
+from pathlib import Path
 
-base = 'resource-packs/Alkatraz-Modern/assets'
+ROOT = Path(__file__).resolve().parents[1]
+base = str(ROOT / 'resource-packs/Alkatraz-Modern/assets')
 SETS = ['apprentice', 'scholar', 'enchanter', 'archmage']
 SLOTS = ['hat', 'robe', 'leggings', 'boots']
 KEYS = [f'{s}_{sl}' for s in SETS for sl in SLOTS]
@@ -94,7 +96,7 @@ def yaml_cmds():
     import yaml
     cmds = {}
     for k in KEYS:
-        with open(f'core/src/main/resources/magic/items/{k}.yml') as fh:
+        with open(ROOT / f'core/src/main/resources/magic/items/{k}.yml') as fh:
             d = yaml.safe_load(fh)
         cmds[k] = d.get('custom_model_data') or d.get('visual', {}).get('custom_model_data')
     return cmds
@@ -115,7 +117,7 @@ except Exception as e:
     print('yaml check skipped:', e)
 
 # 6) pack.mcmeta
-print(open('resource-packs/Alkatraz-Modern/pack.mcmeta').read())
+print(open(ROOT / 'resource-packs/Alkatraz-Modern/pack.mcmeta').read())
 
 print('\nPROBLEMS:' if problems else '\nNO PROBLEMS FOUND')
 for p in problems:

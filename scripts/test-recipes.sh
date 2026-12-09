@@ -61,21 +61,18 @@ assert_log_not_contains "Registered recipe " "no per-recipe registration logs"
 
 for key in ci_shaped ci_shapeless ci_smithing ci_stonecutter ci_brewing ci_anvil \
            ci_cooking ci_custom ci_gated ci_hidden ci_permission; do
-    MARKER=$(wc -l < "$LOG_FILE")
-    send_command "recipes unlock alkatraz:${key}"
-    assert_window_contains $((MARKER + 1)) "You must specify a player when running this from console" \
+    run_command_and_expect "recipes unlock alkatraz:${key}" \
+        "You must specify a player when running this from console" \
         "registered ${key}"
 done
 
 for key in ci_dup ci_override; do
-    MARKER=$(wc -l < "$LOG_FILE")
-    send_command "recipes unlock alkatraz:${key}"
-    assert_window_contains $((MARKER + 1)) "You must specify a player when running this from console" \
+    run_command_and_expect "recipes unlock alkatraz:${key}" \
+        "You must specify a player when running this from console" \
         "${key} key registered"
 done
-MARKER=$(wc -l < "$LOG_FILE")
-send_command "recipes unlock minecraft:stick"
-assert_window_contains $((MARKER + 1)) "You must specify a player when running this from console" \
+run_command_and_expect "recipes unlock minecraft:stick" \
+    "You must specify a player when running this from console" \
     "conflict fixture key registered"
 
 for key in ci_shaped ci_shapeless ci_smithing ci_stonecutter ci_brewing ci_anvil \
@@ -107,9 +104,8 @@ send_command "recipes reload"
 wait_for_new_log_match $((MARKER + 1)) "Recipes reloaded \(.*\)" "reload command acknowledged"
 assert_window_contains $((MARKER + 1)) "Registered [0-9]+ recipes\\." "reload count log"
 
-MARKER=$(wc -l < "$LOG_FILE")
-send_command "recipes unlock alkatraz:ci_postadd"
-assert_window_contains $((MARKER + 1)) "You must specify a player when running this from console" \
+run_command_and_expect "recipes unlock alkatraz:ci_postadd" \
+    "You must specify a player when running this from console" \
     "reload registers added fixture"
 
 WINDOW=$(wc -l < "$LOG_FILE")
@@ -117,9 +113,8 @@ rm -f "${RECIPES_DIR}/ci_shapeless.yml"
 send_command "recipes reload"
 wait_for_new_log_match $((WINDOW + 1)) "Recipes reloaded \(.*\)" "second reload acknowledged"
 
-MARKER=$(wc -l < "$LOG_FILE")
-send_command "recipes unlock alkatraz:ci_shapeless"
-assert_window_contains $((MARKER + 1)) "Unknown recipe:.*alkatraz:ci_shapeless" \
+run_command_and_expect "recipes unlock alkatraz:ci_shapeless" \
+    "Unknown recipe:.*alkatraz:ci_shapeless" \
     "reload removes deleted fixture"
 assert_no_exceptions "no exceptions during reloads"
 
@@ -145,20 +140,17 @@ end_test_section
 begin_test_section "Recipe malformed fixtures"
 
 assert_log_contains "Empty recipe shape for alkatraz:ci_bad_shape" "bad shape warning"
-MARKER=$(wc -l < "$LOG_FILE")
-send_command "recipes unlock alkatraz:ci_bad_shape"
-assert_window_contains $((MARKER + 1)) "Unknown recipe:.*alkatraz:ci_bad_shape" "bad shape not registered"
+run_command_and_expect "recipes unlock alkatraz:ci_bad_shape" \
+    "Unknown recipe:.*alkatraz:ci_bad_shape" "bad shape not registered"
 
 assert_log_contains "Unknown ingredient 'definitely_not_a_material' in recipe" "bad ingredient warning"
 assert_log_contains "Empty ingredients for shapeless recipe alkatraz:ci_bad_ingredient" "bad shapeless empty warning"
-MARKER=$(wc -l < "$LOG_FILE")
-send_command "recipes unlock alkatraz:ci_bad_ingredient"
-assert_window_contains $((MARKER + 1)) "Unknown recipe:.*alkatraz:ci_bad_ingredient" "bad ingredient not registered"
+run_command_and_expect "recipes unlock alkatraz:ci_bad_ingredient" \
+    "Unknown recipe:.*alkatraz:ci_bad_ingredient" "bad ingredient not registered"
 
 assert_log_contains "Unknown recipe type 'WAFFLE', defaulting to SHAPED" "bad type warning"
-MARKER=$(wc -l < "$LOG_FILE")
-send_command "recipes unlock alkatraz:ci_bad_type"
-assert_window_contains $((MARKER + 1)) "Unknown recipe:.*alkatraz:ci_bad_type" "bad type not registered"
+run_command_and_expect "recipes unlock alkatraz:ci_bad_type" \
+    "Unknown recipe:.*alkatraz:ci_bad_type" "bad type not registered"
 
 assert_log_contains "Recipe missing 'definition'/'id' key" "missing key warning"
 assert_no_exceptions "no exceptions from malformed fixtures"
@@ -174,17 +166,17 @@ for key in ci_gated ci_hidden ci_permission; do
         "no loader warnings for ${key}"
 done
 
-send_command "recipes unlock alkatraz:ci_shaped"
-assert_log_contains "You must specify a player when running this from console" "console unlock requires player"
+run_command_and_expect "recipes unlock alkatraz:ci_shaped" \
+    "You must specify a player when running this from console" "console unlock requires player"
 
-send_command "recipes lock alkatraz:ci_shaped"
-assert_log_contains "You must specify a player when running this from console" "console lock requires player"
+run_command_and_expect "recipes lock alkatraz:ci_shaped" \
+    "You must specify a player when running this from console" "console lock requires player"
 
-send_command "recipes give alkatraz:ci_shaped"
-assert_log_contains "You must specify a player when running this from console" "console give requires player"
+run_command_and_expect "recipes give alkatraz:ci_shaped" \
+    "You must specify a player when running this from console" "console give requires player"
 
-send_command "recipes check nobody alkatraz:ci_shaped"
-assert_log_contains "Couldn't find a player named nobody\\." "check unknown player message"
+run_command_and_expect "recipes check nobody alkatraz:ci_shaped" \
+    "Couldn't find a player named nobody\\." "check unknown player message"
 
 MARKER=$(wc -l < "$LOG_FILE")
 send_command "recipes reload"

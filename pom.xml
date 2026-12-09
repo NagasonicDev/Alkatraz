@@ -27,7 +27,6 @@
         <module>dist</module>
         <module>v1_19_R1</module>
         <module>v1_19_R2</module>
-        <module>v1_19_R3</module>
         <module>v1_20_R1</module>
         <module>v1_20_R2</module>
         <module>v1_20_R3</module>
@@ -41,7 +40,6 @@
         <module>v1_21_R7</module>
         <module>v26_R1</module>
         <module>v26_R2</module>
-        <module>v26_R3</module>
     </modules>
 
     <profiles>

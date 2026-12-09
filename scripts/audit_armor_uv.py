@@ -1,6 +1,8 @@
 import json, glob, os, struct
+from pathlib import Path
 
-base = 'resource-packs/Alkatraz-Modern/assets'
+ROOT = Path(__file__).resolve().parents[1]
+base = str(ROOT / 'resource-packs/Alkatraz-Modern/assets')
 SETS = ['apprentice', 'scholar', 'enchanter', 'archmage']
 SLOTS = ['hat', 'robe', 'leggings', 'boots']
 KEYS = [f'{s}_{sl}' for s in SETS for sl in SLOTS]

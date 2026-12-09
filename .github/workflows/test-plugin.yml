@@ -3,9 +3,14 @@ name: Test Plugin Compatibility
 on:
   workflow_dispatch:
   push:
+  pull_request:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # ---------------------------------------------------------------------
@@ -53,14 +58,13 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
 
+      # Bump epoch1 -> epoch2 in the key to invalidate when upstream Spigot snapshots change.
       - name: Cache remapped Spigot artifacts
         id: cache
         uses: actions/cache@v4
         with:
           path: nms-stage
-          # Bump this suffix (-v1 -> -v2) to force a rebuild of every
-          # version, e.g. if Spigot re-patches something retroactively.
-          key: spigot-nms-${{ matrix.version }}-v5.5
+          key: spigot-nms-epoch1-${{ matrix.version }}-${{ hashFiles('scripts/build-spigot.sh', '.github/workflows/nms-versions.txt') }}
 
       - name: Build with BuildTools (cache miss only)
         if: steps.cache.outputs.cache-hit != 'true'
@@ -93,7 +97,9 @@ jobs:
           distribution: temurin
           java-version: '26'
           cache: maven
-          cache-dependency-path: .github/workflows/maven-cache-key.txt
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/nms-versions.txt
 
       - name: Download and install all NMS artifacts
         uses: actions/download-artifact@v4
@@ -122,7 +128,9 @@ jobs:
           distribution: temurin
           java-version: '26'
           cache: maven
-          cache-dependency-path: .github/workflows/maven-cache-key.txt
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/nms-versions.txt
 
       - name: Download and install all NMS artifacts
         uses: actions/download-artifact@v4

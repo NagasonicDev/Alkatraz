@@ -19,11 +19,6 @@
         </dependency>
         <dependency>
             <groupId>me.nagasonic</groupId>
-            <artifactId>alkatraz-v26_R3</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>me.nagasonic</groupId>
             <artifactId>alkatraz-v26_R2</artifactId>
             <version>${project.version}</version>
         </dependency>
@@ -85,11 +80,6 @@
         <dependency>
             <groupId>me.nagasonic</groupId>
             <artifactId>alkatraz-v1_20_R1</artifactId>
-            <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>me.nagasonic</groupId>
-            <artifactId>alkatraz-v1_19_R3</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

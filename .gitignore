@@ -30,6 +30,7 @@ out/
 !scripts/fix_armor_uv_scale.py
 !scripts/audit_armor_uv.py
 !scripts/validate_armor_assets.py
+!scripts/check_version_parity.py
 
 # Package Files #
 *.jar
@@ -145,3 +146,7 @@ rename_nms_packages.ps1
 
 /resource-packs/
 /.archify/
+/Alkatraz_Spell_Review.md
+/changelog/
+/texture-improvement-plan.md
+/texture-review-report.md
