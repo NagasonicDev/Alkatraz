@@ -52,7 +52,12 @@ public class MobModifier implements Listener {
     private static final double SPAWN_SCAN_RADIUS = 50;
 
     /** Cache parsed configs so we only hit disk once per entity type per session. */
-    private final Map<EntityType, MobProfile> profileCache = new HashMap<>();
+    private static final Map<EntityType, MobProfile> PROFILE_CACHE = new HashMap<>();
+
+    /** Drops cached profiles so edited mob YAML takes effect on /alkatraz reload. */
+    public static void clearProfiles() {
+        PROFILE_CACHE.clear();
+    }
 
     // -------------------------------------------------------------------------
     // Spawn handler
@@ -85,20 +90,30 @@ public class MobModifier implements Listener {
      * (intentional — most mob types won't have one).
      */
     private MobProfile getProfile(EntityType type) {
-        if (profileCache.containsKey(type)) {
-            return profileCache.get(type);
+        if (PROFILE_CACHE.containsKey(type)) {
+            return PROFILE_CACHE.get(type);
         }
 
-        String path = "mobs/" + type.name().toLowerCase() + ".yml";
+        String name = type.name().toLowerCase();
+        // Pre-1.20.5 enum names differ from the vanilla ids the files are named after.
+        name = switch (name) {
+            case "mushroom_cow" -> "mooshroom";
+            case "snowman" -> "snow_golem";
+            default -> name;
+        };
+        String path = "mobs/" + name + ".yml";
 
-        if (!Alkatraz.getPluginConfig().contains(path)) {
-            profileCache.put(type, null);
+        // The files live in the data folder, not inside config.yml; checking the
+        // plugin config for this path always failed and disabled every profile.
+        java.io.File mobFile = new java.io.File(Alkatraz.getInstance().getDataFolder(), path);
+        if (!mobFile.isFile()) {
+            PROFILE_CACHE.put(type, null);
             return null;
         }
 
         Config configOpt = ConfigManager.getConfig(path);
         if (configOpt == null) {
-            profileCache.put(type, null);
+            PROFILE_CACHE.put(type, null);
             return null;
         }
 
@@ -112,7 +127,7 @@ public class MobModifier implements Listener {
         }
         profile.spellIds = cfg.getStringList("spells");
 
-        profileCache.put(type, profile);
+        PROFILE_CACHE.put(type, profile);
         return profile;
     }
 

@@ -15,19 +15,22 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class CastSpellGoal implements Goal {
 
     private static final int WIND_UP_TICKS = 15;
 
+    /** One goal instance is shared by every mob of a brain, so mutable state lives per mob. */
+    private static final Map<Mob, CastState> STATES = Collections.synchronizedMap(new WeakHashMap<>());
+
     private final double castRange;
     private final int globalCooldownTicks;
-    private int cooldownTimer = 0;
-    private int windUpTimer = 0;
-    private Spell selectedSpell = null;
 
     public CastSpellGoal(SpellCastConfig config) {
         this.castRange = config.castRange();
@@ -41,16 +44,17 @@ public class CastSpellGoal implements Goal {
 
     @Override
     public boolean canStart(MobBrainContext ctx) {
-        if (cooldownTimer > 0) {
-            cooldownTimer--;
+        CastState state = state(ctx);
+        if (state.cooldownTimer > 0) {
+            state.cooldownTimer--;
             return false;
         }
         LivingEntity target = ctx.getTarget();
         if (target == null || target.isDead()) return false;
         if (ctx.distanceSq(target) > castRange * castRange) return false;
         if (!ctx.hasLineOfSight(target)) return false;
-        selectedSpell = selectSpell(ctx, MagicEntities.getSpells(ctx.self()));
-        return selectedSpell != null;
+        state.selectedSpell = selectSpell(ctx, MagicEntities.getSpells(ctx.self()));
+        return state.selectedSpell != null;
     }
 
     @Override
@@ -59,34 +63,40 @@ public class CastSpellGoal implements Goal {
         if (target == null || target.isDead()) return false;
         double range = castRange * 1.2;
         if (ctx.distanceSq(target) > range * range) return false;
-        return windUpTimer < WIND_UP_TICKS;
+        return state(ctx).windUpTimer < WIND_UP_TICKS;
     }
 
     @Override
     public void start(MobBrainContext ctx) {
-        windUpTimer = 0;
+        state(ctx).windUpTimer = 0;
     }
 
     @Override
     public void stop(MobBrainContext ctx) {
-        selectedSpell = null;
-        windUpTimer = 0;
+        CastState state = state(ctx);
+        state.selectedSpell = null;
+        state.windUpTimer = 0;
     }
 
     @Override
     public void tick(MobBrainContext ctx) {
         LivingEntity target = ctx.getTarget();
         if (target == null) return;
+        CastState state = state(ctx);
         ctx.lookAt(target.getEyeLocation());
-        windUpTimer++;
-        if (windUpTimer >= WIND_UP_TICKS) {
-            if (selectedSpell == null) {
-                selectedSpell = selectSpell(ctx, MagicEntities.getSpells(ctx.self()));
+        state.windUpTimer++;
+        if (state.windUpTimer >= WIND_UP_TICKS) {
+            if (state.selectedSpell == null) {
+                state.selectedSpell = selectSpell(ctx, MagicEntities.getSpells(ctx.self()));
             }
-            if (selectedSpell == null) return;
-            fireCast(ctx);
-            cooldownTimer = globalCooldownTicks;
+            if (state.selectedSpell == null) return;
+            fireCast(ctx, state.selectedSpell);
+            state.cooldownTimer = globalCooldownTicks;
         }
+    }
+
+    private static CastState state(MobBrainContext ctx) {
+        return STATES.computeIfAbsent(ctx.self(), mob -> new CastState());
     }
 
     private Spell selectSpell(MobBrainContext ctx, List<Spell> spells) {
@@ -100,8 +110,7 @@ public class CastSpellGoal implements Goal {
         return null;
     }
 
-    private void fireCast(MobBrainContext ctx) {
-        final Spell spell = selectedSpell;
+    private void fireCast(MobBrainContext ctx, Spell spell) {
         if (spell == null) return;
         ItemStack item = ctx.getMainHandItem();
         ItemStack wand = (item != null && item.getType() != Material.AIR && WandUtils.isWand(item)) ? item : null;
@@ -112,9 +121,15 @@ public class CastSpellGoal implements Goal {
         float baseCastTime = spell.getFullCastTime(wand, spell.getCastTime());
         long finalCastTime = (long) (baseCastTime * 20.0f);
         Bukkit.getScheduler().runTaskLater(Alkatraz.getInstance(), () -> {
-            if (ctx.self() == null || ctx.self().isDead()) return;
             Bukkit.getScheduler().cancelTask(circleTaskId);
+            if (ctx.self() == null || ctx.self().isDead()) return;
             spell.mobCast(ctx.self(), wand);
         }, finalCastTime);
+    }
+
+    private static final class CastState {
+        int cooldownTimer;
+        int windUpTimer;
+        Spell selectedSpell;
     }
 }

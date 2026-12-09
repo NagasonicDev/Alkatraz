@@ -85,12 +85,14 @@ public class MagicBrainServiceImpl implements MagicBrainService {
             return 0;
         }
         int count = 0;
+        java.util.Set<String> reloaded = new java.util.HashSet<>();
         for (World world : Bukkit.getWorlds()) {
             for (LivingEntity entity : world.getLivingEntities()) {
                 if (!(entity instanceof Mob)) continue;
                 String brainId = resolveBrainId(entity);
                 if (brainId == null) continue;
-                MagicBrains.reload(brainId);
+                // Reload each brain once, not once per entity wearing it.
+                if (reloaded.add(brainId)) MagicBrains.reload(brainId);
                 GoalBrain brain = MagicBrains.brain(brainId);
                 if (brain == null) continue;
                 Alkatraz.getNms().applyBrain(entity, brain);

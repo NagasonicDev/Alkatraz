@@ -21,11 +21,12 @@ public final class ActivityScheduler {
     /** Buckets a Minecraft time-of-day value (tick, modulo 24000). */
     public static TimeOfDayPredicate bucketOf(long timeOfDay) {
         long t = Math.floorMod(timeOfDay, 24000);
+        // Sunrise starts at 23000; there was no DAWN bucket before.
+        if (t >= 23000) return TimeOfDayPredicate.DAWN;
         if (t < 12000) return TimeOfDayPredicate.DAY;
         if (t < 13800) return TimeOfDayPredicate.DUSK;
         if (t < 18000) return TimeOfDayPredicate.NIGHT;
-        if (t < 18500) return TimeOfDayPredicate.MIDNIGHT;
-        return TimeOfDayPredicate.NIGHT;
+        return TimeOfDayPredicate.MIDNIGHT;
     }
 
     public static String select(TaskBrain brain, @Nullable String pinnedActivity,

@@ -93,11 +93,23 @@ public final class MobMemoryStore {
     }
 
     public void writeTo(NBTCompound nbt, long nowTick) {
+        Map<MemoryKey<?>, Object> live = liveValues(nowTick);
+        // Drop erased/expired keys, otherwise the next readFrom restores them forever.
+        java.util.Set<String> existing = nbt.getKeys();
+        if (existing != null) {
+            for (String key : existing) {
+                if (!live.containsKey(new MemoryKey<>(key))) nbt.removeKey(key);
+            }
+        }
         for (Map.Entry<MemoryKey<?>, TimedValue> entry : values.entrySet()) {
             TimedValue timed = entry.getValue();
             if (timed.isExpired(nowTick)) continue;
             NBTCompound slot = nbt.getOrCreateCompound(entry.getKey().id());
-            slot.setLong("expiry", timed.expireTick());
+            // Persist the remaining lifetime, not the absolute tick: the tick clock
+            // restarts at 0 on server restart, so an absolute expiry would be
+            // restored as a fresh full duration.
+            long remaining = timed.expireTick() < 0 ? -1 : Math.max(0, timed.expireTick() - nowTick);
+            slot.setLong("remaining", remaining);
             writeValue(slot, timed.value());
         }
     }
@@ -177,6 +189,7 @@ public final class MobMemoryStore {
     }
 
     public static MobMemoryStore readFrom(NBTCompound nbt,
+                                          long nowTick,
                                           Function<UUID, LivingEntity> entityResolver,
                                           Function<String, World> worldResolver) {
         MobMemoryStore store = new MobMemoryStore();
@@ -187,14 +200,15 @@ public final class MobMemoryStore {
             Object value = readValue(slot, entityResolver, worldResolver);
             if (value == null) continue;
             MemoryKey<Object> memoryKey = new MemoryKey<>(key);
-            store.values.put(memoryKey, new TimedValue(value, slot.getLong("expiry")));
+            long remaining = slot.getLong("remaining");
+            store.values.put(memoryKey, new TimedValue(value, remaining < 0 ? -1 : nowTick + remaining));
             store.registered.add(memoryKey);
         }
         return store;
     }
 
-    public static MobMemoryStore readFrom(NBTCompound nbt) {
-        return readFrom(nbt,
+    public static MobMemoryStore readFrom(NBTCompound nbt, long nowTick) {
+        return readFrom(nbt, nowTick,
                 uuid -> {
                     Entity entity = Bukkit.getEntity(uuid);
                     return entity instanceof LivingEntity living ? living : null;

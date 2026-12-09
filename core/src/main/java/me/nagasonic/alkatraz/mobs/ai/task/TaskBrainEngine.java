@@ -167,9 +167,10 @@ public final class TaskBrainEngine implements TaskBrainContext {
         }
         currentActivity = wanted;
         GoalBrain goals = activityBrains.get(wanted);
-        if (goals != null) {
-            LivingEntity entity = getEntity();
-            if (entity instanceof Mob mob) AiApplier.applyGoalBrain(mob, goals);
+        LivingEntity entity = getEntity();
+        if (entity instanceof Mob mob) {
+            // A missing activity brain must still clear the previous activity's goals.
+            AiApplier.applyGoalBrain(mob, goals != null ? goals : GoalBrain.builder().build());
         }
     }
 

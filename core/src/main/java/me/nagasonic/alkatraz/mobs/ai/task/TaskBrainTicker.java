@@ -147,7 +147,7 @@ public final class TaskBrainTicker implements Listener {
     }
 
     private static MobMemoryStore readMemory(LivingEntity entity) {
-        return NBT.getPersistentData(entity, nbt -> MobMemoryStore.readFrom((NBTCompound) nbt.getCompound(MEMORY_KEY)));
+        return NBT.getPersistentData(entity, nbt -> MobMemoryStore.readFrom((NBTCompound) nbt.getCompound(MEMORY_KEY), currentTick));
     }
 
     private static void tickAll() {

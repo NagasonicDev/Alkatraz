@@ -95,10 +95,22 @@ public class MobProfile {
         if (raw == null || raw.isBlank()) {
             return null;
         }
+        String name = raw.trim().toUpperCase();
         try {
-            return EntityType.valueOf(raw.trim().toUpperCase());
+            return EntityType.valueOf(name);
         } catch (IllegalArgumentException ignored) {
-            return null;
+            // Pre-1.20.5 enum names: MOOSHROOM/SNOW_GOLEM only exist from 1.20.5.
+            String legacy = switch (name) {
+                case "MOOSHROOM" -> "MUSHROOM_COW";
+                case "SNOW_GOLEM" -> "SNOWMAN";
+                default -> null;
+            };
+            if (legacy == null) return null;
+            try {
+                return EntityType.valueOf(legacy);
+            } catch (IllegalArgumentException ignoredLegacy) {
+                return null;
+            }
         }
     }
 

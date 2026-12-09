@@ -6,6 +6,7 @@ import me.nagasonic.alkatraz.api.mobs.MagicEntityType;
 import me.nagasonic.alkatraz.mobs.ai.task.TaskBrainTicker;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.SpellRegistry;
+import me.nagasonic.alkatraz.util.AttributeCompat;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.LivingEntity;
@@ -64,22 +65,28 @@ public interface MagicEntity {
         });
 
         if (profile.getMaxHealth() > 0) {
-            AttributeInstance maxHealth = self.getAttribute(Attribute.GENERIC_MAX_HEALTH);
+            AttributeInstance maxHealth = attribute(self, "max_health");
             if (maxHealth != null) {
                 maxHealth.setBaseValue(profile.getMaxHealth());
                 self.setHealth(profile.getMaxHealth());
             }
         }
         if (profile.getAttackDamage() > 0) {
-            AttributeInstance attackDamage = self.getAttribute(Attribute.GENERIC_ATTACK_DAMAGE);
+            AttributeInstance attackDamage = attribute(self, "attack_damage");
             if (attackDamage != null) attackDamage.setBaseValue(profile.getAttackDamage());
         }
         if (profile.getKnockbackResistance() > 0) {
-            AttributeInstance kb = self.getAttribute(Attribute.GENERIC_KNOCKBACK_RESISTANCE);
+            AttributeInstance kb = attribute(self, "knockback_resistance");
             if (kb != null) kb.setBaseValue(profile.getKnockbackResistance());
         }
 
         TaskBrainTicker.attach(self);
+    }
+
+    /** Attribute names changed in 1.21.3; resolve both spellings and tolerate a missing one. */
+    private static AttributeInstance attribute(LivingEntity self, String name) {
+        Attribute attribute = AttributeCompat.resolve(name);
+        return attribute == null ? null : self.getAttribute(attribute);
     }
 
     default double getAffinity(Element element) {
