@@ -203,3 +203,20 @@ particles:
 combat:
   # Multiplier applied to spell damage dealt to boss entities. 1.0 disables the guard.
   boss_damage_multiplier: 0.6
+
+# ==============================
+# Magic mobs
+# ==============================
+mobs:
+  strength_scaling:
+    # When a mob spawns, its elemental affinity/resistance grow by a fraction
+    # of the strongest nearby player's matching stat (per element), so mobs
+    # rise to the level of the players around them. With no player nearby the
+    # mob profile values are used unchanged. Applies to vanilla and magic mobs.
+    enabled: true
+    # Half-extent of the box scanned for nearby players at spawn.
+    radius: 50
+    # Fraction of the strongest nearby affinity added to the mob's affinity.
+    affinity_factor: 0.25
+    # Fraction of the strongest nearby resistance added to the mob's resistance.
+    resistance_factor: 0.25

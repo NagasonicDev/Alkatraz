@@ -69,10 +69,16 @@ public final class MagicEntities {
     public static Optional<LivingEntity> spawn(MagicEntityType type, Location location) {
         Objects.requireNonNull(type,     "type");
         Objects.requireNonNull(location, "location");
-        return Alkatraz.getNms()
+        Optional<LivingEntity> spawned = Alkatraz.getNms()
                 .spawnMagicEntity(type.getId(), location)
                 .filter(LivingEntity.class::isInstance)
                 .map(LivingEntity.class::cast);
+        // initMagic stamped the unscaled profile before the entity had a final
+        // position; now that it is placed, scale from nearby player strength.
+        // Recomputed from the base profile, so this stays correct even if the
+        // CreatureSpawnEvent path in MobModifier already applied it.
+        spawned.ifPresent(MobModifier::applyMagicStrengthScaling);
+        return spawned;
     }
 
     public static Optional<LivingEntity> spawn(String id, Location location) {
