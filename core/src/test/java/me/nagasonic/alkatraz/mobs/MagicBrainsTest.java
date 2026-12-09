@@ -150,6 +150,8 @@ class MagicBrainsTest {
     @Order(6)
     void registerAllReloadsEveryType() {
         YamlConfiguration yaml = new YamlConfiguration();
+        // Non-empty: reload() never caches an empty brain with no previous entry.
+        yaml.set("display-name", "&fTest");
         stubCfg(yaml);
 
         MagicBrains.registerAll();
