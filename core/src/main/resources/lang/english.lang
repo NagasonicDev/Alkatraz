@@ -1305,9 +1305,9 @@ spells.stonebastion.raised = &aThe bastion stands for {seconds} seconds.
 # --- DragonsWake (circle 7, FIRE, BURST) ---
 spells.dragonswake.book_name = &cTome of the Dragon's Wake
 spells.dragonswake.lore1 = &8&oTwo breaths, then ash.
-spells.dragonswake.lore2 = &8Sends two pulses of fire down a thirty-block lane.
+spells.dragonswake.lore2 = &8Launches two dragons that hunt nearby foes.
 spells.dragonswake.name = &cDragons Wake
-spells.dragonswake.description = &7Sends two pulses of dragon fire down a thirty-block lane, striking every enemy in it twice.\nThe fire never lands on a block.
+spells.dragonswake.description = &7Launches two dragons of fire in your aim; they curve toward nearby enemies and pierce through them.\nThe fire never lands on a block.
 
 # --- DawnChorus (circle 7, LIGHT, SUSTAIN) ---
 spells.dawnchorus.book_name = &eHymnal of the First Light
