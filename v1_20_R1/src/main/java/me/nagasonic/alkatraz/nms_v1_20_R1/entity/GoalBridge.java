@@ -26,28 +26,66 @@ public final class GoalBridge extends Goal {
         return flags;
     }
 
+    private boolean failed;
+    private boolean loggedFailure;
+
     @Override
     public boolean canUse() {
-        return apiGoal.canStart(ctx);
+        if (failed) return false;
+        try {
+            return apiGoal.canStart(ctx);
+        } catch (Exception e) {
+            markFailed(e);
+            return false;
+        }
     }
 
     @Override
     public boolean canContinueToUse() {
-        return apiGoal.shouldContinue(ctx);
+        if (failed) return false;
+        try {
+            return apiGoal.shouldContinue(ctx);
+        } catch (Exception e) {
+            markFailed(e);
+            return false;
+        }
     }
 
     @Override
     public void start() {
-        apiGoal.start(ctx);
+        if (failed) return;
+        try {
+            apiGoal.start(ctx);
+        } catch (Exception e) {
+            markFailed(e);
+        }
     }
 
     @Override
     public void stop() {
-        apiGoal.stop(ctx);
+        try {
+            apiGoal.stop(ctx);
+        } catch (Exception e) {
+            markFailed(e);
+        }
     }
 
     @Override
     public void tick() {
-        apiGoal.tick(ctx);
+        if (failed) return;
+        try {
+            apiGoal.tick(ctx);
+        } catch (Exception e) {
+            markFailed(e);
+        }
+    }
+
+    private void markFailed(Exception e) {
+        failed = true;
+        if (!loggedFailure) {
+            loggedFailure = true;
+            java.util.logging.Logger.getLogger("Alkatraz").warning(
+                    "Addon goal " + apiGoal.getClass().getSimpleName() + " failed; disabling it: " + e.getMessage());
+        }
     }
 }

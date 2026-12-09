@@ -20,6 +20,7 @@ public class MagicEntitySpawner implements NmsMobFactory {
 
     @Override
     public Optional<Entity> spawnMagicEntity(String id, Location location) {
+        if (location == null || location.getWorld() == null) return Optional.empty();
         return MagicEntityType.fromId(id)
                 .flatMap(type -> spawnByType(type, location));
     }

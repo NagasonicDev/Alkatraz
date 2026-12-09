@@ -18,6 +18,12 @@ public final class NmsMobBrainContext implements MobBrainContext {
         this.mob = mob;
     }
 
+    private boolean sameWorld(Location location) {
+        return location != null && location.getWorld() != null
+                && self().getWorld() != null
+                && location.getWorld().getUID().equals(self().getWorld().getUID());
+    }
+
     @Override
     public org.bukkit.entity.Mob self() {
         return (org.bukkit.entity.Mob) mob.getBukkitEntity();
@@ -31,17 +37,23 @@ public final class NmsMobBrainContext implements MobBrainContext {
 
     @Override
     public void setTarget(LivingEntity target) {
-        mob.setTarget(target != null ? (net.minecraft.world.entity.LivingEntity) ((org.bukkit.craftbukkit.v1_21_R2.entity.CraftLivingEntity) target).getHandle() : null);
+        if (target == null) {
+            mob.setTarget(null);
+        } else if (target instanceof org.bukkit.craftbukkit.v1_21_R2.entity.CraftLivingEntity craftLiving) {
+            mob.setTarget((net.minecraft.world.entity.LivingEntity) craftLiving.getHandle());
+        }
     }
 
     @Override
     public boolean moveTo(Location destination, double speed) {
+        if (!sameWorld(destination)) return false;
         PathNavigation nav = mob.getNavigation();
         return nav.moveTo(destination.getX(), destination.getY(), destination.getZ(), speed);
     }
 
     @Override
     public void strafeAwayFrom(Location target, double keepDistance, double speed) {
+        if (!sameWorld(target)) return;
         Vec3 selfPos = mob.position();
         Vec3 targetPos = new Vec3(target.getX(), target.getY(), target.getZ());
         Vec3 toMob = selfPos.subtract(targetPos).normalize();
@@ -74,6 +86,7 @@ public final class NmsMobBrainContext implements MobBrainContext {
 
     @Override
     public void lookAt(Location eyeLocation) {
+        if (!sameWorld(eyeLocation)) return;
         mob.getLookControl().setLookAt(eyeLocation.getX(), eyeLocation.getY(), eyeLocation.getZ(),
                 30.0F, mob.getMaxHeadXRot());
     }
@@ -85,7 +98,10 @@ public final class NmsMobBrainContext implements MobBrainContext {
 
     @Override
     public double distanceSq(Entity entity) {
-        return mob.distanceToSqr(((org.bukkit.craftbukkit.v1_21_R2.entity.CraftEntity) entity).getHandle());
+        if (entity instanceof org.bukkit.craftbukkit.v1_21_R2.entity.CraftEntity craftEntity) {
+            return mob.distanceToSqr(craftEntity.getHandle());
+        }
+        return Double.MAX_VALUE;
     }
 
     @Override

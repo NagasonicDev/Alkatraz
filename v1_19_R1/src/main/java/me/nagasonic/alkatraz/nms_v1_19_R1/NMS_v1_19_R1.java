@@ -12,6 +12,7 @@ import me.nagasonic.alkatraz.nms_v1_19_R1.entity.NmsMobBrainContext;
 import me.nagasonic.alkatraz.util.Skin;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.protocol.game.*;
+import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
@@ -54,13 +55,38 @@ public final class NMS_v1_19_R1 implements NMS {
         PlayerTeam team = new PlayerTeam(new Scoreboard(), NMS.transparentTeamName(target.getUniqueId(), entityPlayer.getUniqueId()));
         team.setSeeFriendlyInvisibles(true);
 
-        viewer.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
         if (trans) {
+            viewer.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
             viewer.connection.send(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, target.getName(), ClientboundSetPlayerTeamPacket.Action.ADD));
             viewer.connection.send(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, entityPlayer.getName(), ClientboundSetPlayerTeamPacket.Action.ADD));
         } else {
             viewer.connection.send(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, entityPlayer.getName(), ClientboundSetPlayerTeamPacket.Action.REMOVE));
+            viewer.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
         }
+    }
+
+    @Override
+    public void sendGlowingPacket(org.bukkit.entity.Entity entity, Player viewer, boolean glowing) {
+        net.minecraft.world.entity.Entity nmsEntity = ((CraftEntity) entity).getHandle();
+        byte flags = 0;
+        net.minecraft.network.syncher.EntityDataAccessor<Byte> flagsAccessor = null;
+        for (SynchedEntityData.DataItem<?> item : nmsEntity.getEntityData().getAll()) {
+            if (item.getAccessor().getId() == 0 && item.getValue() instanceof Byte current) {
+                flags = current;
+                @SuppressWarnings("unchecked")
+                var accessor = (net.minecraft.network.syncher.EntityDataAccessor<Byte>) item.getAccessor();
+                flagsAccessor = accessor;
+                break;
+            }
+        }
+        if (flagsAccessor == null) return;
+        byte out = glowing ? (byte) (flags | (1 << 6)) : (byte) (flags & ~(1 << 6));
+        // 1.19.1 has no DataValue list ctor: the packet takes a SynchedEntityData
+        // (true = send all items), so hand it a temp one holding only flag id 0.
+        SynchedEntityData temp = new SynchedEntityData(nmsEntity);
+        temp.define(flagsAccessor, out);
+        var packet = new ClientboundSetEntityDataPacket(nmsEntity.getId(), temp, true);
+        ((CraftPlayer) viewer).getHandle().connection.send(packet);
     }
 
     @Override

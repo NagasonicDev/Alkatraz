@@ -28,6 +28,8 @@ import org.bukkit.craftbukkit.v1_21_R2.inventory.CraftItemStack;
  */
 public class NMSMagicZombie extends Zombie implements MagicEntity {
 
+    private static boolean wandFailureLogged;
+
     private final MagicData magicData = new MagicData();
     private final MagicEntityType magicType;
 
@@ -82,8 +84,16 @@ public class NMSMagicZombie extends Zombie implements MagicEntity {
 
         String wand = MagicBrains.wand(magicType);
         if (wand != null) {
-            mob.setItemInHand(InteractionHand.MAIN_HAND,
-                    CraftItemStack.asNMSCopy(MagicItemServices.get().createItem(MagicKeys.alkatraz(wand))));
+            try {
+                mob.setItemInHand(InteractionHand.MAIN_HAND,
+                        CraftItemStack.asNMSCopy(MagicItemServices.get().createItem(MagicKeys.alkatraz(wand))));
+            } catch (RuntimeException e) {
+                if (!wandFailureLogged) {
+                    wandFailureLogged = true;
+                    java.util.logging.Logger.getLogger("Alkatraz").warning(
+                            "Failed to create wand '" + wand + "' for " + magicType.getId() + "; spawning without it: " + e.getMessage());
+                }
+            }
         }
 
         level.addFreshEntityWithPassengers(mob);

@@ -52,12 +52,13 @@ public final class NMS_v1_21_R5 implements NMS {
         PlayerTeam team = new PlayerTeam(new Scoreboard(), NMS.transparentTeamName(target.getUniqueId(), entityPlayer.getUniqueId()));
         team.setSeeFriendlyInvisibles(true);
 
-        viewer.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
         if (trans) {
+            viewer.connection.send(ClientboundSetPlayerTeamPacket.createAddOrModifyPacket(team, true));
             viewer.connection.send(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, target.getName(), ClientboundSetPlayerTeamPacket.Action.ADD));
             viewer.connection.send(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, entityPlayer.getName(), ClientboundSetPlayerTeamPacket.Action.ADD));
         } else {
             viewer.connection.send(ClientboundSetPlayerTeamPacket.createPlayerPacket(team, entityPlayer.getName(), ClientboundSetPlayerTeamPacket.Action.REMOVE));
+            viewer.connection.send(ClientboundSetPlayerTeamPacket.createRemovePacket(team));
         }
     }
 
