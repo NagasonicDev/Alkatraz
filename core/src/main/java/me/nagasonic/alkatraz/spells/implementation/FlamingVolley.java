@@ -111,7 +111,7 @@ public class FlamingVolley extends AttackSpell implements Listener {
     @Override
     public void castAction(Player caster, ItemStack wand) {
         int arrowCount = (int) getModifiedStat(caster, "arrow_count",
-                getOption("arrow_count").getSelectedInt(caster, 0));
+                (int) Math.round(option(caster, "arrow_count", 3.0)));
         // RAW base power. getPower is applied once per hit, in the collision block.
         // It used to be applied here as well, squaring the option multipliers and
         // the affinity term for every arrow.
@@ -289,7 +289,7 @@ public class FlamingVolley extends AttackSpell implements Listener {
         loc.getWorld().playSound(loc, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 0.6f, 1.2f);
 
         if (caster instanceof Player p
-                && getOption("fire_blocks").getSelectedBoolean(p, false)) {
+                && optionBool(p, "fire_blocks", false)) {
             if (loc.getBlock().getType() == Material.AIR) {
                 if (Protection.ignite(caster, loc)) {
                     loc.getBlock().setType(Material.FIRE);
@@ -301,6 +301,16 @@ public class FlamingVolley extends AttackSpell implements Listener {
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, caster, e, 3.0, 0);
+    }
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
+    }
+
+    /** Boolean option value, falling back when the option file is absent. */
+    private boolean optionBool(Player p, String id, boolean fallback) {
+        return getOption(id) == null ? fallback : getOption(id).getSelectedBoolean(p, fallback);
     }
 
     @Override

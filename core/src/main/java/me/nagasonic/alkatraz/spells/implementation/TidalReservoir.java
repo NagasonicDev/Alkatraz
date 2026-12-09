@@ -28,9 +28,13 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Circle 8 WATER BURST: Leviathan's Wake.
@@ -63,7 +67,8 @@ public class TidalReservoir extends AttackSpell {
         return Alkatraz.getLangManager();
     }
 
-    private BukkitTask surge;
+    /** Live surges keyed by caster, so one caster's recast cannot cancel another's wave. */
+    private final Map<UUID, BukkitTask> surges = new ConcurrentHashMap<>();
 
     private int waveLength;
     private double waveRadius;
@@ -125,10 +130,9 @@ public class TidalReservoir extends AttackSpell {
                             int reach, double breadth) {
         World world = origin.getWorld();
         if (world == null) return;
-        if (surge != null) {
-            surge.cancel();
-            surge = null;
-        }
+        UUID casterId = caster.getUniqueId();
+        BukkitTask previous = surges.remove(casterId);
+        if (previous != null) previous.cancel();
 
         double wandPower = caster instanceof Player player
                 ? getWandPower(wand, player)
@@ -138,7 +142,8 @@ public class TidalReservoir extends AttackSpell {
         Set<UUID> engulfed = new HashSet<>();
         int maxTicks = GATHER_TICKS + (int) Math.ceil(reach / waveSpeed) + 4;
 
-        surge = new BukkitRunnable() {
+        final BukkitTask[] taskHolder = new BukkitTask[1];
+        taskHolder[0] = new BukkitRunnable() {
             int ticks;
             double travelled;
 
@@ -147,7 +152,7 @@ public class TidalReservoir extends AttackSpell {
                 if (caster.isDead() || (caster instanceof Player player && !player.isOnline())
                         || caster.getWorld() != world || ticks++ > maxTicks) {
                     cancel();
-                    surge = null;
+                    surges.remove(casterId, taskHolder[0]);
                     return;
                 }
                 if (ticks <= GATHER_TICKS) {
@@ -164,10 +169,11 @@ public class TidalReservoir extends AttackSpell {
                 if (travelled >= reach) {
                     breaker(caster, wand, head, breadth, crashPower);
                     cancel();
-                    surge = null;
+                    surges.remove(casterId, taskHolder[0]);
                 }
             }
         }.runTaskTimer(Alkatraz.getInstance(), 0L, 1L);
+        surges.put(casterId, taskHolder[0]);
     }
 
     /** Stage 1 - Undertow: ribbons of water spiral in and gather in front of the caster. */
@@ -235,13 +241,15 @@ public class TidalReservoir extends AttackSpell {
                 radius * 0.6, 0.5, radius * 0.6, 0.05);
         ParticleCaster.spawn(caster, world, Utils.BUBBLE_POP, maw, 4, 0.8, 0.5, 0.8, 0.02);
 
+        List<Location> samples = new ArrayList<>(WATER_SAMPLES + 1);
         for (int i = 0; i <= WATER_SAMPLES; i++) {
             Location sample = head.clone()
                     .subtract(direction.clone().multiply(i * Math.max(0.6, radius * 0.4)));
             sample.add(side.clone().multiply(Math.sin(travelled * 0.7 + i) * radius * 0.22));
             sample.add(0, 0.9, 0);
-            FakeWaterVfx.show(sample, 4L);
+            samples.add(sample);
         }
+        FakeWaterVfx.showAll(samples, 4L);
     }
 
     /** One hit per enemy as the wave passes; the current carries them along. */
@@ -304,10 +312,10 @@ public class TidalReservoir extends AttackSpell {
 
     @Override
     public void cancelTasks() {
-        if (surge != null) {
-            surge.cancel();
-            surge = null;
+        for (BukkitTask task : surges.values()) {
+            if (task != null) task.cancel();
         }
+        surges.clear();
     }
 
     @Override

@@ -91,10 +91,10 @@ public class Barrier extends BarrierSpell implements Listener {
     @Override
     public void castAction(Player p, ItemStack wand) {
         Location center = p.getLocation().clone().add(0, 1, 0);
-        double activeRadius = getOption("barrier_size").getSelectedNumber(p, 0.0);
-        double activeDuration = getOption("barrier_duration").getSelectedNumber(p, 0.0);
-        double activeHitpoints = getOption("barrier_hitpoints").getSelectedNumber(p, 0.0);
-        boolean followPlayer = getOption("follow_player").getSelectedNumber(p, 0.0) > 0;
+        double activeRadius = option(p, "barrier_size", 3.0);
+        double activeDuration = option(p, "barrier_duration", 60.0);
+        double activeHitpoints = option(p, "barrier_hitpoints", 20.0);
+        boolean followPlayer = option(p, "follow_player", 0.0) > 0;
         BarrierProperties properties = new BarrierProperties(p, center, activeHitpoints, BarrierType.COMBINED, activeRadius);
         properties.getHealthBar().addPlayer(p);
 
@@ -232,6 +232,11 @@ public class Barrier extends BarrierSpell implements Listener {
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, caster, e);
+    }
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

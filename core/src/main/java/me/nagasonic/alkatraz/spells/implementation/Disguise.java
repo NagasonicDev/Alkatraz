@@ -157,7 +157,7 @@ public class Disguise extends Spell implements Listener {
     @SuppressWarnings("deprecation")
     public void createGUI(int page, Player player, int totalPages, DisguiseProperties props) {
         Inventory inv = Bukkit.createInventory(null, 54,
-                me.nagasonic.alkatraz.texturepack.TexturePackManager.getMenuTitle("disguise", "Disguise Target"));
+                me.nagasonic.alkatraz.texturepack.TexturePackManager.getMenuTitle("disguise", lang().get("spells.disguise.name")));
 
         ItemStack blank = Utils.getBlank();
         for (int i = 0; i < 54; i++) inv.setItem(i, blank);

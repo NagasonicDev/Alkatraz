@@ -123,8 +123,8 @@ public class Tremor extends AttackSpell implements Listener {
             final Location base = p.getLocation().subtract(0, 0.5, 0);
             Vector dir = p.getEyeLocation().getDirection();
             Vector perp = dir.clone().rotateAroundY(90);
-            double laneWidth = getOption("tremor_width").getSelectedNumber(p, 0.0);
-            int maxSteps = getOption("tremor_length").getSelectedInt(p, 0);
+            double laneWidth = option(p, "tremor_width", 1.0);
+            int maxSteps = (int) Math.round(option(p, "tremor_length", 11.0));
             List<Location> locations = new ArrayList<>();
             locations.add(base.clone());
             locations.add(base.clone().add(perp.clone().multiply(laneWidth)));
@@ -138,7 +138,7 @@ public class Tremor extends AttackSpell implements Listener {
 
                 @Override
                 public void run() {
-                    if (props.isCountered() || props.isCancelled()) {
+                    if (props.isCountered() || props.isCancelled() || !p.isOnline() || p.isDead() || !p.getWorld().equals(base.getWorld())) {
                         cancel();
                         return;
                     }
@@ -177,6 +177,7 @@ public class Tremor extends AttackSpell implements Listener {
                                     loc.getBlock().setType(Material.AIR, false);
                                     FallingBlock b = loc.getWorld().spawnFallingBlock(loc.add(0, 0.5, 0), data);
                                     registerRecoverData(b.getUniqueId(), originals, p);
+                                    b.setPersistent(false);
                                     b.setHurtEntities(false);
                                     b.setVelocity(new Vector(0, 0.5, 0));
                                     NBT.modifyPersistentData(b, nbt -> {
@@ -239,7 +240,7 @@ public class Tremor extends AttackSpell implements Listener {
 
                 @Override
                 public void run() {
-                    if (props.isCountered() || props.isCancelled()) {
+                    if (props.isCountered() || props.isCancelled() || caster.isDead() || !caster.isValid() || !caster.getWorld().equals(base.getWorld())) {
                         cancel();
                         return;
                     }
@@ -278,6 +279,7 @@ public class Tremor extends AttackSpell implements Listener {
                                     loc.getBlock().setType(Material.AIR, false);
                                     FallingBlock b = loc.getWorld().spawnFallingBlock(loc.add(0, 0.5, 0), data);
                                     registerRecoverData(b.getUniqueId(), originals, caster);
+                                    b.setPersistent(false);
                                     b.setHurtEntities(false);
                                     b.setVelocity(new Vector(0, 0.5, 0));
                                     NBT.modifyPersistentData(b, nbt -> {
@@ -385,6 +387,11 @@ public class Tremor extends AttackSpell implements Listener {
         }
         recoverData.clear();
         recoverCasters.clear();
+    }
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

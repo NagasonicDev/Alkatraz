@@ -64,6 +64,8 @@ public class Stealth extends Spell implements Listener {
     }
     private Map<Integer, Double> costs = new HashMap<>();
     private final Map<UUID, Integer> stealthTasks = new HashMap<>();
+    /** Pending mob visibility/NBT restore task ids, keyed by mob, so cancelTasks() can settle them. */
+    private final Map<UUID, Integer> mobStealthTasks = new HashMap<>();
     private final Map<UUID, Long> lastTrailTick = new HashMap<>();
 
     @Override
@@ -161,7 +163,12 @@ public class Stealth extends Spell implements Listener {
                     Alkatraz.getNms().fakeArmor(e, player, null, null, null, null);
                 }
             }
-            Bukkit.getScheduler().scheduleSyncDelayedTask(Alkatraz.getInstance(), () -> {
+            UUID mobId = caster.getUniqueId();
+            Integer previousMobTask = mobStealthTasks.remove(mobId);
+            if (previousMobTask != null) {
+                Bukkit.getServer().getScheduler().cancelTask(previousMobTask);
+            }
+            int outerTask = Bukkit.getScheduler().scheduleSyncDelayedTask(Alkatraz.getInstance(), () -> {
                 if (!caster.isDead()) {
                     java.util.Collection<? extends Player> offViewers = Bukkit.getOnlinePlayers();
                     if (!offViewers.isEmpty()) {
@@ -172,21 +179,31 @@ public class Stealth extends Spell implements Listener {
                             Alkatraz.getNms().fakeArmor(e, player, e.getInventory().getHelmet(), e.getInventory().getChestplate(), e.getInventory().getLeggings(), e.getInventory().getBoots());
                         }
                     }
-                    Bukkit.getScheduler().scheduleSyncDelayedTask(Alkatraz.getInstance(), () -> {
+                    int innerTask = Bukkit.getScheduler().scheduleSyncDelayedTask(Alkatraz.getInstance(), () -> {
+                        mobStealthTasks.remove(mobId);
                         if (!caster.isDead()) {
                             NBT.modifyPersistentData(caster, nbt -> {
                                 nbt.setBoolean("stealth", false);
                             });
                         }
                     }, 200L);
+                    mobStealthTasks.put(mobId, innerTask);
+                } else {
+                    mobStealthTasks.remove(mobId);
                 }
             }, 600L);
+            mobStealthTasks.put(mobId, outerTask);
         }
     }
 
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, caster, e);
+    }
+
+    /** Boolean option value, falling back when the option file is absent. */
+    private boolean optionBool(Player p, String id, boolean fallback) {
+        return getOption(id) == null ? fallback : getOption(id).getSelectedBoolean(p, fallback);
     }
 
     @Override
@@ -217,6 +234,30 @@ public class Stealth extends Spell implements Listener {
         for (int taskId : new java.util.ArrayList<>(stealthTasks.values())) {
             try { Bukkit.getServer().getScheduler().cancelTask(taskId); } catch (Exception ignored) { }
         }
+        // Mob stealth: cancel the pending restores first, then settle every tracked mob
+        // here - the player loop below cannot reach a mob left invisible with stealth=true.
+        for (int taskId : new java.util.ArrayList<>(mobStealthTasks.values())) {
+            try { Bukkit.getServer().getScheduler().cancelTask(taskId); } catch (Exception ignored) { }
+        }
+        for (UUID mobId : new java.util.ArrayList<>(mobStealthTasks.keySet())) {
+            try {
+                org.bukkit.entity.Entity entity = Bukkit.getEntity(mobId);
+                if (entity instanceof Mob mob && !mob.isDead()) {
+                    if (!Bukkit.getOnlinePlayers().isEmpty()) {
+                        Alkatraz.getNms().setInvisible(mob, false);
+                    }
+                    if (mob instanceof HumanEntity e) {
+                        for (Player viewer : Bukkit.getOnlinePlayers()) {
+                            Alkatraz.getNms().fakeArmor(e, viewer, e.getInventory().getHelmet(), e.getInventory().getChestplate(), e.getInventory().getLeggings(), e.getInventory().getBoots());
+                        }
+                    }
+                    NBT.modifyPersistentData(mob, nbt -> {
+                        nbt.setBoolean("stealth", false);
+                    });
+                }
+            } catch (Exception ignored) { }
+        }
+        mobStealthTasks.clear();
         for (Player p : Bukkit.getOnlinePlayers()) {
             try {
                 dispel(p);
@@ -335,7 +376,7 @@ public class Stealth extends Spell implements Listener {
         MagicProfile data = ProfileManager.getProfile(p.getUniqueId(), MagicProfile.class);
         if (data == null) return;
         if (data.isStealth()){
-            boolean armorInvis = getOption("armor_invis").getSelectedBoolean(p, false);
+            boolean armorInvis = optionBool(p, "armor_invis", false);
             for (Player player : p.getWorld().getPlayers()){
                 if (armorInvis){
                     Alkatraz.getNms().fakeArmor(p, player, null, null, null, null);
@@ -371,7 +412,7 @@ public class Stealth extends Spell implements Listener {
                 if (td == null) continue;
                 if (td.isStealth()){
                     EffectApplicator.applyConcealment(caster, this, EffectApplicator.stealthHandle());
-                    boolean armorInvis = getOption("armor_invis").getSelectedBoolean(caster, false);
+                    boolean armorInvis = optionBool(caster, "armor_invis", false);
                     MagicProfile data = ProfileManager.getProfile(p.getUniqueId(), MagicProfile.class);
                     if (data == null) continue;
                     if (p != caster){
@@ -414,7 +455,7 @@ public class Stealth extends Spell implements Listener {
 
     /** Sends the per-viewer stealth illusion to each viewer in the given collection. */
     private void applyStealthToViewers(Player p, MagicProfile data, java.util.Collection<? extends Player> viewers) {
-        boolean armorInvis = getOption("armor_invis").getSelectedBoolean(p, false);
+        boolean armorInvis = optionBool(p, "armor_invis", false);
         // Cache viewer profiles for this pass so an online loop costs one
         // lookup per viewer rather than repeated ProfileManager calls.
         java.util.Map<UUID, MagicProfile> viewerProfiles = new java.util.HashMap<>();

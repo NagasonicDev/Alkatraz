@@ -35,6 +35,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
@@ -78,6 +79,10 @@ public class EarthSpike extends AttackSpell implements Listener {
     private final java.util.Set<Map<Location, Material>> pendingRestores =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /** Live rising/restore tasks, so cancelTasks() can stop them before restoring (FireWall pattern). */
+    private final java.util.Set<BukkitTask> activeTasks =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     public EarthSpike(String type) {
         super(type);
     }
@@ -110,7 +115,7 @@ public class EarthSpike extends AttackSpell implements Listener {
 
     @Override
     public void castAction(Player player, ItemStack wand) {
-        Block target = player.getTargetBlockExact(getOption("spike_reach").getSelectedInt(player, 0));
+        Block target = player.getTargetBlockExact((int) Math.round(option(player, "spike_reach", 20.0)));
         if (target == null || !Ground.isGround(target.getType())) {
             Utils.sendActionBar(player, lang().get("spells.earthspike.must_be_cast_on_earth"));
             cancelCast(player);
@@ -121,8 +126,8 @@ public class EarthSpike extends AttackSpell implements Listener {
             return;
         }
         AttackProperties props = new AttackProperties(player, Utils.castLocation(player), getBasePower() * getWandPower(wand, player), AttackType.PHYSICAL);
-        double heightMultiplier = getOption("spike_height").getSelectedNumber(player, 0.0);
-        boolean selfDestruct = getOption("self_destruct").getSelectedBoolean(player, false);
+        double heightMultiplier = option(player, "spike_height", 1.0);
+        boolean selfDestruct = optionBool(player, "self_destruct", false);
 
         Map<BlockFace, Integer> columns = new HashMap<>();
         columns.put(BlockFace.SELF, 7);
@@ -162,17 +167,20 @@ public class EarthSpike extends AttackSpell implements Listener {
                 }
             }
 
+            final BukkitTask[] taskHolder = new BukkitTask[1];
             BukkitRunnable task = new BukkitRunnable() {
                 int step = 0;
                 @Override
                 public void run() {
-                    if (props.isCountered() || props.isCancelled()) {
+                    if (props.isCountered() || props.isCancelled() || !player.getWorld().equals(world)) {
+                        activeTasks.remove(taskHolder[0]);
                         cancel();
                         return;
                     }
                     if (blockDamage) {
                         for (int i = 0; i <= height; i++) {
                             if (props.isCountered() || props.isCancelled()) {
+                                activeTasks.remove(taskHolder[0]);
                                 cancel();
                                 return;
                             }
@@ -217,30 +225,40 @@ public class EarthSpike extends AttackSpell implements Listener {
                         }
                     }
                     if (props.isCountered() || props.isCancelled()) {
+                        activeTasks.remove(taskHolder[0]);
                         cancel();
                         return;
                     }
                     step++;
-                    if (step >= height) cancel();
+                    if (step >= height) {
+                        activeTasks.remove(taskHolder[0]);
+                        cancel();
+                    }
                 }
             };
-            task.runTaskTimer(Alkatraz.getInstance(), 0, 1);
+            activeTasks.add(taskHolder[0] = task.runTaskTimer(Alkatraz.getInstance(), 0, 1));
         }
 
         if (selfDestruct) {
-            new BukkitRunnable() {
+            final BukkitTask[] restoreHolder = new BukkitTask[1];
+            restoreHolder[0] = new BukkitRunnable() {
                 @Override
                 public void run() {
+                    activeTasks.remove(restoreHolder[0]);
                     restore(originals, player);
                 }
             }.runTaskLater(Alkatraz.getInstance(), maxHeight + selfDestructTicks);
+            activeTasks.add(restoreHolder[0]);
         } else if (recoverTime > 0 && !originals.isEmpty()) {
-            new BukkitRunnable() {
+            final BukkitTask[] restoreHolder = new BukkitTask[1];
+            restoreHolder[0] = new BukkitRunnable() {
                 @Override
                 public void run() {
+                    activeTasks.remove(restoreHolder[0]);
                     restore(originals, player);
                 }
             }.runTaskLater(Alkatraz.getInstance(), recoverTime * 20);
+            activeTasks.add(restoreHolder[0]);
         }
     }
 
@@ -292,17 +310,20 @@ public class EarthSpike extends AttackSpell implements Listener {
                 }
             }
 
+            final BukkitTask[] taskHolder = new BukkitTask[1];
             BukkitRunnable task = new BukkitRunnable() {
                 int step = 0;
                 @Override
                 public void run() {
-                    if (props.isCountered() || props.isCancelled()) {
+                    if (props.isCountered() || props.isCancelled() || !caster.getWorld().equals(world)) {
+                        activeTasks.remove(taskHolder[0]);
                         cancel();
                         return;
                     }
                     if (blockDamage) {
                         for (int i = 0; i <= height; i++) {
                             if (props.isCountered() || props.isCancelled()) {
+                                activeTasks.remove(taskHolder[0]);
                                 cancel();
                                 return;
                             }
@@ -347,35 +368,49 @@ public class EarthSpike extends AttackSpell implements Listener {
                         }
                     }
                     if (props.isCountered() || props.isCancelled()) {
+                        activeTasks.remove(taskHolder[0]);
                         cancel();
                         return;
                     }
                     step++;
-                    if (step >= height) cancel();
+                    if (step >= height) {
+                        activeTasks.remove(taskHolder[0]);
+                        cancel();
+                    }
                 }
             };
-            task.runTaskTimer(Alkatraz.getInstance(), 0, 1);
+            activeTasks.add(taskHolder[0] = task.runTaskTimer(Alkatraz.getInstance(), 0, 1));
         }
 
         if (selfDestruct) {
-            new BukkitRunnable() {
+            final BukkitTask[] restoreHolder = new BukkitTask[1];
+            restoreHolder[0] = new BukkitRunnable() {
                 @Override
                 public void run() {
+                    activeTasks.remove(restoreHolder[0]);
                     restore(originals, caster);
                 }
             }.runTaskLater(Alkatraz.getInstance(), maxHeight + selfDestructTicks);
+            activeTasks.add(restoreHolder[0]);
         } else if (recoverTime > 0 && !originals.isEmpty()) {
-            new BukkitRunnable() {
+            final BukkitTask[] restoreHolder = new BukkitTask[1];
+            restoreHolder[0] = new BukkitRunnable() {
                 @Override
                 public void run() {
+                    activeTasks.remove(restoreHolder[0]);
                     restore(originals, caster);
                 }
             }.runTaskLater(Alkatraz.getInstance(), recoverTime * 20);
+            activeTasks.add(restoreHolder[0]);
         }
     }
 
     @Override
     public void cancelTasks() {
+        for (BukkitTask task : new ArrayList<>(activeTasks)) {
+            try { task.cancel(); } catch (Exception ignored) { }
+        }
+        activeTasks.clear();
         for (Map<Location, Material> originals : new ArrayList<>(pendingRestores)) {
             restore(originals, null);
         }
@@ -409,12 +444,14 @@ public class EarthSpike extends AttackSpell implements Listener {
      */
     private void drawSpikeCluster(AttackProperties props, LivingEntity caster, Location ground, int maxHeight) {
         final int revealTicks = Math.max(SPIKE_MIN_REVEAL_TICKS, maxHeight);
-        new BukkitRunnable() {
+        final BukkitTask[] taskHolder = new BukkitTask[1];
+        taskHolder[0] = new BukkitRunnable() {
             int step = 0;
 
             @Override
             public void run() {
                 if (props.isCountered() || props.isCancelled() || step > revealTicks) {
+                    activeTasks.remove(taskHolder[0]);
                     cancel();
                     return;
                 }
@@ -424,11 +461,22 @@ public class EarthSpike extends AttackSpell implements Listener {
                 step++;
             }
         }.runTaskTimer(Alkatraz.getInstance(), 0, 1);
+        activeTasks.add(taskHolder[0]);
     }
 
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, caster, e);
+    }
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
+    }
+
+    /** Boolean option value, falling back when the option file is absent. */
+    private boolean optionBool(Player p, String id, boolean fallback) {
+        return getOption(id) == null ? fallback : getOption(id).getSelectedBoolean(p, fallback);
     }
 
     @Override

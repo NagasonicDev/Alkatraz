@@ -29,7 +29,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 
 public class WindBarrier extends BarrierSpell implements Listener {
 
@@ -64,6 +69,9 @@ public class WindBarrier extends BarrierSpell implements Listener {
     private double radius;
     private double duration;
 
+    /** Live wards, so a reload or disable can stop their tasks and boss bars. */
+    private final Map<BarrierProperties, BukkitTask> activeBarriers = new HashMap<>();
+
     @Override
     public void loadConfiguration() {
         Alkatraz.getInstance().saveConfig("spells/wind_barrier_options.yml");
@@ -79,18 +87,24 @@ public class WindBarrier extends BarrierSpell implements Listener {
     @Override
     public void castAction(Player p, ItemStack wand) {
         Location center = p.getLocation().clone().add(0, 1, 0);
-        double activeRadius = getOption("barrier_size").getSelectedNumber(p, 0.0);
-        double activeDuration = getOption("barrier_duration").getSelectedNumber(p, 0.0);
+        double activeRadius = option(p, "barrier_size", 3.0);
+        double activeDuration = option(p, "barrier_duration", 15.0);
         double activeHitpoints = maxHitpoints;
-        boolean followPlayer = getOption("follow_player").getSelectedNumber(p, 0.0) > 0;
+        boolean followPlayer = option(p, "follow_player", 0.0) > 0;
         BarrierProperties properties = new BarrierProperties(p, center, activeHitpoints, BarrierType.COMBINED, activeRadius);
         properties.getHealthBar().addPlayer(p);
 
-        new BukkitRunnable() {
+        BukkitRunnable ward = new BukkitRunnable() {
             int ticksPassed = 0;
 
             @Override
             public void run() {
+                // The caster may quit, die or change world while the ward runs.
+                if (!p.isOnline() || p.isDead() || !p.getWorld().equals(center.getWorld())) {
+                    removeBarrier(properties);
+                    cancel();
+                    return;
+                }
                 if (followPlayer) {
                     Location newCenter = p.getLocation().clone().add(0, 1, 0);
                     center.setX(newCenter.getX());
@@ -100,8 +114,8 @@ public class WindBarrier extends BarrierSpell implements Listener {
                 }
 
                 if (properties.isBroken() || ticksPassed >= activeDuration * 20 / 4) {
-                    onBarrierBreak(center);
-                    properties.getHealthBar().removeAll();
+                    onBarrierBreak(center, activeRadius);
+                    removeBarrier(properties);
                     cancel();
                     return;
                 }
@@ -137,7 +151,8 @@ public class WindBarrier extends BarrierSpell implements Listener {
 
                 ticksPassed++;
             }
-        }.runTaskTimer(Alkatraz.getInstance(), 0, 4);
+        };
+        activeBarriers.put(properties, ward.runTaskTimer(Alkatraz.getInstance(), 0, 4));
     }
 
     @Override
@@ -145,14 +160,19 @@ public class WindBarrier extends BarrierSpell implements Listener {
         Location center = caster.getLocation().clone().add(0, 1, 0);
         BarrierProperties properties = new BarrierProperties(caster, center, maxHitpoints, BarrierType.COMBINED, radius);
 
-        new BukkitRunnable() {
+        BukkitRunnable task = new BukkitRunnable() {
             int ticksPassed = 0;
 
             @Override
             public void run() {
+                if (!caster.isValid()) {
+                    removeBarrier(properties);
+                    cancel();
+                    return;
+                }
                 if (properties.isBroken() || ticksPassed >= duration * 20 / 4) {
                     onBarrierBreak(center);
-                    properties.getHealthBar().removeAll();
+                    removeBarrier(properties);
                     cancel();
                     return;
                 }
@@ -173,12 +193,39 @@ public class WindBarrier extends BarrierSpell implements Listener {
 
                 ticksPassed++;
             }
-        }.runTaskTimer(Alkatraz.getInstance(), 0, 4);
+        };
+        activeBarriers.put(properties, task.runTaskTimer(Alkatraz.getInstance(), 0, 4));
+    }
+
+    /** Stops one ward and drops its boss bar. */
+    private void removeBarrier(BarrierProperties properties) {
+        activeBarriers.remove(properties);
+        properties.getHealthBar().removeAll();
+    }
+
+    @Override
+    public void cancelTasks() {
+        for (Map.Entry<BarrierProperties, BukkitTask> entry : new ArrayList<>(activeBarriers.entrySet())) {
+            try {
+                entry.getValue().cancel();
+            } catch (Exception ignored) {
+            }
+            try {
+                entry.getKey().getHealthBar().removeAll();
+            } catch (Exception ignored) {
+            }
+        }
+        activeBarriers.clear();
     }
 
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, caster, e, 3.0, 0);
+    }
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override
@@ -197,7 +244,11 @@ public class WindBarrier extends BarrierSpell implements Listener {
 
     @Override
     public void onBarrierBreak(Location center) {
-        ParticleCaster.spawn(null, center.getWorld(), Utils.CLOUD, center, 50, radius, 1, radius, 0.2);
+        onBarrierBreak(center, radius);
+    }
+
+    private void onBarrierBreak(Location center, double breakRadius) {
+        ParticleCaster.spawn(null, center.getWorld(), Utils.CLOUD, center, 50, breakRadius, 1, breakRadius, 0.2);
         ParticleCaster.spawn(null, center.getWorld(), Utils.DUST, center, 0, PALETTE.coreDust());
         ParticleCaster.spawn(null, center.getWorld(), Utils.EXPLOSION, center, 1);
         center.getWorld().playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, 1.2f);

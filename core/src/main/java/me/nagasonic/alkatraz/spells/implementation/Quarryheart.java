@@ -68,9 +68,9 @@ public class Quarryheart extends Spell {
             cancelCast(p);
             return;
         }
-        int edge = (int) Math.round(option(p, "radius", 5));
+        int edge = Math.max(1, Math.min(9, (int) Math.round(option(p, "radius", 5))));
         int limit = (int) Math.round(getModifiedStat(p, "quarry_count", option(p, "count", 24)));
-        List<Block> candidates = collect(target, Math.max(1, edge / 2));
+        List<Block> candidates = collect(target, Math.max(1, edge / 2), Math.max(1, limit));
         Location centre = target.getLocation().add(0.5, 0.5, 0.5);
         candidates.sort(Comparator.comparingDouble(block -> block.getLocation().distanceSquared(centre)));
 
@@ -94,14 +94,23 @@ public class Quarryheart extends Spell {
         if (HARVESTABLE.contains(below.getType())) below.breakNaturally();
     }
 
-    private List<Block> collect(Block centre, int half) {
+    private List<Block> collect(Block centre, int half, int harvestLimit) {
         List<Block> found = new ArrayList<>();
-        for (int x = -half; x <= half; x++) {
-            for (int y = -half; y <= half; y++) {
-                for (int z = -half; z <= half; z++) {
-                    found.add(centre.getRelative(x, y, z));
+        int harvestable = 0;
+        // Outward shells keep the collected set centred on the target, so stopping at the
+        // harvest budget still harvests the nearest stone instead of one corner of the cube.
+        for (int shell = 0; shell <= half; shell++) {
+            for (int x = -half; x <= half; x++) {
+                for (int y = -half; y <= half; y++) {
+                    for (int z = -half; z <= half; z++) {
+                        if (Math.max(Math.max(Math.abs(x), Math.abs(y)), Math.abs(z)) != shell) continue;
+                        Block block = centre.getRelative(x, y, z);
+                        found.add(block);
+                        if (HARVESTABLE.contains(block.getType())) harvestable++;
+                    }
                 }
             }
+            if (harvestable >= harvestLimit) break;
         }
         return found;
     }
@@ -116,9 +125,7 @@ public class Quarryheart extends Spell {
 
     /** Numeric option value, falling back when the option file is absent. */
     private double option(Player p, String id, double fallback) {
-        if (getOption(id) == null) return fallback;
-        Object value = getOption(id).getSelectedValue(p).getValue();
-        return value instanceof Number number ? number.doubleValue() : fallback;
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

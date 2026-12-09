@@ -176,13 +176,13 @@ public class Heal extends Spell {
                 Location base = subject.getLocation();
                 World world = base.getWorld();
                 if (world != null) {
-                    int layers = (int) Math.round(COLUMN_LAYERS * (elapsed + 1) / (double) COLUMN_REVEAL_TICKS);
+                    int layers = Math.min(COLUMN_LAYERS, (int) Math.round(COLUMN_LAYERS * (elapsed + 3) / (double) COLUMN_REVEAL_TICKS));
                     SpellVfx.column(CAST_COLOR, subject, base, COLUMN_HEIGHT, COLUMN_RADIUS,
-                            layers, COLUMN_POINTS, COLUMN_PHASE_STEP * (elapsed + 1));
+                            layers, COLUMN_POINTS, COLUMN_PHASE_STEP * (elapsed + 3));
                 }
-                elapsed++;
+                elapsed += 3;
             }
-        }.runTaskTimer(Alkatraz.getInstance(), 0L, 1L);
+        }.runTaskTimer(Alkatraz.getInstance(), 0L, 3L);
     }
 
     @Override

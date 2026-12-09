@@ -74,7 +74,7 @@ public class Swift extends Spell {
     public void castAction(Player p, ItemStack wand) {
         if (!p.isDead()){
             double wandPower = getWandPower(wand, p);
-            double dashMultiplier = getOption("dash_style").getSelectedNumber(p, 0.0);
+            double dashMultiplier = option(p, "dash_style", 1.0);
             double speed = wandPower * strength * dashMultiplier;
             if (speed > MAX_DASH_SPEED) speed = MAX_DASH_SPEED;
             Vector velocity = p.getEyeLocation().getDirection().normalize().multiply(speed);
@@ -148,6 +148,11 @@ public class Swift extends Spell {
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, caster, e, 2.0, 0);
+    }
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

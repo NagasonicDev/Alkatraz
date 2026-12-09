@@ -67,7 +67,8 @@ public class Detect extends Spell implements org.bukkit.event.Listener {
     private Map<Integer, Double> ranges = new HashMap<>();
     private final Map<UUID, List<LivingEntity>> entitiesByCaster = new ConcurrentHashMap<>();
     private final Map<UUID, org.bukkit.scheduler.BukkitTask> scanTasks = new ConcurrentHashMap<>();
-    private long duration;
+    /** Per-caster glow-off tasks, so a recast replaces (not races) the previous cast's expiry. */
+    private final Map<UUID, org.bukkit.scheduler.BukkitTask> glowTasks = new ConcurrentHashMap<>();
 
     @Override
     public void loadConfiguration() {
@@ -78,7 +79,6 @@ public class Detect extends Spell implements org.bukkit.event.Listener {
         for (int i = 2; i <= 9; i++){
             ranges.put(i, spellConfig.getDouble("range.circle_" + i));
         }
-        duration = spellConfig.getLong("detect_duration");
         loadCommonConfig(spellConfig);
         loadOptions();
         // Needed for the quit cleanup below; the reload path unregisters the old instance.
@@ -91,6 +91,8 @@ public class Detect extends Spell implements org.bukkit.event.Listener {
         Player p = e.getPlayer();
         org.bukkit.scheduler.BukkitTask task = scanTasks.remove(p.getUniqueId());
         if (task != null) task.cancel();
+        org.bukkit.scheduler.BukkitTask glow = glowTasks.remove(p.getUniqueId());
+        if (glow != null) glow.cancel();
         entitiesByCaster.remove(p.getUniqueId());
         try { Alkatraz.getNms().clearGlowing(p); } catch (Exception ignored) { }
     }
@@ -99,22 +101,39 @@ public class Detect extends Spell implements org.bukkit.event.Listener {
     public void castAction(Player p, ItemStack wand) {
         if (!p.isDead()){
             AtomicDouble l = new AtomicDouble(1);
-            Location a = p.getLocation();
             MagicProfile data = ProfileManager.getProfile(p.getUniqueId(), MagicProfile.class);
             if (data == null) return;
-            double range = ranges.getOrDefault(data.getCircleLevel(), ranges.getOrDefault(9, 0.0)) * getOption("scan_range").getSelectedNumber(p, 0.0);
-            long activeDuration = Math.round(getOption("glow_duration").getSelectedNumber(p, 0.0));
+            double range = ranges.getOrDefault(data.getCircleLevel(), ranges.getOrDefault(9, 0.0)) * option(p, "scan_range", 1.0);
+            long activeDuration = Math.round(option(p, "glow_duration", 15.0));
             int r = SCAN_MAX_RADIUS;
             final List<LivingEntity> revealed = new ArrayList<>();
             final Set<UUID> seen = new HashSet<>();
+            org.bukkit.scheduler.BukkitTask oldScan = scanTasks.remove(p.getUniqueId());
+            if (oldScan != null) oldScan.cancel();
+            org.bukkit.scheduler.BukkitTask oldGlow = glowTasks.remove(p.getUniqueId());
+            if (oldGlow != null) oldGlow.cancel();
+            List<LivingEntity> previousRevealed = entitiesByCaster.get(p.getUniqueId());
+            if (previousRevealed != null) {
+                for (LivingEntity le : previousRevealed) {
+                    try { Alkatraz.getNms().unsetGlowing(le, p); } catch (Exception ignored) { }
+                }
+            }
             entitiesByCaster.put(p.getUniqueId(), revealed);
             org.bukkit.scheduler.BukkitTask scanTask = new BukkitRunnable() {
                 @Override
                 public void run() {
                     if (!p.isOnline() || p.isDead()) {
+                        scanTasks.remove(p.getUniqueId());
+                        entitiesByCaster.remove(p.getUniqueId(), revealed);
+                        if (p.isOnline()) {
+                            for (LivingEntity le : revealed) {
+                                try { Alkatraz.getNms().unsetGlowing(le, p); } catch (Exception ignored) { }
+                            }
+                        }
                         cancel();
                         return;
                     }
+                    Location a = p.getLocation();
                     if (l.get() < r){
                         double ringRadius = l.get();
                         // The scan ring runs EVERY tick, not on circle_ticks, and expands to the
@@ -158,13 +177,18 @@ public class Detect extends Spell implements org.bukkit.event.Listener {
                 }
             }.runTaskTimer(Alkatraz.getInstance(), 0L, 1L);
             scanTasks.put(p.getUniqueId(), scanTask);
-            Bukkit.getServer().getScheduler().scheduleSyncDelayedTask(Alkatraz.getInstance(), () -> {
-                entitiesByCaster.remove(p.getUniqueId(), revealed);
-                if (!p.isOnline()) return;
-                for (LivingEntity le : revealed){
-                    Alkatraz.getNms().unsetGlowing(le, p);
+            org.bukkit.scheduler.BukkitTask glowTask = new BukkitRunnable() {
+                @Override
+                public void run() {
+                    glowTasks.remove(p.getUniqueId());
+                    entitiesByCaster.remove(p.getUniqueId(), revealed);
+                    if (!p.isOnline()) return;
+                    for (LivingEntity le : revealed){
+                        Alkatraz.getNms().unsetGlowing(le, p);
+                    }
                 }
-            }, activeDuration * 20);
+            }.runTaskLater(Alkatraz.getInstance(), activeDuration * 20);
+            glowTasks.put(p.getUniqueId(), glowTask);
         }
     }
 
@@ -198,6 +222,10 @@ public class Detect extends Spell implements org.bukkit.event.Listener {
             try { if (t != null) t.cancel(); } catch (Exception ignored) { }
         }
         scanTasks.clear();
+        for (org.bukkit.scheduler.BukkitTask t : new ArrayList<>(glowTasks.values())) {
+            try { if (t != null) t.cancel(); } catch (Exception ignored) { }
+        }
+        glowTasks.clear();
         for (Map.Entry<UUID, List<LivingEntity>> e : new ArrayList<>(entitiesByCaster.entrySet())) {
             Player viewer = Bukkit.getPlayer(e.getKey());
             if (viewer == null || !viewer.isOnline()) continue;
@@ -211,6 +239,11 @@ public class Detect extends Spell implements org.bukkit.event.Listener {
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, caster, e);
+    }
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

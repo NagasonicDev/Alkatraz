@@ -119,7 +119,7 @@ public class WindVortex extends AttackSpell implements Listener {
         this.vortexDuration = spellConfig.getInt("vortex_duration");
         this.vortexRadius = spellConfig.getDouble("vortex_radius");
         this.pullStrength = spellConfig.getDouble("pull_strength");
-        this.tickRate = spellConfig.getInt("tick_rate");
+        this.tickRate = Math.max(1, spellConfig.getInt("tick_rate"));
         
         Alkatraz.getInstance().getServer().getPluginManager().registerEvents(this, Alkatraz.getInstance());
     }
@@ -240,14 +240,14 @@ public class WindVortex extends AttackSpell implements Listener {
             }
 
             // Check if caster is still valid
-            if (caster.isDead()) {
+            if (caster.isDead() || (caster instanceof Player player && !player.isOnline())) {
                 cleanup();
                 cancel();
                 return;
             }
 
             // Check duration
-            ticksElapsed++;
+            ticksElapsed += tickRate;
             // Once per scheduler run, before any damage: SpellAttackContext.power()
             // throws if it is asked to scale the same target twice inside one tick.
             context.tick();

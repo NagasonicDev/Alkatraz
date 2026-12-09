@@ -27,7 +27,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Geyser — Circle 3 Water Attack Spell
@@ -78,6 +80,9 @@ public class Geyser extends AttackSpell {
     private static final double COLUMN_PHASE_STEP = 0.45;
     /** How many freshly revealed spiral points are drawn in the leading {@code core} shade. */
     private static final int WARN_LEADING_POINTS = 8;
+
+    /** Live warning/eruption task ids, so reload/disable can stop them. */
+    private final Set<Integer> activeTasks = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public Geyser(String type) {
         super(type);
@@ -211,8 +216,10 @@ if (spiralWorld == null) return;
             tick[0]++;
 
             if (props.isCancelled() || props.isCountered() || caster.isDead()
-                    || (caster instanceof Player p && !p.isOnline())) {
+                    || (caster instanceof Player p && !p.isOnline())
+                    || caster.getWorld() == null || !caster.getWorld().equals(epicentre.getWorld())) {
                 Bukkit.getScheduler().cancelTask(taskId[0]);
+                activeTasks.remove(taskId[0]);
                 return;
             }
 
@@ -235,10 +242,12 @@ if (spiralWorld == null) return;
             // When the warning is done, erupt
             if (tick[0] >= WARN_TICKS) {
                 Bukkit.getScheduler().cancelTask(taskId[0]);
+                activeTasks.remove(taskId[0]);
                 playEruption(caster, wand, epicentre, height, radius, launchPower, props);
             }
 
         }, 0L, 1L);
+        activeTasks.add(taskId[0]);
     }
 
     // -------------------------------------------------------------------------
@@ -280,8 +289,10 @@ if (spiralWorld == null) return;
             tick[0]++;
 
             if (props.isCancelled() || props.isCountered() || caster.isDead()
-                    || (caster instanceof Player p && !p.isOnline())) {
+                    || (caster instanceof Player p && !p.isOnline())
+                    || caster.getWorld() == null || !caster.getWorld().equals(epicentre.getWorld())) {
                 Bukkit.getScheduler().cancelTask(taskId[0]);
+                activeTasks.remove(taskId[0]);
                 return;
             }
 
@@ -312,6 +323,7 @@ if (spiralWorld == null) return;
 
             if (tick[0] >= ERUPTION_TICKS) {
                 Bukkit.getScheduler().cancelTask(taskId[0]);
+                activeTasks.remove(taskId[0]);
 
                 // Dissipation — spray particles at the top of the column
                 Location top = epicentre.clone().add(0, height, 0);
@@ -321,6 +333,15 @@ if (spiralWorld == null) return;
             }
 
         }, 0L, 1L);
+        activeTasks.add(taskId[0]);
+    }
+
+    @Override
+    public void cancelTasks() {
+        for (Integer taskId : new ArrayList<>(activeTasks)) {
+            try { Bukkit.getScheduler().cancelTask(taskId); } catch (Exception ignored) { }
+        }
+        activeTasks.clear();
     }
 
     @Override

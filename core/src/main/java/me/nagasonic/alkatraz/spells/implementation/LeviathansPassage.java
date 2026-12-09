@@ -108,6 +108,7 @@ public class LeviathansPassage extends Spell implements Listener {
         World world = p.getWorld();
         Location spawn = p.getLocation().clone();
         Boat boat = world.spawn(spawn, Boat.class, b -> {
+            b.setPersistent(false);
             b.setSilent(true);
             b.setInvulnerable(true);
             b.addScoreboardTag(TAG);
@@ -142,7 +143,8 @@ public class LeviathansPassage extends Spell implements Listener {
 
             @Override
             public void run() {
-                if (ticks++ >= durationTicks || !boat.isValid() || boat.isDead()) {
+                ticks += 5;
+                if (ticks >= durationTicks || !boat.isValid() || boat.isDead()) {
                     removeMount(p.getUniqueId());
                     cancel();
                     return;
@@ -153,10 +155,12 @@ public class LeviathansPassage extends Spell implements Listener {
                     return;
                 }
                 maintainSpeed(boat);
-                applyBreathing(currentRiders(boat, p));
+                if (ticks % 20 == 0) {
+                    applyBreathing(currentRiders(boat, p));
+                }
                 drawBody(p, boat);
             }
-        }.runTaskTimer(Alkatraz.getInstance(), 1L, 1L);
+        }.runTaskTimer(Alkatraz.getInstance(), 1L, 5L);
 
         ACTIVE.put(p.getUniqueId(), new Mount(boat.getUniqueId(), task));
         Utils.sendActionBar(p, lang().get("spells.leviathanspassage.summoned"));
@@ -299,9 +303,7 @@ public class LeviathansPassage extends Spell implements Listener {
 
     /** Numeric option value, falling back when the option file is absent. */
     private double option(Player p, String id, double fallback) {
-        if (getOption(id) == null) return fallback;
-        Object value = getOption(id).getSelectedValue(p).getValue();
-        return value instanceof Number number ? number.doubleValue() : fallback;
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

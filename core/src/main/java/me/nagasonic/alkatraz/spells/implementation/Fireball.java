@@ -185,6 +185,16 @@ public class Fireball extends AttackSpell implements Listener {
         return CastCircle.start(this, caster, e, 2, 0);
     }
 
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
+    }
+
+    /** Boolean option value, falling back when the option file is absent. */
+    private boolean optionBool(Player p, String id, boolean fallback) {
+        return getOption(id) == null ? fallback : getOption(id).getSelectedBoolean(p, fallback);
+    }
+
     @Override
     public ItemStack getSpellBook() {
         return new Spellbook(getId())
@@ -237,7 +247,7 @@ public class Fireball extends AttackSpell implements Listener {
 
         LivingEntity caster = comp.getCaster();
         boolean breaksBlocks = caster instanceof Player p
-                && getOption("breaks_blocks").getSelectedBoolean(p, false);
+                && optionBool(p, "breaks_blocks", false);
 
         if (breaksBlocks) {
             // The vanilla explosion is about to write blocks with ZERO Protection
@@ -253,7 +263,7 @@ public class Fireball extends AttackSpell implements Listener {
         }
 
         double size = caster instanceof Player p
-                ? getOption("size").getSelectedNumber(p, 0.0)
+                ? option(p, "size", 1.5)
                 : (double) getOption("size").getOptionValues().get(getOption("size").getDefIndex()).getValue();
 
         for (LivingEntity entity : Utils.getNearbyLivingEntities(fireball.getLocation(), size)) {

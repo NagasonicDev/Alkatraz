@@ -28,6 +28,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -82,6 +83,9 @@ public class Buff extends Spell {
     private int targetRange;
 
     private final Map<UUID, List<AppliedModifier>> activeModifiers = new ConcurrentHashMap<>();
+
+    /** Live aura tasks, so reload/disable can stop them. */
+    private final Set<BukkitRunnable> activeAuraTasks = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public Buff(String type) {
         super(type);
@@ -172,12 +176,13 @@ public class Buff extends Spell {
      * @param subject the entity carrying the buff
      */
     private void spawnBuffAura(LivingEntity caster, LivingEntity subject) {
-        new BukkitRunnable() {
+        BukkitRunnable aura = new BukkitRunnable() {
             int elapsed = 0;
 
             @Override
             public void run() {
                 if (elapsed >= AURA_TICKS || subject.isDead() || !subject.isValid()) {
+                    activeAuraTasks.remove(this);
                     cancel();
                     return;
                 }
@@ -185,7 +190,17 @@ public class Buff extends Spell {
                         AURA_SPIN * (elapsed + 1));
                 elapsed++;
             }
-        }.runTaskTimer(Alkatraz.getInstance(), 0L, 2L);
+        };
+        activeAuraTasks.add(aura);
+        aura.runTaskTimer(Alkatraz.getInstance(), 0L, 2L);
+    }
+
+    @Override
+    public void cancelTasks() {
+        for (BukkitRunnable aura : java.util.List.copyOf(activeAuraTasks)) {
+            try { aura.cancel(); } catch (Exception ignored) { }
+        }
+        activeAuraTasks.clear();
     }
 
     @Override

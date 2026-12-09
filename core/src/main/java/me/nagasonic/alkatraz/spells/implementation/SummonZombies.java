@@ -92,7 +92,7 @@ public class SummonZombies extends AttackSpell implements Listener {
         if (caster.isDead()) return;
 
         int count = (int) getModifiedStat(caster, "zombie_count",
-                getOption("zombie_count").getSelectedInt(caster, 0));
+                (int) Math.round(option(caster, "zombie_count", 2.0)));
         double power = getPower(caster, zombiePower);
 
         List<UUID> zombieIds = new ArrayList<>();
@@ -107,9 +107,9 @@ public class SummonZombies extends AttackSpell implements Listener {
 
             Zombie zombie = (Zombie) spawnLoc.getWorld().spawnEntity(spawnLoc, EntityType.ZOMBIE);
             zombie.setAdult();
-            zombie.setCustomName(ChatColor.DARK_RED + caster.getName() + "'s Zombie");
             zombie.setCustomNameVisible(false);
             zombie.setRemoveWhenFarAway(false);
+            zombie.setPersistent(false);
             AttributeCompat.setBase(zombie, "max_health", 20.0);
             zombie.setHealth(20.0);
             AttributeCompat.setBase(zombie, "attack_damage", power);
@@ -145,7 +145,7 @@ public class SummonZombies extends AttackSpell implements Listener {
                     Entity e = Bukkit.getEntity(id);
                     if (e != null) despawnZombie(caster, e);
                 }
-                summonedZombies.remove(caster.getUniqueId());
+                summonedZombies.remove(caster.getUniqueId(), zombieIds);
             }
         }.runTaskLater(Alkatraz.getInstance(), zombieDuration * 20L);
 
@@ -169,6 +169,7 @@ public class SummonZombies extends AttackSpell implements Listener {
             zombie.setAdult();
             zombie.setCustomNameVisible(false);
             zombie.setRemoveWhenFarAway(false);
+            zombie.setPersistent(false);
             AttributeCompat.setBase(zombie, "max_health", 20.0);
             zombie.setHealth(20.0);
             AttributeCompat.setBase(zombie, "attack_damage", zombiePower);
@@ -198,7 +199,7 @@ public class SummonZombies extends AttackSpell implements Listener {
                     Entity e = Bukkit.getEntity(id);
                     if (e != null) despawnZombie(caster, e);
                 }
-                summonedZombies.remove(caster.getUniqueId());
+                summonedZombies.remove(caster.getUniqueId(), zombieIds);
             }
         }.runTaskLater(Alkatraz.getInstance(), zombieDuration * 20L);
     }
@@ -280,6 +281,11 @@ public class SummonZombies extends AttackSpell implements Listener {
 
     @Override
     public void onCountered(Location location) {}
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
+    }
 
     @Override
     public ItemStack getSpellBook() {

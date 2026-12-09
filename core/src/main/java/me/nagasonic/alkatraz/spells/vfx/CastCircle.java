@@ -505,25 +505,41 @@ public final class CastCircle {
         float ringPitch = RING_PITCH_OFFSET - pitch;
         float planeYaw = yaw + rotationStep;
 
+        // Trig is hoisted once per frame (yaw shared by both planes) and every point is written
+        // into one scratch vector, instead of recomputing cos/sin and allocating per point.
+        double yawRad = Math.toRadians(-planeYaw);
+        double cosYaw = Math.cos(yawRad);
+        double sinYaw = Math.sin(yawRad);
+        double ringPitchRad = Math.toRadians(-ringPitch);
+        double cosRingPitch = Math.cos(ringPitchRad);
+        double sinRingPitch = Math.sin(ringPitchRad);
+        float polygonPitch = POLYGON_PITCH_OFFSET - pitch;
+        double polygonPitchRad = Math.toRadians(-polygonPitch);
+        double cosPolygonPitch = Math.cos(polygonPitchRad);
+        double sinPolygonPitch = Math.sin(polygonPitchRad);
+
+        Vector scratch = new Vector();
         for (Vector offset : geometry.rings) {
-            Vector placed = place(offset, planeYaw, ringPitch);
-            sink.accept(placed.getX(), placed.getY(), placed.getZ(), false);
+            rotateInto(scratch, offset, cosYaw, sinYaw, cosRingPitch, sinRingPitch);
+            sink.accept(scratch.getX(), scratch.getY(), scratch.getZ(), false);
         }
 
-        float polygonPitch = POLYGON_PITCH_OFFSET - pitch;
         for (Vector offset : geometry.squares) {
-            Vector placed = place(offset, planeYaw, polygonPitch);
-            sink.accept(placed.getX(), placed.getY(), placed.getZ(), false);
+            rotateInto(scratch, offset, cosYaw, sinYaw, cosPolygonPitch, sinPolygonPitch);
+            sink.accept(scratch.getX(), scratch.getY(), scratch.getZ(), false);
         }
 
         // The sphere clusters are added after the cluster centre has been rotated, so their own
         // offsets are NOT rotated - matching magicCircle.
         for (Vector cluster : geometry.sphereCenters) {
-            Vector placed = place(cluster, planeYaw, polygonPitch);
+            rotateInto(scratch, cluster, cosYaw, sinYaw, cosPolygonPitch, sinPolygonPitch);
+            double placedX = scratch.getX();
+            double placedY = scratch.getY();
+            double placedZ = scratch.getZ();
             for (Vector unit : geometry.sphereUnits) {
-                sink.accept(placed.getX() + unit.getX(),
-                        placed.getY() + unit.getY(),
-                        placed.getZ() + unit.getZ(),
+                sink.accept(placedX + unit.getX(),
+                        placedY + unit.getY(),
+                        placedZ + unit.getZ(),
                         true);
             }
         }
@@ -577,14 +593,17 @@ public final class CastCircle {
      */
     private static void placeInto(Vector out, Vector offset, double yaw, double pitch) {
         double pitchRad = Math.toRadians(-pitch);
-        double cosPitch = Math.cos(pitchRad);
-        double sinPitch = Math.sin(pitchRad);
+        double yawRad = Math.toRadians(-yaw);
+        rotateInto(out, offset, Math.cos(yawRad), Math.sin(yawRad),
+                Math.cos(pitchRad), Math.sin(pitchRad));
+    }
+
+    /** Rotation core with precomputed trig; all of {@code offset} is read before {@code out} is written. */
+    private static void rotateInto(Vector out, Vector offset,
+                                   double cosYaw, double sinYaw, double cosPitch, double sinPitch) {
         double y = offset.getY() * cosPitch - offset.getZ() * sinPitch;
         double z = offset.getY() * sinPitch + offset.getZ() * cosPitch;
 
-        double yawRad = Math.toRadians(-yaw);
-        double cosYaw = Math.cos(yawRad);
-        double sinYaw = Math.sin(yawRad);
         double x = offset.getX();
         double rx = x * cosYaw + z * sinYaw;
         double rz = -x * sinYaw + z * cosYaw;
@@ -708,9 +727,9 @@ public final class CastCircle {
         Object ticks = Configs.CIRCLE_TICKS.get();
         long period = (ticks instanceof Number) ? ((Number) ticks).longValue() : DEFAULT_CIRCLE_TICKS;
         // Bukkit rejects a period below one tick, and a zero period is never what an admin meant.
-        period = Math.max(1L, period);
+        period = Math.max(2L, period);
         long budget = (spell == null) ? period : (long) (spell.getCastTime() * 20.0) / MIN_CIRCLE_FRAMES;
-        return Math.min(period, Math.max(1L, budget));
+        return Math.min(period, Math.max(2L, budget));
     }
 
     /**

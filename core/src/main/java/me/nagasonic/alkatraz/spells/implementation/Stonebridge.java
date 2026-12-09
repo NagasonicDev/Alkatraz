@@ -9,11 +9,14 @@ import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.util.TemporaryTerrain;
 import me.nagasonic.alkatraz.util.ParticleCaster;
 import me.nagasonic.alkatraz.util.Utils;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -95,8 +98,10 @@ public class Stonebridge extends Spell {
         dir = Utils.safeNormalize(dir);
         Vector side = new Vector(-dir.getZ(), 0, dir.getX());
 
-        int length = (int) Math.round(getModifiedStat(p, "bridge_length", option(p, "length", 18)));
-        int width = (int) Math.round(getModifiedStat(p, "bridge_width", option(p, "width", 3)));
+        int length = Math.max(1, Math.min(36,
+                (int) Math.round(getModifiedStat(p, "bridge_length", option(p, "length", 18)))));
+        int width = Math.max(1, Math.min(7,
+                (int) Math.round(getModifiedStat(p, "bridge_width", option(p, "width", 3)))));
         int half = Math.max(0, (width - 1) / 2);
 
         TemporaryTerrain terrain = new TemporaryTerrain(p, blockBudget);
@@ -172,10 +177,12 @@ public class Stonebridge extends Spell {
                 Iterator<Bridge> it = active.iterator();
                 while (it.hasNext()) {
                     Bridge bridge = it.next();
-                    Player owner = Alkatraz.getInstance().getServer().getPlayer(bridge.caster);
+                    Entity owner = Bukkit.getEntity(bridge.caster);
                     boolean gone = now >= bridge.expiresAtMillis
-                            || owner == null || !owner.isOnline() || owner.isDead()
-                            || owner.getWorld() != bridge.world;
+                            || owner == null || !owner.isValid()
+                            || (owner instanceof LivingEntity living && living.isDead())
+                            || (owner instanceof Player player
+                            && (!player.isOnline() || player.getWorld() != bridge.world));
                     if (!gone) continue;
                     bridge.terrain.restore();
                     it.remove();
@@ -202,9 +209,7 @@ public class Stonebridge extends Spell {
 
     /** Numeric option value, falling back when the option file is absent. */
     private double option(Player p, String id, double fallback) {
-        if (getOption(id) == null) return fallback;
-        Object value = getOption(id).getSelectedValue(p).getValue();
-        return value instanceof Number number ? number.doubleValue() : fallback;
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

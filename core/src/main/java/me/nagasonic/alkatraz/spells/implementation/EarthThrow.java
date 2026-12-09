@@ -129,8 +129,9 @@ public class EarthThrow extends AttackSpell implements Listener {
                         block.setType(Material.AIR, false);
                         FallingBlock b = loc.getWorld().spawnFallingBlock(loc, data);
                         registerRecoverData(b.getUniqueId(), originals);
+                        b.setPersistent(false);
                         b.setHurtEntities(false);
-                        b.setVelocity(direction.multiply(getOption("throw_force").getSelectedNumber(p, 0.0)).setY(0.3));
+                        b.setVelocity(direction.multiply(option(p, "throw_force", 1.0)).setY(0.3));
                         SpellEntityComponent comp = new SpellEntityComponent(
                                 this,
                                 props,
@@ -172,6 +173,7 @@ public class EarthThrow extends AttackSpell implements Listener {
                         block.setType(Material.AIR, false);
                         FallingBlock b = loc.getWorld().spawnFallingBlock(loc, data);
                         registerRecoverData(b.getUniqueId(), originals);
+                        b.setPersistent(false);
                         b.setHurtEntities(false);
                         b.setVelocity(direction.multiply(1).setY(0.3));
                         SpellEntityComponent comp = new SpellEntityComponent(
@@ -241,6 +243,11 @@ public class EarthThrow extends AttackSpell implements Listener {
         recoverData.clear();
     }
 
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
+    }
+
     @Override
     public ItemStack getSpellBook() {
         return new Spellbook(getId())
@@ -289,7 +296,7 @@ public class EarthThrow extends AttackSpell implements Listener {
             Location loc = e.getBlock().getLocation();
             UUID entityUUID = ((FallingBlock) e.getEntity()).getUniqueId();
             Map<Location, Material> originals = recoverData.remove(entityUUID);
-            double radius = comp.getCaster() instanceof Player player ? getOption("impact_radius").getSelectedNumber(player, 3.0) : 3.0;
+            double radius = comp.getCaster() instanceof Player player ? option(player, "impact_radius", 3.0) : 3.0;
             List<Location> locs = ParticleUtils.circle(loc, radius, 1, 0, 0);
             for (Location l : locs){
                 ParticleCaster.spawn(comp.getCaster(), l.getWorld(), Utils.EXPLOSION, l, 1);
@@ -344,7 +351,7 @@ public class EarthThrow extends AttackSpell implements Listener {
                             }
                         }.runTaskLater(Alkatraz.getInstance(), recoverTime * 20);
                     }
-                    double radius = comp.getCaster() instanceof Player player ? getOption("impact_radius").getSelectedNumber(player, 3.0) : 3.0;
+                    double radius = comp.getCaster() instanceof Player player ? option(player, "impact_radius", 3.0) : 3.0;
                     List<Location> locs = ParticleUtils.circle(loc, radius, 1, 0, 0);
                     for (Location l : locs){
                         ParticleCaster.spawn(comp.getCaster(), l.getWorld(), Utils.EXPLOSION, l, 5);

@@ -91,8 +91,8 @@ public class WaterPulse extends AttackSpell implements Listener {
                 getBasePower() * getWandPower(wand, p), AttackType.MAGIC);
         Location centre = p.getLocation();
         if (centre.getWorld() == null) return;
-        double maxRadius = getOption("pulse_radius").getSelectedNumber(p, 0.0);
-        double step = getOption("pulse_speed").getSelectedNumber(p, 0.0);
+        double maxRadius = option(p, "pulse_radius", 10.0);
+        double step = option(p, "pulse_speed", 0.5);
 
         BukkitRunnable task = new BukkitRunnable() {
             double r = 0;
@@ -287,6 +287,11 @@ public class WaterPulse extends AttackSpell implements Listener {
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, caster, e);
+    }
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

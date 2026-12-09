@@ -101,9 +101,7 @@ public class FireBlast extends AttackSpell implements Listener {
 
     /** Numeric option value, falling back when absent or non-numeric (legacy boolean wildfire configs). */
     private double option(Player p, String id, double fallback) {
-        if (getOption(id) == null) return fallback;
-        Object value = getOption(id).getSelectedValue(p).getValue();
-        return value instanceof Number number ? number.doubleValue() : fallback;
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

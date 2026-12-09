@@ -120,7 +120,7 @@ public class AirBlades extends AttackSpell implements Listener {
     @Override
     public void castAction(Player caster, ItemStack wand) {
         int bladeCount = (int) getModifiedStat(caster, "blade_count",
-                 getOption("blade_count").getSelectedInt(caster, 0));
+                 (int) Math.round(option(caster, "blade_count", 3.0)));
 
         double size = getModifiedStat(caster, "blade_size", 0.6);
         // RAW base power. getPower is applied once per blade impact, below - the
@@ -368,6 +368,11 @@ public class AirBlades extends AttackSpell implements Listener {
     // ============================================
     // Spell book
     // ============================================
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
+    }
 
     @Override
     public ItemStack getSpellBook() {

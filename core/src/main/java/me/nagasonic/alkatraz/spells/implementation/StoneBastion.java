@@ -85,7 +85,7 @@ public class StoneBastion extends Spell {
     }
 
     private void raise(Player p, int size, int seconds) {
-        int edge = Math.max(5, size | 1);
+        int edge = Math.max(5, Math.min(21, size | 1));
         int half = edge / 2;
         Location centre = p.getLocation();
         TemporaryTerrain terrain = new TemporaryTerrain(p, 4 * edge * HEIGHT + edge * edge);
@@ -208,9 +208,7 @@ public class StoneBastion extends Spell {
 
     /** Numeric option value, falling back when the option file is absent. */
     private double option(Player p, String id, double fallback) {
-        if (getOption(id) == null) return fallback;
-        Object value = getOption(id).getSelectedValue(p).getValue();
-        return value instanceof Number number ? number.doubleValue() : fallback;
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

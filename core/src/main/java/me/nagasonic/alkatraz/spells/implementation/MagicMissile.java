@@ -95,7 +95,7 @@ public class MagicMissile extends AttackSpell {
             Location loc1 = p.getEyeLocation();
             Vector direction = p.getEyeLocation().getDirection();
             final Vector travel = direction.clone();
-            Location loc2 = p.getEyeLocation().add(direction.multiply(getOption("missile_range").getSelectedNumber(p, 0.0)));
+            Location loc2 = p.getEyeLocation().add(direction.multiply(option(p, "missile_range", 20.0)));
             List<Location> locs = ParticleUtils.line(0.5, loc1, loc2);
             // ParticleUtils.line already drops its own first point, which is the endpoint the
             // direction was measured to. Removing it again here skipped the second point of the
@@ -247,6 +247,11 @@ public class MagicMissile extends AttackSpell {
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, CAST_COLOR, caster, e);
+    }
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

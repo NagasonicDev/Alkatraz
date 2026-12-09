@@ -190,22 +190,22 @@ public class LesserHeal extends Spell {
                 Location base = subject.getLocation();
                 World world = base.getWorld();
                 if (world != null) {
-                    int layers = (int) Math.round(COLUMN_LAYERS * (elapsed + 1) / (double) COLUMN_REVEAL_TICKS);
+                    int layers = Math.min(COLUMN_LAYERS, (int) Math.round(COLUMN_LAYERS * (elapsed + 3) / (double) COLUMN_REVEAL_TICKS));
                     SpellVfx.column(CAST_COLOR, subject, base, COLUMN_HEIGHT, COLUMN_RADIUS,
-                            layers, COLUMN_POINTS, COLUMN_PHASE_STEP * (elapsed + 1));
+                            layers, COLUMN_POINTS, COLUMN_PHASE_STEP * (elapsed + 3));
 
                     // The anchor ring the stronger heal does not have, drawn in the
                     // palette's dark gold so it reads as structure rather than as a
                     // second light source.
                     int ringPoints = (int) Math.round(BASE_RING_POINTS
-                            * Math.min(1.0D, (elapsed + 1) / (double) BASE_RING_TICKS));
+                            * Math.min(1.0D, (elapsed + 3) / (double) BASE_RING_TICKS));
                     if (ringPoints >= 3) {
                         drawBaseRing(subject, world, base, ringPoints, palette);
                     }
                 }
-                elapsed++;
+                elapsed += 3;
             }
-        }.runTaskTimer(Alkatraz.getInstance(), 0L, 1L);
+        }.runTaskTimer(Alkatraz.getInstance(), 0L, 3L);
     }
 
     /**

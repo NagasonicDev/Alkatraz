@@ -32,6 +32,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 import java.util.*;
@@ -82,6 +83,10 @@ public class DarkTendrils extends AttackSpell implements Listener {
     private double lockOnSpeed;
     private double lockOnRange;
     private int effectDuration;
+
+    /** Live tendril tasks/entities, so reload/disable can stop them (WindBarrier pattern). */
+    private final Set<BukkitTask> activeTasks = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final Set<UUID> activeTendrils = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public DarkTendrils(String type) {
         super(type);
@@ -152,8 +157,8 @@ public class DarkTendrils extends AttackSpell implements Listener {
             tendril.setSmall(true);
             tendril.setGravity(false);
             tendril.setMarker(true);
+            tendril.setPersistent(false);
             tendril.setInvulnerable(false); // Can be hit by spells
-            tendril.setCustomName("§5Dark Tendril");
             tendril.setCustomNameVisible(false);
 
             // Create spell component for the tendril
@@ -171,9 +176,10 @@ public class DarkTendrils extends AttackSpell implements Listener {
             SpellComponentHandler.register(entityComp);
 
             // Start tendril AI behavior
-            new TendrilAI(tendril, caster, speed, lockSpeed, lockOnRange, duration, entityComp).runTaskTimer(
-                    Alkatraz.getInstance(), 0L, 1L
-            );
+            TendrilAI ai = new TendrilAI(tendril, caster, speed, lockSpeed, lockOnRange, duration, entityComp);
+            ai.taskRef = ai.runTaskTimer(Alkatraz.getInstance(), 0L, 1L);
+            activeTasks.add(ai.taskRef);
+            activeTendrils.add(tendril.getUniqueId());
 
         }
 
@@ -211,8 +217,8 @@ public class DarkTendrils extends AttackSpell implements Listener {
             tendril.setSmall(true);
             tendril.setGravity(false);
             tendril.setMarker(true);
+            tendril.setPersistent(false);
             tendril.setInvulnerable(false); // Can be hit by spells
-            tendril.setCustomName("§5Dark Tendril");
             tendril.setCustomNameVisible(false);
 
             // Create spell component for the tendril
@@ -230,14 +236,33 @@ public class DarkTendrils extends AttackSpell implements Listener {
             SpellComponentHandler.register(entityComp);
 
             // Start tendril AI behavior
-            new TendrilAI(tendril, caster, speed, lockSpeed, lockOnRange, duration, entityComp).runTaskTimer(
-                    Alkatraz.getInstance(), 0L, 1L
-            );
+            TendrilAI ai = new TendrilAI(tendril, caster, speed, lockSpeed, lockOnRange, duration, entityComp);
+            ai.taskRef = ai.runTaskTimer(Alkatraz.getInstance(), 0L, 1L);
+            activeTasks.add(ai.taskRef);
+            activeTendrils.add(tendril.getUniqueId());
 
         }
 
         // Sound effect
         caster.getWorld().playSound(caster.getLocation(), Sound.ENTITY_WITHER_SPAWN, 0.5f, 1.5f);
+    }
+
+    @Override
+    public void cancelTasks() {
+        for (BukkitTask task : new ArrayList<>(activeTasks)) {
+            try { task.cancel(); } catch (Exception ignored) { }
+        }
+        activeTasks.clear();
+        for (UUID id : new ArrayList<>(activeTendrils)) {
+            Entity entity = Bukkit.getEntity(id);
+            if (entity == null) continue;
+            String componentId = NBT.getPersistentData(entity, nbt -> nbt.getString("component_id"));
+            if (componentId != null) {
+                try { SpellComponentHandler.remove(UUID.fromString(componentId)); } catch (Exception ignored) { }
+            }
+            entity.remove();
+        }
+        activeTendrils.clear();
     }
 
     @Override
@@ -272,6 +297,9 @@ public class DarkTendrils extends AttackSpell implements Listener {
         LivingEntity caster = comp.getCaster();
         if (target instanceof Player player && SpellTargeting.isAlly(caster, player)) {
             e.setCancelled(true);
+            tendril.remove();
+            SpellComponentHandler.remove(ecomp.getComponentID());
+            activeTendrils.remove(tendril.getUniqueId());
             return;
         }
 
@@ -279,7 +307,13 @@ public class DarkTendrils extends AttackSpell implements Listener {
         // AttackProperties, and a single damage event can fire more than once
         // while the tendril is being removed - without this guard the target is
         // scaled by getPower repeatedly inside one cast.
-        if (props.hasHit(target)) return;
+        if (props.hasHit(target)) {
+            e.setCancelled(true);
+            tendril.remove();
+            SpellComponentHandler.remove(ecomp.getComponentID());
+            activeTendrils.remove(tendril.getUniqueId());
+            return;
+        }
         props.hit(target);
 
         // Calculate final damage - the ONE getPower application for this impact.
@@ -291,6 +325,7 @@ public class DarkTendrils extends AttackSpell implements Listener {
         // Remove tendril after hit
         tendril.remove();
         SpellComponentHandler.remove(ecomp.getComponentID());
+        activeTendrils.remove(tendril.getUniqueId());
 
         Location hitLoc = target.getLocation().add(0, 1, 0);
         ParticleCaster.spawn(comp.getCaster(), hitLoc.getWorld(), Utils.SQUID_INK, hitLoc, 30, 0.5, 0.5, 0.5);
@@ -349,7 +384,8 @@ public class DarkTendrils extends AttackSpell implements Listener {
         private final double lockRange;
         private final int maxLifetime;
         private final SpellEntityComponent component;
-        
+        private BukkitTask taskRef;
+
         private LivingEntity target = null;
         private Vector wanderDirection;
         private int lifetime = 0;
@@ -376,30 +412,33 @@ public class DarkTendrils extends AttackSpell implements Listener {
             ).normalize();
         }
 
+        private void cleanup() {
+            if (taskRef != null) activeTasks.remove(taskRef);
+            activeTendrils.remove(tendril.getUniqueId());
+            tendril.remove();
+            SpellComponentHandler.remove(component.getComponentID());
+            cancel();
+        }
+
         @Override
         public void run() {
             try {
                 tick();
             } catch (RuntimeException e) {
                 // An exception cancels the repeating task, so clean up here instead of leaking.
-                tendril.remove();
-                SpellComponentHandler.remove(component.getComponentID());
-                cancel();
+                cleanup();
             }
         }
 
         private void tick() {
             if (caster instanceof Player cp && (!cp.isOnline() || cp.isDead())) {
-                tendril.remove();
-                SpellComponentHandler.remove(component.getComponentID());
-                cancel();
+                cleanup();
                 return;
             }
 
             // Check if tendril is still valid
             if (tendril.isDead() || !tendril.isValid()) {
-                cancel();
-                SpellComponentHandler.remove(component.getComponentID());
+                cleanup();
                 return;
             }
 
@@ -409,9 +448,7 @@ public class DarkTendrils extends AttackSpell implements Listener {
             lifetime++;
             if (lifetime >= maxLifetime) {
                 onCountered(tLoc);
-                tendril.remove();
-                SpellComponentHandler.remove(component.getComponentID());
-                cancel();
+                cleanup();
                 return;
             }
 
@@ -448,6 +485,8 @@ public class DarkTendrils extends AttackSpell implements Listener {
             for (LivingEntity entity : me.nagasonic.alkatraz.util.Utils.getNearbyLivingEntities(tLoc, lockRange)) {
                 // Skip invalid targets
                 if (entity == caster) continue;
+                if (SpellTargeting.isAlly(caster, entity)) continue;
+                if (component.getProperties() instanceof AttackProperties ap && ap.hasHit(entity)) continue;
                 if (entity instanceof ArmorStand) continue;
                 if (entity instanceof Player p && p.getGameMode() == GameMode.SPECTATOR) continue;
                 if (entity instanceof Player p && p.getGameMode() == GameMode.CREATIVE) continue;

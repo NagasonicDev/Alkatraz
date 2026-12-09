@@ -34,6 +34,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
@@ -79,6 +80,10 @@ public class EarthenWall extends AttackSpell implements Listener {
 
     /** Originals of walls still standing; restored by cancelTasks() on reload/disable. */
     private final java.util.Set<Map<Location, Material>> pendingRestores =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /** Live rising/restore tasks, so cancelTasks() can stop them before restoring (FireWall pattern). */
+    private final java.util.Set<BukkitTask> activeTasks =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public EarthenWall(String type) {
@@ -129,7 +134,7 @@ public class EarthenWall extends AttackSpell implements Listener {
         Location start = player.getLocation();
 
         double spacing = 0.5;
-        boolean selfDestruct = getOption("self_destruct").getSelectedBoolean(player, false);
+        boolean selfDestruct = optionBool(player, "self_destruct", false);
 
         List<WallSegment> wallPoints = new ArrayList<>();
         Map<Location, Material> originals = new HashMap<>();
@@ -148,13 +153,14 @@ public class EarthenWall extends AttackSpell implements Listener {
         float[] lastYaw = {-player.getEyeLocation().getYaw()};
         double turnStrength = 0.015;
         double finalLength = getModifiedStat(player, "wall_length",
-                getOption("wall_length").getSelectedNumber(player, 0.0));
+                option(player, "wall_length", 15.0));
         double finalHeight = getModifiedStat(player, "wall_height",
-                getOption("wall_height").getSelectedNumber(player, 0.0));
+                option(player, "wall_height", 5.0));
         int heightBlocks = (int) Math.ceil(finalHeight);
         int totalSegments = (int) Math.ceil(finalLength / spacing);
 
-        new BukkitRunnable() {
+        final BukkitTask[] taskHolder = new BukkitTask[1];
+        taskHolder[0] = new BukkitRunnable() {
             int ticks = 0;
             boolean buildDone = false;
             boolean sinking = false;
@@ -162,8 +168,9 @@ public class EarthenWall extends AttackSpell implements Listener {
             @Override
             public void run() {
                 ticks++;
-                if (!player.isOnline() || player.isDead()) {
+                if (!player.isOnline() || player.isDead() || !player.getWorld().equals(start.getWorld())) {
                     restore(originals, player);
+                    activeTasks.remove(taskHolder[0]);
                     cancel();
                     return;
                 }
@@ -324,6 +331,7 @@ public class EarthenWall extends AttackSpell implements Listener {
                     }
                     if (allSunk) {
                         restore(originals, player);
+                        activeTasks.remove(taskHolder[0]);
                         cancel();
                     }
                 }
@@ -337,19 +345,24 @@ public class EarthenWall extends AttackSpell implements Listener {
                         }
                     }
                     if (allRisen && ticks > totalSegments + 60) {
+                        activeTasks.remove(taskHolder[0]);
                         cancel();
                     }
                 }
             }
         }.runTaskTimer(Alkatraz.getInstance(), 0, 1);
+        activeTasks.add(taskHolder[0]);
 
         if (recoverTime > 0 && !selfDestruct) {
-            new BukkitRunnable() {
+            final BukkitTask[] restoreHolder = new BukkitTask[1];
+            restoreHolder[0] = new BukkitRunnable() {
                 @Override
                 public void run() {
+                    activeTasks.remove(restoreHolder[0]);
                     restore(originals, player);
                 }
             }.runTaskLater(Alkatraz.getInstance(), recoverTime * 20);
+            activeTasks.add(restoreHolder[0]);
         }
     }
 
@@ -381,7 +394,8 @@ public class EarthenWall extends AttackSpell implements Listener {
         initialDir.setY(0);
         final Vector currentDir = Utils.safeNormalize(initialDir);
 
-        new BukkitRunnable() {
+        final BukkitTask[] taskHolder = new BukkitTask[1];
+        taskHolder[0] = new BukkitRunnable() {
             int ticks = 0;
             boolean buildDone = false;
             boolean sinking = false;
@@ -389,8 +403,9 @@ public class EarthenWall extends AttackSpell implements Listener {
             @Override
             public void run() {
                 ticks++;
-                if (!caster.isValid() || caster.isDead()) {
+                if (!caster.isValid() || caster.isDead() || !caster.getWorld().equals(start.getWorld())) {
                     restore(originals, caster);
+                    activeTasks.remove(taskHolder[0]);
                     cancel();
                     return;
                 }
@@ -515,24 +530,33 @@ public class EarthenWall extends AttackSpell implements Listener {
                     }
                     if (allSunk) {
                         restore(originals, caster);
+                        activeTasks.remove(taskHolder[0]);
                         cancel();
                     }
                 }
             }
         }.runTaskTimer(Alkatraz.getInstance(), 0, 1);
+        activeTasks.add(taskHolder[0]);
 
         if (recoverTime > 0) {
-            new BukkitRunnable() {
+            final BukkitTask[] restoreHolder = new BukkitTask[1];
+            restoreHolder[0] = new BukkitRunnable() {
                 @Override
                 public void run() {
+                    activeTasks.remove(restoreHolder[0]);
                     restore(originals, caster);
                 }
             }.runTaskLater(Alkatraz.getInstance(), recoverTime * 20);
+            activeTasks.add(restoreHolder[0]);
         }
     }
 
     @Override
     public void cancelTasks() {
+        for (BukkitTask task : new ArrayList<>(activeTasks)) {
+            try { task.cancel(); } catch (Exception ignored) { }
+        }
+        activeTasks.clear();
         for (Map<Location, Material> originals : new ArrayList<>(pendingRestores)) {
             restore(originals, null);
         }
@@ -575,6 +599,16 @@ public class EarthenWall extends AttackSpell implements Listener {
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, caster, e);
+    }
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
+    }
+
+    /** Boolean option value, falling back when the option file is absent. */
+    private boolean optionBool(Player p, String id, boolean fallback) {
+        return getOption(id) == null ? fallback : getOption(id).getSelectedBoolean(p, fallback);
     }
 
     @Override

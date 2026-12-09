@@ -38,6 +38,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
@@ -100,6 +101,9 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
     /** Originals of fire blocks still standing; restored by cancelTasks() on reload/disable. */
     private final Set<Map<Location, Material>> pendingRestores = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /** Live wall tasks, so a reload/disable can stop them before restoring (WindBarrier pattern). */
+    private final Set<BukkitTask> activeTasks = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     @Override
     public void loadConfiguration() {
         Alkatraz.getInstance().save("spells/fire_wall.yml");
@@ -135,8 +139,8 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
 
         double spacing = 0.5;
         int durationTicks = (int) Math.ceil(duration * 20); // wall lifetime
-        final boolean curveWall = getOption("wall_curves").getSelectedBoolean(player, false);
-        final boolean placeFireBlocks = getOption("fire_blocks").getSelectedBoolean(player, false);
+        final boolean curveWall = optionBool(player, "wall_curves", false);
+        final boolean placeFireBlocks = optionBool(player, "fire_blocks", false);
 
         List<WallSegment> wallPoints = new ArrayList<>();
 
@@ -162,6 +166,7 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
         double turnStrength = 0.015;
         final double length = getModifiedStat(player, "wall_length", defLength);
         final World wallWorld = player.getWorld();
+        final BukkitTask[] taskHolder = new BukkitTask[1];
 
         BukkitRunnable wallTask = new BukkitRunnable() {
 
@@ -171,10 +176,11 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
             public void run() {
                 ticks++;
                 context.tick();
-                scannedThisTick.clear();
+                if (ticks % 4 == 0) scannedThisTick.clear();
 
-                if (props.isCancelled() || props.isCountered() || !player.isOnline() || player.isDead()) {
+                if (props.isCancelled() || props.isCountered() || !player.isOnline() || player.isDead() || !player.getWorld().equals(wallWorld)) {
                     restoreFire(player, fireOriginals);
+                    if (taskHolder[0] != null) activeTasks.remove(taskHolder[0]);
                     cancel();
                     return;
                 }
@@ -269,7 +275,7 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
                         }
                     }
 
-                    if (currentHeight <= 0) continue;
+                    if (currentHeight <= 0 || ticks % 4 != 0) continue;
                     for (Entity entity : segment.world.getNearbyEntities(
                             segment.mid, 0.6, currentHeight / 2.0, 0.6)) {
                         if (!(entity instanceof LivingEntity)) continue;
@@ -326,19 +332,20 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
                 // Without this prune `insideWall` only ever grows, and a target takes
                 // exactly one burst for the entire 12.5s cast - the spec's "nothing
                 // further until they leave and re-enter" would never re-arm.
-                insideWall.retainAll(scannedThisTick);
+                if (ticks % 4 == 0) insideWall.retainAll(scannedThisTick);
 
                 // === LIFETIME END ===
                 if (ticks >= durationTicks && ticks >= length / spacing) {
                     // restoreAll re-checks Protection PER BLOCK, so a region the
                     // caster lost build permission in since casting is left alone.
                     restoreFire(player, fireOriginals);
+                    if (taskHolder[0] != null) activeTasks.remove(taskHolder[0]);
                     cancel();
                 }
             }
         };
 
-        wallTask.runTaskTimer(Alkatraz.getInstance(), 0, 1);
+        activeTasks.add(taskHolder[0] = wallTask.runTaskTimer(Alkatraz.getInstance(), 0, 1));
     }
 
     @Override
@@ -378,6 +385,7 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
         float[] lastYaw = { -castTarget.getLocation().subtract(caster.getLocation().toVector()).getYaw() };
         double turnStrength = 0.015;
         final World wallWorld = caster.getWorld();
+        final BukkitTask[] taskHolder = new BukkitTask[1];
 
         BukkitRunnable wallTask = new BukkitRunnable() {
 
@@ -387,15 +395,17 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
             public void run() {
                 ticks++;
                 context.tick();
-                scannedThisTick.clear();
+                if (ticks % 4 == 0) scannedThisTick.clear();
 
-                if (props.isCancelled() || props.isCountered() || caster.isDead() || !caster.isValid()) {
+                if (props.isCancelled() || props.isCountered() || caster.isDead() || !caster.isValid() || !caster.getWorld().equals(wallWorld)) {
                     restoreFire(caster, fireOriginals);
+                    if (taskHolder[0] != null) activeTasks.remove(taskHolder[0]);
                     cancel();
                     return;
                 }
                 if (castTarget.isDead() || !castTarget.isValid() || caster.getTarget() == null) {
                     restoreFire(caster, fireOriginals);
+                    if (taskHolder[0] != null) activeTasks.remove(taskHolder[0]);
                     cancel();
                     return;
                 }
@@ -487,7 +497,7 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
                         }
                     }
 
-                    if (currentHeight <= 0) continue;
+                    if (currentHeight <= 0 || ticks % 4 != 0) continue;
                     for (Entity entity : segment.world.getNearbyEntities(
                             segment.mid, 0.6, currentHeight / 2.0, 0.6)) {
                         if (!(entity instanceof LivingEntity)) continue;
@@ -527,23 +537,28 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
                 }
 
                 // THE EXIT HALF OF THE ENTRY LEDGER - identical to the player path.
-                insideWall.retainAll(scannedThisTick);
+                if (ticks % 4 == 0) insideWall.retainAll(scannedThisTick);
 
                 // === LIFETIME END ===
                 if (ticks >= durationTicks && ticks >= defLength / spacing) {
                     // restoreAll re-checks Protection PER BLOCK, so a region the
                     // caster lost build permission in since casting is left alone.
                     restoreFire(caster, fireOriginals);
+                    if (taskHolder[0] != null) activeTasks.remove(taskHolder[0]);
                     cancel();
                 }
             }
         };
 
-        wallTask.runTaskTimer(Alkatraz.getInstance(), 0, 1);
+        activeTasks.add(taskHolder[0] = wallTask.runTaskTimer(Alkatraz.getInstance(), 0, 1));
     }
 
     @Override
     public void cancelTasks() {
+        for (BukkitTask task : new ArrayList<>(activeTasks)) {
+            try { task.cancel(); } catch (Exception ignored) { }
+        }
+        activeTasks.clear();
         for (Map<Location, Material> originals : new ArrayList<>(pendingRestores)) {
             TerrainEditor.restoreAll(null, new TerrainEditor.RestoreTicket(originals));
             pendingRestores.remove(originals);
@@ -711,6 +726,11 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, caster, e, 3, 0);
+    }
+
+    /** Boolean option value, falling back when the option file is absent. */
+    private boolean optionBool(Player p, String id, boolean fallback) {
+        return getOption(id) == null ? fallback : getOption(id).getSelectedBoolean(p, fallback);
     }
 
     @Override

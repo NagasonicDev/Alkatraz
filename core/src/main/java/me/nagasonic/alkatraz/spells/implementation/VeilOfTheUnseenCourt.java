@@ -55,8 +55,8 @@ public class VeilOfTheUnseenCourt extends Spell implements Listener {
     private static final ElementPalette.Palette PALETTE = ElementPalette.of(Element.DARK);
     /** Allies are gathered from this radius, in blocks. */
     private static final double ALLY_RADIUS = 16.0;
-    /** Per-tick throttle for the per-protected-player mob-target scan. */
-    private static final int SCAN_INTERVAL_TICKS = 5;
+    /** Scan throttle in task runs; the task itself runs every 5 ticks, so this scans every run. */
+    private static final int SCAN_INTERVAL_TICKS = 1;
 
     private static final class VeilState {
         final UUID caster;
@@ -130,7 +130,7 @@ public class VeilOfTheUnseenCourt extends Spell implements Listener {
                     settle(state.caster);
                 }
             }
-        }.runTaskTimer(Alkatraz.getInstance(), 1L, 1L);
+        }.runTaskTimer(Alkatraz.getInstance(), 1L, 5L);
         veils.put(p.getUniqueId(), state);
 
         SpellVfx.column(PALETTE.core(), p, p.getLocation(), 2.4, 1.0, 4, 12, 0.4);
@@ -353,9 +353,7 @@ public class VeilOfTheUnseenCourt extends Spell implements Listener {
 
     /** Numeric option value, falling back when the option file is absent. */
     private double option(Player p, String id, double fallback) {
-        if (getOption(id) == null) return fallback;
-        Object value = getOption(id).getSelectedValue(p).getValue();
-        return value instanceof Number number ? number.doubleValue() : fallback;
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override

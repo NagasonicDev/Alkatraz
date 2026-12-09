@@ -78,7 +78,7 @@ public final class CastAftermath implements Listener {
                 draw(spell, caster, anchor, palette, circle, tick[0], total);
                 tick[0]++;
             }
-        }.runTaskTimer(Alkatraz.getInstance(), 0L, 1L);
+        }.runTaskTimer(Alkatraz.getInstance(), 0L, 2L);
         RUNNING.put(id, task);
     }
 

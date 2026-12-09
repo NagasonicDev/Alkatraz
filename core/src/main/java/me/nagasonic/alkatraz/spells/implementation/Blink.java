@@ -74,7 +74,7 @@ public class Blink extends Spell {
         if (caster.isDead()) return;
 
 
-        double distance = getOption("blink_distance").getSelectedNumber(caster, 0.0);
+        double distance = option(caster, "blink_distance", 8.0);
 
         Vector direction = caster.getEyeLocation().getDirection().normalize();
         Location start = caster.getLocation();
@@ -178,6 +178,11 @@ public class Blink extends Spell {
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
         return CastCircle.start(this, caster, e, 3.0, 0);
+    }
+
+    /** Numeric option value, falling back when the option file is absent. */
+    private double option(Player p, String id, double fallback) {
+        return SpellOptionValues.number(getOption(id), p, fallback);
     }
 
     @Override
