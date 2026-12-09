@@ -283,6 +283,12 @@ public final class MagicItemBootstrap {
         registerAttribute("air_affinity", 0, "Air Affinity");
         registerAttribute("light_affinity", 0, "Light Affinity");
         registerAttribute("dark_affinity", 0, "Dark Affinity");
+        registerAttribute("fire_resistance", 0, "Fire Resistance");
+        registerAttribute("water_resistance", 0, "Water Resistance");
+        registerAttribute("earth_resistance", 0, "Earth Resistance");
+        registerAttribute("air_resistance", 0, "Air Resistance");
+        registerAttribute("light_resistance", 0, "Light Resistance");
+        registerAttribute("dark_resistance", 0, "Dark Resistance");
         registerAttribute("max_mana", 0, "Maximum Mana");
         registerAttribute("magic_damage", 0, "Magic Damage");
         registerAttribute("mana_regeneration", 0, "Mana Regeneration");

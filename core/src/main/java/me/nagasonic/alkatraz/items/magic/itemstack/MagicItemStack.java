@@ -12,6 +12,7 @@ import me.nagasonic.alkatraz.items.magic.persistence.ItemDataKeys;
 import me.nagasonic.alkatraz.items.magic.persistence.ItemInstanceSerializer;
 import me.nagasonic.alkatraz.api.magic.registry.MagicItemRegistries;
 import me.nagasonic.alkatraz.api.magic.registry.MagicKeys;
+import me.nagasonic.alkatraz.texturepack.TexturePackManager;
 import me.nagasonic.alkatraz.util.ColorFormat;
 import me.nagasonic.alkatraz.util.StringUtils;
 import me.nagasonic.alkatraz.items.magic.service.SetBonusService;
@@ -412,11 +413,13 @@ public final class MagicItemStack {
             String displayName = MagicItemRegistries.ATTRIBUTE_TYPES.get(entry.getKey())
                     .map(AttributeType::displayName)
                     .orElse(keyStr);
+            String glyph = TexturePackManager.getStatGlyph(keyStr);
+            String glyphPrefix = glyph.isEmpty() ? "" : glyph + " ";
             String line;
             if (value > 0) {
-                line = "&7" + displayName + ": &a+" + value;
+                line = glyphPrefix + "&7" + displayName + ": &a+" + value;
             } else {
-                line = "&7" + displayName + ": &c" + value;
+                line = glyphPrefix + "&7" + displayName + ": &c" + value;
             }
             if (keyStr.endsWith("_affinity")) {
                 affinityLines.add(line);

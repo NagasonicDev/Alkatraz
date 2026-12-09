@@ -82,6 +82,8 @@ public class TexturePackManager {
         // Jar defaults first so a stale on-disk texturepack.yml still gets new menu glyphs.
         loadMenuTitles(ConfigManager.getDefault(CONFIG_NAME));
         loadMenuTitles(config);
+        loadStatGlyphs(ConfigManager.getDefault(CONFIG_NAME));
+        loadStatGlyphs(config);
     }
 
     private static void loadMenuTitles(YamlConfiguration source) {
@@ -92,6 +94,18 @@ public class TexturePackManager {
             String value = menuTitles.getString(key);
             if (value != null && !value.isEmpty()) {
                 asciiCodeCache.put("menu_title_" + key.toLowerCase(), value);
+            }
+        }
+    }
+
+    private static void loadStatGlyphs(YamlConfiguration source) {
+        if (source == null) return;
+        ConfigurationSection statGlyphs = source.getConfigurationSection("ascii_codes.stat_glyphs");
+        if (statGlyphs == null) return;
+        for (String key : statGlyphs.getKeys(false)) {
+            String value = statGlyphs.getString(key);
+            if (value != null && !value.isEmpty()) {
+                asciiCodeCache.put("stat_glyph_" + key.toLowerCase(), value);
             }
         }
     }
@@ -208,6 +222,20 @@ public class TexturePackManager {
     // Get methods for ASCII codes
     public static String getMenuTitleCode(String menuType) {
         return asciiCodeCache.getOrDefault("menu_title_" + menuType.toLowerCase(), "");
+    }
+
+    /**
+     * Font glyph for an attribute key (e.g. {@code fire_resistance}), or empty when
+     * none is configured or the resource pack is not enabled/forced. The cache is
+     * checked first so callers in tests (no pack config loaded) never touch the
+     * pack-enabled statics.
+     */
+    public static String getStatGlyph(String attributeKey) {
+        if (attributeKey == null) return "";
+        String code = asciiCodeCache.getOrDefault("stat_glyph_" + attributeKey.toLowerCase(), "");
+        if (code.isEmpty()) return "";
+        if (!isResourcePackEnabled() && !Alkatraz.isResourcePackForced()) return "";
+        return code;
     }
     
     // Get methods for custom model data

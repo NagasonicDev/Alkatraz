@@ -6,6 +6,7 @@ import me.nagasonic.alkatraz.api.magic.modifier.EngravingDefinition;
 import me.nagasonic.alkatraz.api.magic.registry.MagicItemRegistries;
 import me.nagasonic.alkatraz.api.magic.registry.MagicKeys;
 import me.nagasonic.alkatraz.items.magic.config.SetBonusConfig;
+import me.nagasonic.alkatraz.texturepack.TexturePackManager;
 import me.nagasonic.alkatraz.util.StringUtils;
 import org.bukkit.NamespacedKey;
 
@@ -52,6 +53,12 @@ public final class LoreFormatter {
         return StringUtils.trimTrailingZeroes(String.format(Locale.ROOT, "%.2f", value));
     }
 
+    /** Stat font glyph + trailing space for an attribute key, or empty when none applies. */
+    private static String glyphPrefix(String attributeKey) {
+        String glyph = TexturePackManager.getStatGlyph(attributeKey);
+        return glyph.isEmpty() ? "" : glyph + " ";
+    }
+
     public static List<String> attributeLines(Map<NamespacedKey, Double> attributes) {
         List<String> lines = new ArrayList<>();
         for (Map.Entry<NamespacedKey, Double> entry : attributes.entrySet()) {
@@ -60,9 +67,10 @@ public final class LoreFormatter {
             String displayName = MagicItemRegistries.ATTRIBUTE_TYPES.get(entry.getKey())
                     .map(AttributeType::displayName)
                     .orElse(StringUtils.prettifyKey(entry.getKey().getKey()));
+            String prefix = glyphPrefix(entry.getKey().getKey());
             lines.add(value > 0
-                    ? "&7" + displayName + ": &a+" + formatNumber(value)
-                    : "&7" + displayName + ": &c" + formatNumber(value));
+                    ? prefix + "&7" + displayName + ": &a+" + formatNumber(value)
+                    : prefix + "&7" + displayName + ": &c" + formatNumber(value));
         }
         return lines;
     }
@@ -132,9 +140,10 @@ public final class LoreFormatter {
                 String displayName = MagicItemRegistries.ATTRIBUTE_TYPES.get(bonus.attribute)
                         .map(AttributeType::displayName)
                         .orElse(StringUtils.prettifyKey(bonus.attribute.getKey()));
+                String prefix = glyphPrefix(bonus.attribute.getKey());
                 lines.add(bonus.value > 0
-                        ? "&7  " + displayName + ": &a+" + formatNumber(bonus.value)
-                        : "&7  " + displayName + ": &c" + formatNumber(bonus.value));
+                        ? prefix + "&7  " + displayName + ": &a+" + formatNumber(bonus.value)
+                        : prefix + "&7  " + displayName + ": &c" + formatNumber(bonus.value));
             }
         }
         return lines;

@@ -51,6 +51,27 @@ ascii_codes:
     recipe_list: "\uF808\uF02E"
     recipe_detail: "\uF808\uF02F"
     recipe_edit: "\uF808\uF030"
+  stat_glyphs:
+    spell_power: "\uF040"
+    max_circle: "\uF041"
+    cast_time_multiplier: "\uF042"
+    max_mana: "\uF043"
+    mana_regeneration: "\uF044"
+    magic_damage: "\uF045"
+    magic_affinity: "\uF046"
+    fire_affinity: "\uF047"
+    water_affinity: "\uF048"
+    earth_affinity: "\uF049"
+    air_affinity: "\uF04A"
+    light_affinity: "\uF04B"
+    dark_affinity: "\uF04C"
+    magic_resistance: "\uF04D"
+    fire_resistance: "\uF04E"
+    water_resistance: "\uF04F"
+    earth_resistance: "\uF050"
+    air_resistance: "\uF051"
+    light_resistance: "\uF052"
+    dark_resistance: "\uF053"
 
 # Custom model data for items
 custom_model_data:
