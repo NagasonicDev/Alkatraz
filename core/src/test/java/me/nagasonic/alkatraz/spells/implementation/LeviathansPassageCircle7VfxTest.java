@@ -3,6 +3,7 @@ package me.nagasonic.alkatraz.spells.implementation;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -84,6 +85,21 @@ class LeviathansPassageCircle7VfxTest {
     @Test
     void elementWaterAndCircle7Spellbook() {
         assertNotNull(ElementPalette.of(Element.WATER));
+    }
+
+    @Test
+    void driveVelocityStartsMotionFromRest() {
+        // Regression: the old boost-only code left a stationary boat stationary forever.
+        Vector fromRest = LeviathansPassage.driveVelocity(new Vector(1, 0, 0), new Vector(0, 0, 0), false);
+        assertEquals(0.6, Math.hypot(fromRest.getX(), fromRest.getZ()), 1e-9);
+        assertEquals(0.0, fromRest.getY(), 1e-9);
+
+        Vector normalized = LeviathansPassage.driveVelocity(new Vector(3, 0, 4), new Vector(0, -0.2, 0), false);
+        assertEquals(0.6, Math.hypot(normalized.getX(), normalized.getZ()), 1e-9);
+        assertEquals(-0.2, normalized.getY(), 1e-9);
+
+        Vector hop = LeviathansPassage.driveVelocity(new Vector(0, 0, 1), new Vector(0, 0, 0), true);
+        assertEquals(0.42, hop.getY(), 1e-9);
     }
 
 

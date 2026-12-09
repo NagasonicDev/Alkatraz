@@ -140,6 +140,7 @@ public class LeviathansPassage extends Spell implements Listener {
         int durationTicks = Math.max(20, durationSeconds * 20);
         BukkitTask task = new BukkitRunnable() {
             int ticks;
+            Location lastLoc = boat.getLocation();
 
             @Override
             public void run() {
@@ -154,7 +155,8 @@ public class LeviathansPassage extends Spell implements Listener {
                     cancel();
                     return;
                 }
-                maintainSpeed(boat);
+                driveMount(boat, p, lastLoc, ticks <= 20);
+                lastLoc = boat.getWorld() == null ? null : boat.getLocation().clone();
                 if (ticks % 20 == 0) {
                     applyBreathing(currentRiders(boat, p));
                 }
@@ -181,15 +183,33 @@ public class LeviathansPassage extends Spell implements Listener {
         return riders;
     }
 
-    private static void maintainSpeed(Boat boat) {
-        Vector vel = boat.getVelocity();
-        double hx = vel.getX();
-        double hz = vel.getZ();
-        double h = Math.sqrt(hx * hx + hz * hz);
-        if (h > 0.01 && h < TARGET_SPEED) {
-            double scale = TARGET_SPEED / h;
-            boat.setVelocity(new Vector(hx * scale, vel.getY(), hz * scale));
+    /**
+     * Drives the boat where the owner looks. Vanilla boat physics stalls on land (high ground
+     * friction, cannot climb steps) and the old boost-only code never started motion from rest,
+     * so the mount sat still. Velocity is therefore set directly each cycle, with a small hop
+     * when the boat is stuck against solid ground (a 1-block step).
+     */
+    private static void driveMount(Boat boat, Player owner, Location previous, boolean retryMount) {
+        if (!owner.isOnline() || owner.isDead() || owner.getWorld() != boat.getWorld()) return;
+        if (!owner.isInsideVehicle() || owner.getVehicle() != boat) {
+            // Cover a same-tick mount failure only; never force a voluntary later dismount.
+            if (retryMount && !owner.isInsideVehicle()) boat.addPassenger(owner);
+            return;
         }
+        Vector dir = owner.getLocation().getDirection().setY(0);
+        if (dir.lengthSquared() < 1e-4) return;
+        Location at = boat.getLocation();
+        boolean hop = previous != null && previous.getWorld() == boat.getWorld()
+                && at.distanceSquared(previous) < 0.01
+                && at.clone().add(0, -0.6, 0).getBlock().getType().isSolid();
+        boat.setVelocity(driveVelocity(dir, boat.getVelocity(), hop));
+        boat.setRotation((float) Math.toDegrees(Math.atan2(-dir.getX(), dir.getZ())), 0f);
+    }
+
+    static Vector driveVelocity(Vector horizontalDir, Vector currentVelocity, boolean hop) {
+        Vector dir = horizontalDir.clone().setY(0);
+        if (dir.lengthSquared() > 1e-4) dir.normalize().multiply(TARGET_SPEED);
+        return new Vector(dir.getX(), hop ? 0.42 : currentVelocity.getY(), dir.getZ());
     }
 
     private static void applyBreathing(List<Player> riders) {
