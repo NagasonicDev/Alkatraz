@@ -49,7 +49,10 @@ public class ConfigUpdater {
         Yaml yaml = new Yaml();
         Map<String, String> comments = parseComments(newLines, ignoredSectionsArrayList, oldConfig, yaml);
 
-        File tmp = new File(toUpdate.getParentFile(), toUpdate.getName() + ".tmp");
+        // Unique temp name per update: a fixed <file>.tmp name lets concurrent
+        // writers truncate and move each other's temp file.
+        Path parent = toUpdate.getParentFile() != null ? toUpdate.getParentFile().toPath() : Path.of(".");
+        File tmp = Files.createTempFile(parent, toUpdate.getName(), ".tmp").toFile();
         try {
             try (BufferedWriter writer = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
                 write(newConfig, oldConfig, comments, ignoredSectionsArrayList, writer, yaml);

@@ -28,15 +28,17 @@ class ProfileTest {
     }
 
     @Test
-    void stringSetDefaultIsCopiedAndMutable() {
+    void stringSetDefaultIsCopiedAndMutableViaMutator() {
         Set<String> def = Set.of("a");
         Profile profile = profile();
         profile.stringSetStat("set", def);
 
-        profile.getStringSet("set").add("b");
+        profile.addToStringSet("set", "b");
 
         assertEquals(Set.of("a", "b"), new HashSet<>(profile.getStringSet("set")));
         assertEquals(Set.of("a"), def);
+        assertThrows(UnsupportedOperationException.class, () -> profile.getStringSet("set").add("c"));
+        assertThrows(UnsupportedOperationException.class, () -> profile.getInts().remove("set"));
     }
 
     @Test

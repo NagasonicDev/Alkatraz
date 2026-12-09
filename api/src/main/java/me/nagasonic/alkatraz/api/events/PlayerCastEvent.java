@@ -14,10 +14,7 @@ import org.jetbrains.annotations.NotNull;
  * </p>
  *
  * @see CastEvent
- * @deprecated This event is never fired by the plugin; the dispatched event
- *             hierarchy lives in {@code me.nagasonic.alkatraz.events}.
  */
-@Deprecated
 public class PlayerCastEvent extends CastEvent {
     private static final HandlerList HANDLERS = new HandlerList();
     private final Player caster;

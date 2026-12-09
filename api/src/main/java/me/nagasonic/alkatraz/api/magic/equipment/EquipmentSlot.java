@@ -19,13 +19,17 @@ public final class EquipmentSlot implements Keyed {
     public static final EquipmentSlot OFF_HAND =
             new EquipmentSlot(MagicKeys.alkatraz("off_hand"), org.bukkit.inventory.EquipmentSlot.OFF_HAND);
     /** The helmet/head slot. */
-    public static final EquipmentSlot HEAD = vanilla(org.bukkit.inventory.EquipmentSlot.HEAD);
+    public static final EquipmentSlot HEAD =
+            new EquipmentSlot(MagicKeys.alkatraz("head"), org.bukkit.inventory.EquipmentSlot.HEAD);
     /** The chestplate slot. */
-    public static final EquipmentSlot CHEST = vanilla(org.bukkit.inventory.EquipmentSlot.CHEST);
+    public static final EquipmentSlot CHEST =
+            new EquipmentSlot(MagicKeys.alkatraz("chest"), org.bukkit.inventory.EquipmentSlot.CHEST);
     /** The leggings slot. */
-    public static final EquipmentSlot LEGS = vanilla(org.bukkit.inventory.EquipmentSlot.LEGS);
+    public static final EquipmentSlot LEGS =
+            new EquipmentSlot(MagicKeys.alkatraz("legs"), org.bukkit.inventory.EquipmentSlot.LEGS);
     /** The boots slot. */
-    public static final EquipmentSlot FEET = vanilla(org.bukkit.inventory.EquipmentSlot.FEET);
+    public static final EquipmentSlot FEET =
+            new EquipmentSlot(MagicKeys.alkatraz("feet"), org.bukkit.inventory.EquipmentSlot.FEET);
     /** The body (tunic) slot. */
     public static final EquipmentSlot BODY = of("body");
     /** A custom virtual ring slot. */
@@ -70,9 +74,18 @@ public final class EquipmentSlot implements Keyed {
      * @return a new {@link EquipmentSlot} backed by the given vanilla slot
      */
     public static EquipmentSlot vanilla(org.bukkit.inventory.EquipmentSlot slot) {
-        if (slot == org.bukkit.inventory.EquipmentSlot.HAND) return MAIN_HAND;
-        NamespacedKey key = MagicKeys.alkatraz(slot.name().toLowerCase());
-        return new EquipmentSlot(key, slot);
+        // Compiled against a Bukkit without BODY (1.19): the switch default
+        // would build an equal-but-different twin instead of the BODY constant.
+        if (slot.name().equals("BODY")) return BODY;
+        return switch (slot) {
+            case HAND -> MAIN_HAND;
+            case OFF_HAND -> OFF_HAND;
+            case HEAD -> HEAD;
+            case CHEST -> CHEST;
+            case LEGS -> LEGS;
+            case FEET -> FEET;
+            default -> new EquipmentSlot(MagicKeys.alkatraz(slot.name().toLowerCase()), slot);
+        };
     }
 
     /**

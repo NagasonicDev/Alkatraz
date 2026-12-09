@@ -20,13 +20,19 @@ public final class ComponentHandlerRegistry {
     private ComponentHandlerRegistry() {}
 
     /**
-     * Registers a component handler. If a handler with the same key is already registered,
-     * it is replaced.
+     * Registers a component handler.
      *
      * @param handler the handler to register
+     * @throws IllegalArgumentException if the handler, its type, or its key is null
+     * @throws IllegalStateException if a handler with the same key is already registered
      */
     public static void register(ComponentHandler handler) {
-        HANDLERS.put(handler.type().getKey(), handler);
+        if (handler == null || handler.type() == null || handler.type().getKey() == null) {
+            throw new IllegalArgumentException("Component handler, its type, and its key must not be null");
+        }
+        if (HANDLERS.putIfAbsent(handler.type().getKey(), handler) != null) {
+            throw new IllegalStateException("Duplicate registry key: " + handler.type().getKey());
+        }
     }
 
     /**

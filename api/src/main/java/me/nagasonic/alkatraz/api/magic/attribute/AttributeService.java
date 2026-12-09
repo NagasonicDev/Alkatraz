@@ -57,6 +57,14 @@ public final class AttributeService {
         instance = service;
     }
 
+    /**
+     * Clears the singleton instance (called by core on disable). The next
+     * {@link #getInstance()} call creates a fresh, empty service.
+     */
+    public static void clearInstance() {
+        instance = null;
+    }
+
     private final List<AttributeSource> sources = new CopyOnWriteArrayList<>();
 
     /**
@@ -142,9 +150,9 @@ public final class AttributeService {
                 for (AttributeContribution contribution : source.collect(entity, context, only)) {
                     grouped.computeIfAbsent(contribution.attribute(), k -> new ArrayList<>()).add(contribution);
                 }
-            } catch (Exception e) {
+            } catch (Exception | LinkageError e) {
                 java.util.logging.Logger.getLogger("Alkatraz").warning(
-                    "AttributeSource " + source.getClass().getSimpleName() + " failed for " + entity.getName() + ": " + e.getMessage());
+                    "AttributeSource " + source.getClass().getSimpleName() + " failed for " + (entity == null ? "null" : entity.getName()) + ": " + e.getMessage());
             }
         }
         return grouped;

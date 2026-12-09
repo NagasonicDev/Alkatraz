@@ -42,10 +42,17 @@ public final class Registry<T extends Keyed> {
      *
      * @param values the collection of entries to register
      */
-    public void registerAll(Collection<T> values) {
+    public synchronized void registerAll(Collection<T> values) {
+        Map<NamespacedKey, T> next = new HashMap<>(entries);
         for (T value : values) {
-            register(value);
+            if (value == null || value.getKey() == null) {
+                throw new IllegalArgumentException("Registry entry and its key must not be null");
+            }
+            if (next.putIfAbsent(value.getKey(), value) != null) {
+                throw new IllegalStateException("Duplicate registry key: " + value.getKey());
+            }
         }
+        entries = Collections.unmodifiableMap(next);
     }
 
     /**
@@ -130,6 +137,22 @@ public final class Registry<T extends Keyed> {
      */
     public Set<NamespacedKey> keySet() {
         return entries.keySet();
+    }
+
+    /**
+     * Removes the entry registered under the given key, if any.
+     *
+     * @param key the key to remove
+     * @return {@code true} if an entry was removed
+     */
+    public synchronized boolean remove(NamespacedKey key) {
+        if (key == null || !entries.containsKey(key)) {
+            return false;
+        }
+        Map<NamespacedKey, T> next = new HashMap<>(entries);
+        next.remove(key);
+        entries = Collections.unmodifiableMap(next);
+        return true;
     }
 
     /**

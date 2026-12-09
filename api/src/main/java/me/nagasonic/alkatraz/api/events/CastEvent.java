@@ -17,10 +17,7 @@ import org.jetbrains.annotations.NotNull;
  *
  * @see PlayerCastEvent
  * @see SpellPrepareEvent
- * @deprecated This event is never fired by the plugin; the dispatched event
- *             hierarchy lives in {@code me.nagasonic.alkatraz.events}.
  */
-@Deprecated
 public class CastEvent extends Event implements Cancellable {
     private static final HandlerList HANDLERS = new HandlerList();
     private final LivingEntity caster;

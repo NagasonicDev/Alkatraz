@@ -11,8 +11,7 @@ import org.bukkit.entity.Player;
  * particular spell (enabled status, required magic circle level, mana, etc.).
  *
  * @deprecated Use {@link SpellAPI} directly (e.g. {@code SpellAPI.canCast}).
- *             This wrapper duplicates that logic and its mana check is
- *             permissive when no profile provider is injected.
+ *             This wrapper duplicates that logic.
  */
 @Deprecated
 public final class SpellValidator {
@@ -47,8 +46,8 @@ public final class SpellValidator {
     public static boolean hasMana(Player player, int cost) {
         if (player == null) return false;
         me.nagasonic.alkatraz.api.playerdata.MagicProfileView profile = SpellAPI.getProfile(player);
-        // No injected provider (API used standalone): keep the old permissive result.
-        return profile == null || profile.getMana() >= cost;
+        // Fail closed with no profile provider, matching SpellAPI.canCast.
+        return profile != null && profile.getMana() >= cost;
     }
 
     /**

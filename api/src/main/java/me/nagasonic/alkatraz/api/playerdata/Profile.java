@@ -3,6 +3,8 @@ package me.nagasonic.alkatraz.api.playerdata;
 import org.bukkit.entity.Player;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 /**
  * Abstract base class for player profile data storage.
@@ -11,14 +13,14 @@ import java.util.*;
  */
 public abstract class Profile {
     protected UUID owner;
-    protected Collection<String> allStatNames = new HashSet<>();
-    protected Map<String, NumberHolder<Integer>> ints = new HashMap<>();
-    protected Map<String, NumberHolder<Double>> doubles = new HashMap<>();
-    protected Map<String, NumberHolder<Float>> floats = new HashMap<>();
-    protected Map<String, NumberHolder<Long>> longs = new HashMap<>();
-    protected Map<String, BooleanHolder> bools = new HashMap<>();
-    protected Map<String, StringHolder> strings = new HashMap<>();
-    protected Map<String, Collection<String>> stringSets = new HashMap<>();
+    protected Collection<String> allStatNames = ConcurrentHashMap.newKeySet();
+    protected Map<String, NumberHolder<Integer>> ints = new ConcurrentHashMap<>();
+    protected Map<String, NumberHolder<Double>> doubles = new ConcurrentHashMap<>();
+    protected Map<String, NumberHolder<Float>> floats = new ConcurrentHashMap<>();
+    protected Map<String, NumberHolder<Long>> longs = new ConcurrentHashMap<>();
+    protected Map<String, BooleanHolder> bools = new ConcurrentHashMap<>();
+    protected Map<String, StringHolder> strings = new ConcurrentHashMap<>();
+    protected Map<String, Collection<String>> stringSets = new ConcurrentHashMap<>();
 
     /**
      * Constructs a new Profile for the given owner.
@@ -48,49 +50,49 @@ public abstract class Profile {
      *
      * @return collection of integer stat names
      */
-    public Collection<String> getInts() { return ints.keySet(); }
+    public Collection<String> getInts() { return Collections.unmodifiableCollection(ints.keySet()); }
 
     /**
      * Returns the names of all registered double stats.
      *
      * @return collection of double stat names
      */
-    public Collection<String> getDoubles() { return doubles.keySet(); }
+    public Collection<String> getDoubles() { return Collections.unmodifiableCollection(doubles.keySet()); }
 
     /**
      * Returns the names of all registered float stats.
      *
      * @return collection of float stat names
      */
-    public Collection<String> getFloats() { return floats.keySet(); }
+    public Collection<String> getFloats() { return Collections.unmodifiableCollection(floats.keySet()); }
 
     /**
      * Returns the names of all registered long stats.
      *
      * @return collection of long stat names
      */
-    public Collection<String> getLongs() { return longs.keySet(); }
+    public Collection<String> getLongs() { return Collections.unmodifiableCollection(longs.keySet()); }
 
     /**
      * Returns the names of all registered boolean stats.
      *
      * @return collection of boolean stat names
      */
-    public Collection<String> getBools() { return bools.keySet(); }
+    public Collection<String> getBools() { return Collections.unmodifiableCollection(bools.keySet()); }
 
     /**
      * Returns the names of all registered string stats.
      *
      * @return collection of string stat names
      */
-    public Collection<String> getStrings() { return strings.keySet(); }
+    public Collection<String> getStrings() { return Collections.unmodifiableCollection(strings.keySet()); }
 
     /**
      * Returns the names of all registered string-set stats.
      *
      * @return collection of string-set stat names
      */
-    public Collection<String> getStringSets() { return stringSets.keySet(); }
+    public Collection<String> getStringSets() { return Collections.unmodifiableCollection(stringSets.keySet()); }
 
     /**
      * Checks whether an integer stat with the given name exists.
@@ -317,7 +319,39 @@ public abstract class Profile {
      * @return the current string collection
      * @throws IllegalArgumentException if the stat is not registered
      */
-    public Collection<String> getStringSet(String stat) { return holder(stringSets, stat); }
+    public Collection<String> getStringSet(String stat) { return Collections.unmodifiableCollection(holder(stringSets, stat)); }
+
+    /**
+     * Adds a value to a string-set stat.
+     *
+     * @param stat the stat name
+     * @param value the value to add
+     * @return {@code true} if the value was not already present
+     * @throws IllegalArgumentException if the stat is not registered
+     */
+    public boolean addToStringSet(String stat, String value) { return holder(stringSets, stat).add(value); }
+
+    /**
+     * Removes a value from a string-set stat.
+     *
+     * @param stat the stat name
+     * @param value the value to remove
+     * @return {@code true} if the value was present
+     * @throws IllegalArgumentException if the stat is not registered
+     */
+    public boolean removeFromStringSet(String stat, String value) { return holder(stringSets, stat).remove(value); }
+
+    /**
+     * Removes every value matching the predicate from a string-set stat.
+     *
+     * @param stat the stat name
+     * @param filter the removal predicate
+     * @return {@code true} if any value was removed
+     * @throws IllegalArgumentException if the stat is not registered
+     */
+    public boolean removeIfFromStringSet(String stat, Predicate<? super String> filter) {
+        return holder(stringSets, stat).removeIf(filter);
+    }
 
     /**
      * Replaces the entire value of a string-set stat.
@@ -325,7 +359,13 @@ public abstract class Profile {
      * @param stat the stat name
      * @param values the new string collection
      */
-    public void setStringSet(String stat, Collection<String> values) { stringSets.put(stat, values == null ? new HashSet<>() : new HashSet<>(values)); }
+    public void setStringSet(String stat, Collection<String> values) { stringSets.put(stat, concurrentStringSet(values)); }
+
+    private static Collection<String> concurrentStringSet(Collection<String> values) {
+        Collection<String> set = ConcurrentHashMap.newKeySet();
+        if (values != null) set.addAll(values);
+        return set;
+    }
 
     /**
      * Registers a new integer stat with a default value of {@code 0}.
@@ -342,8 +382,7 @@ public abstract class Profile {
      * @param def the default value
      */
     public void intStat(String name, int def) {
-        if (allStatNames.contains(name)) return;
-        allStatNames.add(name);
+        if (!allStatNames.add(name)) return;
         ints.put(name, new NumberHolder<>(def, def));
     }
 
@@ -362,8 +401,7 @@ public abstract class Profile {
      * @param def the default value
      */
     public void doubleStat(String name, double def) {
-        if (allStatNames.contains(name)) return;
-        allStatNames.add(name);
+        if (!allStatNames.add(name)) return;
         doubles.put(name, new NumberHolder<>(def, def));
     }
 
@@ -382,8 +420,7 @@ public abstract class Profile {
      * @param def the default value
      */
     public void floatStat(String name, float def) {
-        if (allStatNames.contains(name)) return;
-        allStatNames.add(name);
+        if (!allStatNames.add(name)) return;
         floats.put(name, new NumberHolder<>(def, def));
     }
 
@@ -402,8 +439,7 @@ public abstract class Profile {
      * @param def the default value
      */
     public void longStat(String name, long def) {
-        if (allStatNames.contains(name)) return;
-        allStatNames.add(name);
+        if (!allStatNames.add(name)) return;
         longs.put(name, new NumberHolder<>(def, def));
     }
 
@@ -422,8 +458,7 @@ public abstract class Profile {
      * @param def the default value
      */
     public void boolStat(String name, boolean def) {
-        if (allStatNames.contains(name)) return;
-        allStatNames.add(name);
+        if (!allStatNames.add(name)) return;
         bools.put(name, new BooleanHolder(def, def));
     }
 
@@ -442,8 +477,7 @@ public abstract class Profile {
      * @param def the default value
      */
     public void stringStat(String name, String def) {
-        if (allStatNames.contains(name)) return;
-        allStatNames.add(name);
+        if (!allStatNames.add(name)) return;
         strings.put(name, new StringHolder(def, def));
     }
 
@@ -452,7 +486,7 @@ public abstract class Profile {
      *
      * @param name the stat name
      */
-    public void stringSetStat(String name) { stringSetStat(name, new HashSet<>()); }
+    public void stringSetStat(String name) { stringSetStat(name, null); }
 
     /**
      * Registers a new string-set stat with the given default set.
@@ -462,9 +496,8 @@ public abstract class Profile {
      * @param def the default string set
      */
     public void stringSetStat(String name, Set<String> def) {
-        if (allStatNames.contains(name)) return;
-        allStatNames.add(name);
-        stringSets.put(name, def == null ? new HashSet<>() : new HashSet<>(def));
+        if (!allStatNames.add(name)) return;
+        stringSets.put(name, concurrentStringSet(def));
     }
 
     /**
@@ -506,7 +539,7 @@ public abstract class Profile {
             this.longs.put(entry.getKey(), entry.getValue().copy());
         }
         for (Map.Entry<String, Collection<String>> entry : profile.stringSets.entrySet()) {
-            this.stringSets.put(entry.getKey(), new HashSet<>(entry.getValue()));
+            this.stringSets.put(entry.getKey(), concurrentStringSet(entry.getValue()));
         }
         for (Map.Entry<String, StringHolder> entry : profile.strings.entrySet()) {
             this.strings.put(entry.getKey(), entry.getValue().copy());
@@ -535,7 +568,8 @@ public abstract class Profile {
      * Holder wrapper for string stat values, tracking both the current and default values.
      */
     protected static class StringHolder {
-        private String value, def;
+        private volatile String value;
+        private volatile String def;
 
         /**
          * @param value the current value
@@ -562,7 +596,8 @@ public abstract class Profile {
      * @param <T> the numeric type (e.g. {@link Integer}, {@link Double})
      */
     protected static class NumberHolder<T extends Number> {
-        private T value, def;
+        private volatile T value;
+        private volatile T def;
 
         /**
          * @param value the current value
@@ -587,7 +622,8 @@ public abstract class Profile {
      * Holder wrapper for boolean stat values, tracking both the current and default values.
      */
     protected static class BooleanHolder {
-        private boolean value, def;
+        private volatile boolean value;
+        private volatile boolean def;
 
         /**
          * @param value the current value

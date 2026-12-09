@@ -166,4 +166,14 @@ public final class SpellAPI {
     public static void setStatsProvider(StatsProvider provider) {
         statsProvider = provider;
     }
+
+    /**
+     * Clears all injected providers, e.g. on plugin disable, so lookups fail
+     * closed instead of dereferencing a stale core instance.
+     */
+    public static void clearProviders() {
+        spellRegistry = null;
+        profileProvider = null;
+        statsProvider = null;
+    }
 }

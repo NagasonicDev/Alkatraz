@@ -88,9 +88,19 @@ public interface MagicAiService extends MagicBrainService {
         return Holder.INSTANCE;
     }
 
-    /** Registers the service instance (called by core at startup). */
+    /** Registers the service instance (called by core at startup). Also sets the
+     *  {@link MagicBrainService} instance: this service is a subtype, so both
+     *  holders must agree. */
     static void setInstance(MagicAiService service) {
         Holder.INSTANCE = service;
+        MagicBrainService.setInstance(service);
+    }
+
+    /** Clears the service instance (called by core on disable), including the
+     *  {@link MagicBrainService} holder set by {@link #setInstance}. */
+    static void clearInstance() {
+        Holder.INSTANCE = null;
+        MagicBrainService.clearInstance();
     }
 
     /** Holds the singleton; mirrors {@code MagicBrainService} holder semantics. */

@@ -77,6 +77,11 @@ public interface MagicBrainService {
         Holder.INSTANCE = service;
     }
 
+    /** Clears the service instance (called by core on disable). */
+    static void clearInstance() {
+        Holder.INSTANCE = null;
+    }
+
     /** Holds the singleton; mirrors {@code AttributeService} holder semantics. */
     final class Holder {
         private static volatile MagicBrainService INSTANCE;

@@ -38,6 +38,27 @@ public final class MagicItemRegistries {
     private MagicItemRegistries() {}
 
     /**
+     * Removes only the entries in the given namespace from every registry.
+     * Used on (re-)enable so re-registration of that namespace's own entries
+     * cannot hit duplicates, without wiping other plugins' registrations.
+     *
+     * @param namespace the namespace whose entries should be removed
+     */
+    public static void clearNamespace(String namespace) {
+        if (namespace == null) return;
+        java.util.List<Registry<?>> registries = java.util.List.of(
+                ITEM_DEFINITIONS, COMPONENT_TYPES, ENGRAVING_DEFINITIONS, TRIGGER_TYPES,
+                EFFECT_TYPES, CONDITION_TYPES, ATTRIBUTE_TYPES);
+        for (Registry<?> registry : registries) {
+            for (org.bukkit.NamespacedKey key : new java.util.ArrayList<>(registry.keySet())) {
+                if (namespace.equals(key.getNamespace())) {
+                    registry.remove(key);
+                }
+            }
+        }
+    }
+
+    /**
      * Clears all entries from every registry. Typically used during server reload or shutdown.
      */
     public static void clearAll() {

@@ -85,7 +85,7 @@ public final class MagicItemInstance {
      * @return the modifier keys
      */
     public List<NamespacedKey> modifiers() {
-        return modifiers;
+        return Collections.unmodifiableList(modifiers);
     }
 
     /**
@@ -94,7 +94,7 @@ public final class MagicItemInstance {
      * @return the engravings
      */
     public List<Engraving> engravings() {
-        return engravings;
+        return Collections.unmodifiableList(engravings);
     }
 
     /**
@@ -103,7 +103,7 @@ public final class MagicItemInstance {
      * @return the progression map
      */
     public Map<String, Object> progression() {
-        return progression;
+        return Collections.unmodifiableMap(progression);
     }
 
     /**
@@ -112,7 +112,7 @@ public final class MagicItemInstance {
      * @return the custom data map
      */
     public Map<String, Object> customData() {
-        return customData;
+        return Collections.unmodifiableMap(customData);
     }
 
     /**
