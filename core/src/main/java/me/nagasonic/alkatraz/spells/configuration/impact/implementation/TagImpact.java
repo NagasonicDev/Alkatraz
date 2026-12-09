@@ -20,12 +20,14 @@ public class TagImpact implements ValueImpact {
     @Override
     public void apply(Player player) {
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return;
         profile.addSpellTag(spell, tag);
     }
 
     @Override
     public void unapply(Player player) {
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return;
         profile.removeSpellTag(spell, tag);
     }
 

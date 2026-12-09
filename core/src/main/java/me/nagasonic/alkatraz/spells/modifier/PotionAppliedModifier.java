@@ -58,6 +58,12 @@ public class PotionAppliedModifier extends AppliedModifier {
 
     @Override
     public void remove(LivingEntity entity, Spell source) {
-        entity.removePotionEffect(effectType);
+        if (entity == null || effectType == null) return;
+        // Only remove the effect this modifier applied: a vanilla potion of the
+        // same type at a different amplifier must survive.
+        PotionEffect current = entity.getPotionEffect(effectType);
+        if (current != null && current.getAmplifier() == amplifier) {
+            entity.removePotionEffect(effectType);
+        }
     }
 }

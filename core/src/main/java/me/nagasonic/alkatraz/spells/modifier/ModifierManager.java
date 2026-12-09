@@ -56,8 +56,10 @@ public final class ModifierManager {
         for (ModifierInstance instance : new ArrayList<>(list)) {
             if (!instance.isExpiredAt(nowMillis)) continue;
             AppliedModifier applied = instance.getAppliedModifier();
+            // Entity side effects are main-thread only: off-thread, prune the
+            // expired data below and leave the entity change to a main-thread pass.
             if (applied != null && instance.scope() == ModifierInstance.Scope.PLAYER
-                    && Bukkit.getServer() != null) {
+                    && Bukkit.getServer() != null && isPrimaryThreadSafe()) {
                 try {
                     UUID uid = UUID.fromString(instance.scopeKey());
                     LivingEntity entity = (LivingEntity) Bukkit.getEntity(uid);
@@ -81,8 +83,9 @@ public final class ModifierManager {
      * <ul>
      *   <li>expired entries are removed first;</li>
      *   <li>{@link ModifierInstance.StackPolicy#IGNORE} keeps the existing live entry;</li>
-     *   <li>{@link ModifierInstance.StackPolicy#REPLACE}/{@code REFRESH}/{@code STRONGEST}
-     *       remove the previous entry with the same id;</li>
+     *   <li>{@link ModifierInstance.StackPolicy#REPLACE}/{@code REFRESH} remove the
+     *       previous entry with the same id (revoking its applied handle first);
+     *       {@code STRONGEST} does the same only when the new amount is larger;</li>
      *   <li>{@link ModifierInstance.StackPolicy#STACK} mints a fresh id so entries do not collide.</li>
      * </ul>
      */
@@ -99,7 +102,16 @@ public final class ModifierManager {
                 case IGNORE -> {
                     return existing;
                 }
-                case REPLACE, REFRESH, STRONGEST -> {
+                case REPLACE, REFRESH -> {
+                    removeReplacedHandle(existing);
+                    list.remove(existing);
+                }
+                case STRONGEST -> {
+                    // Keep the larger amount: a weaker re-grant leaves the live entry.
+                    if (candidate.amount() <= existing.amount()) {
+                        return existing;
+                    }
+                    removeReplacedHandle(existing);
                     list.remove(existing);
                 }
                 case STACK -> {
@@ -109,6 +121,21 @@ public final class ModifierManager {
         }
         list.add(candidate);
         return candidate;
+    }
+
+    /** Revokes a replaced entry's applied handle (player scope only) before it is dropped. */
+    private static void removeReplacedHandle(ModifierInstance instance) {
+        AppliedModifier applied = instance.getAppliedModifier();
+        if (applied == null || instance.scope() != ModifierInstance.Scope.PLAYER
+                || Bukkit.getServer() == null || !isPrimaryThreadSafe()) return;
+        try {
+            LivingEntity entity = (LivingEntity) Bukkit.getEntity(UUID.fromString(instance.scopeKey()));
+            Spell source = instance.source() == null ? null : SpellRegistry.getSpell(instance.source());
+            if (entity != null) {
+                applied.remove(entity, source);
+            }
+        } catch (Exception ignored) {
+        }
     }
 
     public static ModifierInstance grant(UUID playerId, ModifierInstance instance) {

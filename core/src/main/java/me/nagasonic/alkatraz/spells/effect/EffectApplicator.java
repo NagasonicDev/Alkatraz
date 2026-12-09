@@ -146,9 +146,8 @@ public final class EffectApplicator {
                                      AppliedModifier modifier,
                                      Spell source,
                                      int durationTicks) {
-        if (target == null || modifier == null) return;
+        if (target == null || modifier == null || source == null) return;
         modifier.apply(target, source);
-        if (source == null) return;
 
         long now = System.currentTimeMillis();
         UUID targetId = target.getUniqueId();

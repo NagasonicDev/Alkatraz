@@ -36,7 +36,7 @@ public class AttributeAppliedModifier extends AppliedModifier {
         AttributeInstance instance = entity.getAttribute(attribute);
         if (instance == null) return;
 
-        String name = modifierName + "_" + source.getId();
+        String name = modifierName + "_" + (source == null ? "" : source.getId());
         instance.getModifiers().stream()
                 .filter(m -> name.equals(m.getName()))
                 .forEach(instance::removeModifier);

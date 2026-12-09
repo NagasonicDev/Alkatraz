@@ -20,17 +20,20 @@ public class CooldownImpact implements ValueImpact {
     @Override
     public void apply(Player player) {
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return;
         profile.setSpellModifier(spellModifier);
     }
 
     @Override
     public void unapply(Player player) {
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return;
         profile.removeSpellModifier(spellModifier);
     }
 
     @Override
     public String getDescription() {
-        return (cooldownChange > 0 ? "+" : "") + cooldownChange + " cooldown";
+        String change = (cooldownChange > 0 ? "+" : "") + cooldownChange;
+        return ValueImpact.lang("spell_options.impacts.cooldown", change + " cooldown", "change", change);
     }
 }

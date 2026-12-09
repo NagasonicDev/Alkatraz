@@ -9,7 +9,8 @@ public class PermissionRequirement implements ValueRequirement {
 
     public PermissionRequirement(String permission) {
         this.permission = permission;
-        this.description = "Requires permission: " + permission;
+        this.description = ValueRequirement.lang("spell_options.requirements.permission",
+                "Requires permission: " + permission, "permission", permission);
     }
 
     public PermissionRequirement(String permission, String description) {

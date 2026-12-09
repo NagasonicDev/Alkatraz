@@ -407,8 +407,12 @@ public class SpellOption {
         if (valueId != null) {
             OptionValue<?> selected = valuesById.get(valueId);
             // A saved pick that no longer meets its requirements (level/stat lost
-            // since it was saved) must not bypass them forever; fall back to default.
-            if (selected != null && selected.meetsRequirements(player)) return selected;
+            // since it was saved) must not bypass them forever; fall back to default
+            // and un-apply the saved pick's impacts so they do not linger.
+            if (selected != null) {
+                if (selected.meetsRequirements(player)) return selected;
+                if (appliesSelectionImpacts()) selected.unapplyImpacts(player);
+            }
         }
         return defaultValue();
     }

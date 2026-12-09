@@ -13,7 +13,8 @@ public class NumberStatRequirement<T extends Number> implements ValueRequirement
     public NumberStatRequirement(String statName, T minimumValue) {
         this.statName = statName;
         this.minimumValue = minimumValue;
-        this.description = "Requires " + statName + " " + minimumValue;
+        this.description = ValueRequirement.lang("spell_options.requirements.number_stat",
+                "Requires " + statName + " >= " + minimumValue, "stat", statName, "minimum", minimumValue);
     }
 
     public NumberStatRequirement(String statName, T minimumValue, String description) {

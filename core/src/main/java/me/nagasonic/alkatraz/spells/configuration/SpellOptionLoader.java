@@ -73,6 +73,11 @@ public class SpellOptionLoader {
             return;
         }
 
+        loadOptionsFromSection(spell, optionsSection, relativePath);
+    }
+
+    /** Parses an already-loaded {@code options} section onto {@code spell} (file entry point delegates here). */
+    static void loadOptionsFromSection(Spell spell, ConfigurationSection optionsSection, String relativePath) {
         Map<String, ConfigurationSection> optionSections = new LinkedHashMap<>();
         Map<String, SpellOption> parsed = new LinkedHashMap<>();
 
@@ -150,8 +155,8 @@ public class SpellOptionLoader {
             option.setGroup(group);
         }
 
-        parseRequirementsList(spell, section.getList("requirements"), option, filePath, optionKey);
-        parseImpactsList(spell, section.getList("impacts"), option, filePath, optionKey);
+        parseRequirementsList(spell, section.getList("requirements"), filePath, optionKey, option::addRequirement);
+        parseImpactsList(spell, section.getList("impacts"), filePath, optionKey, option::addImpact);
 
         // ----- Values -----
         ConfigurationSection valuesSection = section.getConfigurationSection("values");
@@ -219,77 +224,46 @@ public class SpellOptionLoader {
         OptionValue<?> optionValue =
                 new OptionValue(valueKey, displayName, description, icon, typedValue);
 
-        parseRequirementsList(spell, section.getList("requirements"), optionValue, filePath, valueKey);
-        parseImpactsList(spell, section.getList("impacts"), optionValue, filePath, valueKey);
+        parseRequirementsList(spell, section.getList("requirements"), filePath, valueKey, optionValue::addRequirement);
+        parseImpactsList(spell, section.getList("impacts"), filePath, valueKey, optionValue::addImpact);
 
         return optionValue;
     }
 
     private static void parseRequirementsList(Spell spell,
                                               List<?> requirementsList,
-                                              SpellOption option,
                                               String filePath,
-                                              String contextKey) {
+                                              String contextKey,
+                                              java.util.function.Consumer<ValueRequirement> adder) {
         if (requirementsList == null) return;
         YamlConfiguration tmp = new YamlConfiguration();
         for (Object reqObj : requirementsList) {
             ConfigurationSection reqSection = asConfigSection(reqObj, tmp);
             if (reqSection == null) {
                 warn(filePath, contextKey, "Malformed requirement entry: " + reqObj);
-                option.addRequirement(neverMetRequirement("(malformed)", contextKey));
+                adder.accept(neverMetRequirement("(malformed)", contextKey));
                 continue;
             }
             ValueRequirement req = parseRequirement(spell, reqSection, filePath, contextKey);
-            if (req != null) option.addRequirement(req);
-        }
-    }
-
-    private static void parseRequirementsList(Spell spell,
-                                              List<?> requirementsList,
-                                              OptionValue<?> optionValue,
-                                              String filePath,
-                                              String contextKey) {
-        if (requirementsList == null) return;
-        YamlConfiguration tmp = new YamlConfiguration();
-        for (Object reqObj : requirementsList) {
-            ConfigurationSection reqSection = asConfigSection(reqObj, tmp);
-            if (reqSection == null) {
-                warn(filePath, contextKey, "Malformed requirement entry: " + reqObj);
-                optionValue.addRequirement(neverMetRequirement("(malformed)", contextKey));
-                continue;
-            }
-            ValueRequirement req = parseRequirement(spell, reqSection, filePath, contextKey);
-            if (req != null) optionValue.addRequirement(req);
+            if (req != null) adder.accept(req);
         }
     }
 
     private static void parseImpactsList(Spell spell,
                                          List<?> impactsList,
-                                         SpellOption option,
                                          String filePath,
-                                         String contextKey) {
+                                         String contextKey,
+                                         java.util.function.Consumer<ValueImpact> adder) {
         if (impactsList == null) return;
         YamlConfiguration tmp = new YamlConfiguration();
         for (Object impObj : impactsList) {
             ConfigurationSection impSection = asConfigSection(impObj, tmp);
-            if (impSection == null) continue;
+            if (impSection == null) {
+                warn(filePath, contextKey, "Malformed impact entry: " + impObj);
+                continue;
+            }
             ValueImpact impact = parseImpact(spell, impSection, filePath, contextKey);
-            if (impact != null) option.addImpact(impact);
-        }
-    }
-
-    private static void parseImpactsList(Spell spell,
-                                         List<?> impactsList,
-                                         OptionValue<?> optionValue,
-                                         String filePath,
-                                         String contextKey) {
-        if (impactsList == null) return;
-        YamlConfiguration tmp = new YamlConfiguration();
-        for (Object impObj : impactsList) {
-            ConfigurationSection impSection = asConfigSection(impObj, tmp);
-            if (impSection == null) continue;
-            ValueImpact impact = parseImpact(spell, impSection, filePath, contextKey);
-            if (impact != null) optionValue.addImpact(impact);
+            if (impact != null) adder.accept(impact);
         }
     }
 
@@ -367,6 +341,13 @@ public class SpellOptionLoader {
     // Helpers
     // =========================================================================
 
+    /** Resets the registration guard after the plugin is disabled so a later enable re-registers. */
+    public static void resetRegistration() {
+        synchronized (SpellOptionLoader.class) {
+            defaultImpactListenerRegistered = false;
+        }
+    }
+
     private static void registerDefaultImpactListener() {
         if (defaultImpactListenerRegistered) return;
         defaultImpactListenerRegistered = true;
@@ -390,7 +371,7 @@ public class SpellOptionLoader {
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
         if (profile == null) return;
 
-        for (Spell spell : SpellRegistry.getAllSpells().values()) {
+        for (Spell spell : SpellRegistry.getAllSpellsByID().values()) {
             for (SpellOption option : spell.getAllOptions().values()) {
                 if (option.getRole() != SpellOption.OptionRole.NORMAL
                         || option.getOptionValues().isEmpty()) continue;

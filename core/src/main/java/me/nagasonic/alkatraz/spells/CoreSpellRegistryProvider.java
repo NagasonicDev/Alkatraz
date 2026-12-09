@@ -6,6 +6,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -19,8 +20,10 @@ public class CoreSpellRegistryProvider implements SpellRegistryProvider {
     @Nullable
     @Override
     public Spell getSpell(String id) {
+        if (id == null) return null;
+        String wanted = id.trim().toLowerCase(Locale.ROOT);
         for (Spell spell : SpellRegistry.getApiSpells()) {
-            if (Objects.equals(spell.getId(), id)) return spell;
+            if (spell.getId() != null && spell.getId().trim().toLowerCase(Locale.ROOT).equals(wanted)) return spell;
         }
         return null;
     }
@@ -28,8 +31,10 @@ public class CoreSpellRegistryProvider implements SpellRegistryProvider {
     @Nullable
     @Override
     public Spell getSpellByCode(String code) {
+        if (code == null) return null;
+        String wanted = code.trim().toUpperCase(Locale.ROOT);
         for (Spell spell : SpellRegistry.getApiSpells()) {
-            if (spell.getCode() != null && spell.getCode().equals(code)) {
+            if (spell.getCode() != null && spell.getCode().trim().toUpperCase(Locale.ROOT).equals(wanted)) {
                 return spell;
             }
         }

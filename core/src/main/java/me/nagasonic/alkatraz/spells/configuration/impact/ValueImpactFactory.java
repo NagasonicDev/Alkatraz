@@ -126,7 +126,8 @@ public final class ValueImpactFactory {
          */
         register("tag", (spell, s) -> {
             String tag         = s.getString("tag", "");
-            String description = s.getString("description", "Adds tag: " + tag);
+            String description = s.getString("description", ValueImpact.lang(
+                    "spell_options.impacts.tag", "Adds tag: " + tag, "tag", tag));
             return new TagImpact(spell, tag, description);
         });
 

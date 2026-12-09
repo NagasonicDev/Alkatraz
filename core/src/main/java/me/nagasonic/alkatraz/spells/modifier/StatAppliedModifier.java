@@ -22,16 +22,19 @@ public class StatAppliedModifier extends AppliedModifier {
 
     @Override
     public void apply(LivingEntity entity, Spell source) {
-        if (!(entity instanceof Player player)) return;
+        if (!(entity instanceof Player player) || source == null) return;
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return;
         profile.setSpellModifier(new MagicProfile.SpellModifier(source, statId, value));
     }
 
     @Override
     public void remove(LivingEntity entity, Spell source) {
-        if (!(entity instanceof Player player)) return;
+        if (!(entity instanceof Player player) || source == null) return;
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
-        if (profile.getSpellModifiers(source, statId).isEmpty()) return;
-        profile.getSpellModifiers(source, statId).forEach(profile::removeSpellModifier);
+        if (profile == null) return;
+        // Remove only the exact modifier this instance applied; other modifiers
+        // for the same spell+stat (e.g. option-chosen ones) must survive.
+        profile.removeSpellModifier(new MagicProfile.SpellModifier(source, statId, value));
     }
 }

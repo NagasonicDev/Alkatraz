@@ -204,8 +204,15 @@ public final class PooledModifierSpellSupport {
         @Override
         public void run() {
             if (!target.isValid()) {
-                activeByTarget.remove(target.getUniqueId());
+                List<AppliedModifier> active = activeByTarget.remove(target.getUniqueId());
                 expiryTasks.remove(expiryKey(spell, target.getUniqueId()));
+                if (active != null) {
+                    for (AppliedModifier modifier : active) {
+                        for (ActiveEffect effect : EffectRegistry.effectsOn(target.getUniqueId())) {
+                            if (effect.handle() == modifier) EffectRegistry.remove(effect);
+                        }
+                    }
+                }
                 return;
             }
 

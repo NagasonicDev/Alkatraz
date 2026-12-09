@@ -20,17 +20,20 @@ public class ManaCostImpact implements ValueImpact {
     @Override
     public void apply(Player player) {
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return;
         profile.setSpellModifier(spellModifier);
     }
 
     @Override
     public void unapply(Player player) {
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return;
         profile.removeSpellModifier(spellModifier);
     }
 
     @Override
     public String getDescription() {
-        return (costChange > 0 ? "+" : "") + costChange + " mana cost";
+        String change = (costChange > 0 ? "+" : "") + costChange;
+        return ValueImpact.lang("spell_options.impacts.mana_cost", change + " mana cost", "change", change);
     }
 }

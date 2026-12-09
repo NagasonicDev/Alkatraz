@@ -82,7 +82,7 @@ public final class SpellGroups implements Listener {
         CARRIED.clear();
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
         if (event.getEntity() instanceof LivingEntity victim) releaseMember(victim);
     }
@@ -90,15 +90,18 @@ public final class SpellGroups implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         releaseMember(event.getPlayer());
+        release(event.getPlayer());
     }
 
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
         releaseMember(event.getEntity());
+        release(event.getEntity());
     }
 
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
         releaseMember(event.getPlayer());
+        release(event.getPlayer());
     }
 }

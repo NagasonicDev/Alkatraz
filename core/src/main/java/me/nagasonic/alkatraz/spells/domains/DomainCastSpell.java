@@ -70,7 +70,9 @@ public abstract class DomainCastSpell extends Spell {
     /** Numeric option value, falling back when the option file is absent. */
     protected double option(Player p, String id, double fallback) {
         if (getOption(id) == null) return fallback;
-        Object value = getOption(id).getSelectedValue(p).getValue();
+        var selected = getOption(id).getSelectedValue(p);
+        if (selected == null) return fallback;
+        Object value = selected.getValue();
         return value instanceof Number number ? number.doubleValue() : fallback;
     }
 

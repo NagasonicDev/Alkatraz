@@ -80,6 +80,33 @@ public abstract class Spell {
     // mana refund, cooldown or mastery.
     private final Set<UUID> focusCancelledPlayers = new HashSet<>();
 
+    // Lazily built api-side view of this spell, used to dispatch api events.
+    // ApiSpellAdapter overrides apiSpell() to return the real api spell.
+    private transient me.nagasonic.alkatraz.api.spells.Spell apiBridge;
+
+    // Core prepare events for which the api prepare event was already fired by
+    // cast(), so ApiSpellAdapter.circleAction does not fire it a second time.
+    private final Set<SpellPrepareEvent> apiPrepareSignalled =
+            Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /** The api {@code Spell} exposed on api events for this spell. */
+    protected me.nagasonic.alkatraz.api.spells.Spell apiSpell() {
+        me.nagasonic.alkatraz.api.spells.Spell bridge = apiBridge;
+        if (bridge == null) {
+            bridge = new BridgeSpell(this);
+            apiBridge = bridge;
+        }
+        return bridge;
+    }
+
+    final boolean apiPrepareAlreadyFired(SpellPrepareEvent event) {
+        return event != null && apiPrepareSignalled.contains(event);
+    }
+
+    final void markApiPrepareFired(SpellPrepareEvent event) {
+        if (event != null) apiPrepareSignalled.add(event);
+    }
+
     public Spell(String type) {
         this.type = type;
         setupOptions();
@@ -162,6 +189,10 @@ public abstract class Spell {
         }
         MagicProfile profile = ProfileManager.getProfile(p, MagicProfile.class);
         if (profile == null) return;
+        if (profile.isCasting()) {
+            fireSpellFail(p, wand, "ALREADY_CASTING");
+            return;
+        }
         // World allowlist is checked before anything is spent, so a rejection costs nothing.
         if (!limits.allowsWorld(p.getWorld().getName())) {
             Utils.sendActionBar(p, lang().get("spells.limits.world_not_allowed"));
@@ -172,6 +203,11 @@ public abstract class Spell {
         if (profile.getCircleLevel() < requiredCircle) {
             Utils.sendActionBar(p, lang().get("spells.cast.too_low_circle"));
             fireSpellFail(p, wand, "LOW_CIRCLE");
+            return;
+        }
+        if (wand != null && getToolCircleLimit(profile, wand) < requiredCircle) {
+            Utils.sendActionBar(p, lang().get("spells.cast.need_tool"));
+            fireSpellFail(p, wand, "TOOL_CIRCLE_TOO_LOW");
             return;
         }
 
@@ -197,6 +233,13 @@ public abstract class Spell {
             return;
         }
 
+        if (getId() != null && !profile.hasDiscoveredSpell(this)
+                && !Permission.hasPermission(p, Permission.ALL_SPELLS)) {
+            Utils.sendActionBar(p, lang().get("spells.cast.not_discovered"));
+            fireSpellFail(p, wand, "NOT_DISCOVERED");
+            return;
+        }
+
         // Check Cooldown
         Long lastCast = profile.getCooldown(this);
         if (!Permission.hasPermission(p, Permission.NO_COOLDOWN) && lastCast != null) {
@@ -215,25 +258,38 @@ public abstract class Spell {
             fireSpellFail(p, wand, "DEAD");
             return;
         }
-        // Create and fire spell prepare event
-        PlayerSpellPrepareEvent castEvent = new PlayerSpellPrepareEvent(p, this, wand);
-        Bukkit.getPluginManager().callEvent(castEvent);
-        if (castEvent.isCancelled()) {
-            fireSpellFail(p, wand, "CANCELLED");
-            return;
-        }
-        // Set casting state
+        // Claim the casting state before firing the prepare event so a listener
+        // (or a re-entrant cast call) sees the player as busy; cleared on cancel.
         profile.setCasting(true);
         profile.setCastingSpell(this);
         profile.setCastingWand(wand);
-
-
-
+        profile.setCurrentCircleTaskId(-1);
+        profile.setCompletionTaskId(-1);
+        // Create and fire spell prepare event (core, then the api counterpart;
+        // cancellation propagates both ways)
+        PlayerSpellPrepareEvent castEvent = new PlayerSpellPrepareEvent(p, this, wand);
+        Bukkit.getPluginManager().callEvent(castEvent);
+        me.nagasonic.alkatraz.api.events.PlayerSpellPrepareEvent apiPrepare =
+                new me.nagasonic.alkatraz.api.events.PlayerSpellPrepareEvent(p, apiSpell(), wand);
+        apiPrepare.setCancelled(castEvent.isCancelled());
+        Bukkit.getPluginManager().callEvent(apiPrepare);
+        markApiPrepareFired(castEvent);
+        if (apiPrepare.isCancelled()) castEvent.setCancelled(true);
+        if (castEvent.isCancelled()) {
+            profile.setCasting(false);
+            profile.setCastingSpell(null);
+            profile.setCastingWand(null);
+            fireSpellFail(p, wand, "CANCELLED");
+            return;
+        }
+        // Setup runs inside try/catch: an exception here
+        // (circle start, scheduling) must not strand the persisted casting
+        // flag or burn the mana already charged.
+        boolean manaCharged = false;
+        try {
         // Consume mana
         StatUtils.subMana(p, manaCost);
-
-        // Add Arcane Knowledge through the configurable progression source.
-        StatUtils.addArcaneKnowledge(p, "spell_cast", requiredCircle);
+        manaCharged = true;
 
         // Commitment message only: "casted" is sent when the payload actually resolves.
         Utils.sendActionBar(p, ColorFormat.format(lang().get("spells.cast.casting") + " " + getDisplayName()));
@@ -258,10 +314,20 @@ public abstract class Spell {
         UUID uuid = p.getUniqueId();
         Runnable resolve = () -> {
             Bukkit.getServer().getScheduler().cancelTask(circleTaskId);
+            boolean settled = false;
             try {
-                if (!castEvent.isCancelled()) {
+                if (castEvent.isCancelled()) {
+                    settled = true;
+                    StatUtils.addMana(p, manaCost);
+                    fireSpellFail(p, wand, "CANCELLED");
+                } else {
                     PlayerCastEvent playerCastEvent = new PlayerCastEvent(p, Spell.this, wand);
                     Bukkit.getPluginManager().callEvent(playerCastEvent);
+                    me.nagasonic.alkatraz.api.events.PlayerCastEvent apiCast =
+                            new me.nagasonic.alkatraz.api.events.PlayerCastEvent(p, apiSpell(), wand);
+                    apiCast.setCancelled(playerCastEvent.isCancelled());
+                    Bukkit.getPluginManager().callEvent(apiCast);
+                    if (apiCast.isCancelled()) playerCastEvent.setCancelled(true);
                     if (!playerCastEvent.isCancelled()) {
                         playSound(p, cachedCastSound, castSoundVolume, castSoundPitch);
                         long castEnd = System.nanoTime();
@@ -277,22 +343,45 @@ public abstract class Spell {
                         // Only grant cooldown/mastery if the spell didn't self-cancel
                         if (castCancelledPlayers.remove(uuid)) {
                             // Refund mana
+                            settled = true;
                             StatUtils.addMana(p, manaCost);
                         } else {
                             Utils.sendActionBar(p, ColorFormat.format(lang().get("spells.cast.casted") + " " + getDisplayName()));
                             profile.setCooldown(this, System.currentTimeMillis());
+                            StatUtils.addArcaneKnowledge(p, "spell_cast", requiredCircle);
                             if (profile.getSpellMastery(this) < getMaxMastery()) {
                                 StatUtils.addSpellMastery(p, this, masteryGainPerCast(requiredCircle));
                             }
+                            settled = true;
                         }
+                    } else {
+                        // A listener cancelled the cast event: refund like a
+                        // self-cancel and notify, instead of burning mana silently.
+                        settled = true;
+                        StatUtils.addMana(p, manaCost);
+                        fireSpellFail(p, wand, "CANCELLED");
                     }
                 }
+            } catch (Exception e) {
+                // A throwing payload/listener must not burn the charged mana: refund
+                // once (settled guards the refunds above) and report instead of
+                // propagating to the scheduler.
+                if (!settled) {
+                    settled = true;
+                    StatUtils.addMana(p, manaCost);
+                }
+                Alkatraz.logSevere("Spell cast failed for " + getId() + " by " + p.getName() + ": " + e);
+                fireSpellFail(p, wand, "ERROR");
             } finally {
                 // A throwing payload or listener must never leave the player locked out:
                 // casting is persisted, so a stuck flag survives a restart.
                 castCancelledPlayers.remove(uuid);
+                focusCancelledPlayers.remove(uuid);
                 profile.setCasting(false);
                 profile.setCastingSpell(null);
+                profile.setCastingWand(null);
+                profile.setCurrentCircleTaskId(-1);
+                profile.setCompletionTaskId(-1);
             }
         };
 
@@ -306,14 +395,14 @@ public abstract class Spell {
             Runnable stop = () -> {
                 Bukkit.getServer().getScheduler().cancelTask(taskId[0]);
                 Bukkit.getServer().getScheduler().cancelTask(circleTaskId);
-                profile.setCasting(false);
-                profile.setCastingSpell(null);
+                stopCastTasks(p, profile);
             };
             WindUp windUp = WindUp.forFrameworkCast(this, p, finalCastTime);
             completionTaskId = Bukkit.getServer().getScheduler().scheduleSyncRepeatingTask(
                     Alkatraz.getInstance(), () -> {
                         try {
-                            if (focusCancelledPlayers.remove(uuid) || !p.isOnline() || p.isDead()) {
+                            boolean focusLost = FocusConfig.isEnabled() && profile.getFocus() < getRequiredFocus();
+                            if (focusCancelledPlayers.remove(uuid) || focusLost || !p.isOnline() || p.isDead()) {
                                 ChannelRegistry.unregister(uuid);
                                 stop.run();
                                 return;
@@ -329,31 +418,42 @@ public abstract class Spell {
                             resolve.run();
                         } catch (Exception e) {
                             // stop() is the same finally this task needs: it cancels both
-                            // tasks and clears the persisted casting flag.
+                            // tasks and clears the persisted casting flag. Refund and
+                            // fail event exactly like the resolve path.
                             ChannelRegistry.unregister(uuid);
                             stop.run();
+                            StatUtils.addMana(p, manaCost);
+                            fireSpellFail(p, wand, "ERROR");
                             Alkatraz.logSevere("Spell cast failed for " + getId() + " by " + p.getName() + ": " + e);
                         }
                     }, 1L, 1L);
             taskId[0] = completionTaskId;
+            profile.setCompletionTaskId(completionTaskId);
             ChannelRegistry.register(uuid, windUp, stop);
         } else {
             // Circles 0-5 keep the plain delayed payload with no wind-up contract.
             completionTaskId = Bukkit.getServer().getScheduler().scheduleSyncDelayedTask(
                     Alkatraz.getInstance(), () -> {
-                        if (focusCancelledPlayers.remove(uuid) || !p.isOnline() || p.isDead()) {
+                        boolean focusLost = FocusConfig.isEnabled() && profile.getFocus() < getRequiredFocus();
+                        if (focusCancelledPlayers.remove(uuid) || focusLost || !p.isOnline() || p.isDead()) {
                             // Quit/death mid-cast: same stop as the wind-up branch - cancel the
                             // circle, clear casting state, and never run resolve (no payload,
                             // cooldown or mastery). Mana is not refunded, like an interrupt.
-                            Bukkit.getServer().getScheduler().cancelTask(circleTaskId);
-                            profile.setCasting(false);
-                            profile.setCastingSpell(null);
+                            stopCastTasks(p, profile);
                             return;
                         }
                         resolve.run();
                     }, finalCastTime);
         }
         profile.setCompletionTaskId(completionTaskId);
+        } catch (Exception e) {
+            // Setup failed after the casting flag/mana: unwind so the player
+            // is not locked out all session. Scheduled resolve paths are not
+            // here (they run later under their own try/finally), so no double refund.
+            stopCastTasks(p, profile);
+            if (manaCharged) StatUtils.addMana(p, manaCost);
+            Alkatraz.logSevere("Spell cast setup failed for " + getId() + " by " + p.getName() + ": " + e);
+        }
     }
 
     /**
@@ -379,19 +479,19 @@ public abstract class Spell {
         this.description = splitLangDescription(lang().get("spells." + prefix + ".description"));
 
         this.code          = spellConfig.getString("code");
-        this.castTime      = spellConfig.getDouble("cast_time");
-        this.cost          = spellConfig.getInt("mana_cost");
-        this.level         = spellConfig.getInt("level");
-        this.requiredCircle = spellConfig.getInt("required_circle", this.level);
+        this.castTime      = Math.max(0, spellConfig.getDouble("cast_time"));
+        this.cost          = Math.max(0, spellConfig.getInt("mana_cost"));
+        this.level         = Math.max(0, spellConfig.getInt("level"));
+        this.requiredCircle = Math.max(0, spellConfig.getInt("required_circle", this.level));
         if (spellConfig.contains("required_focus")) {
-            this.requiredFocus = spellConfig.getDouble("required_focus");
+            this.requiredFocus = Math.max(0, spellConfig.getDouble("required_focus"));
         } else {
             YamlConfiguration bundled = ConfigManager.getDefault("spells/" + this.id + ".yml");
-            this.requiredFocus = bundled != null ? bundled.getDouble("required_focus", 0) : 0;
+            this.requiredFocus = bundled != null ? Math.max(0, bundled.getDouble("required_focus", 0)) : 0;
         }
         this.enabled       = spellConfig.getBoolean("enabled");
-        this.maxMastery    = spellConfig.getInt("maximum_mastery");
-        this.cooldown      = spellConfig.getLong("cooldown");
+        this.maxMastery    = Math.max(0, spellConfig.getInt("maximum_mastery"));
+        this.cooldown      = Math.max(0L, spellConfig.getLong("cooldown"));
         this.masteryBarColor = BarColor.valueOf(spellConfig.getString("mastery_bar_color"));
         SpellRole parsedRole = SpellRole.parse(spellConfig.getString("role"));
         if (parsedRole == null) {
@@ -494,13 +594,39 @@ public abstract class Spell {
         fireSpellFail(p, wand, "ABORTED");
     }
 
-    /** Stops the circle, payload timer and wind-up channel for an in-flight cast. */
+    /** Stops the circle, payload timer and wind-up channel for an in-flight cast, clearing both cancel marks so a late mark cannot poison the next cast. */
     private void stopCastTasks(Player p, MagicProfile profile) {
+        castCancelledPlayers.remove(p.getUniqueId());
+        focusCancelledPlayers.remove(p.getUniqueId());
         Bukkit.getServer().getScheduler().cancelTask(profile.getCurrentCircleTaskId());
         Bukkit.getServer().getScheduler().cancelTask(profile.getCompletionTaskId());
         ChannelRegistry.unregister(p.getUniqueId());
         profile.setCasting(false);
         profile.setCastingSpell(null);
+        profile.setCastingWand(null);
+        profile.setCurrentCircleTaskId(-1);
+        profile.setCompletionTaskId(-1);
+    }
+
+    /** Tool (wand/grimoire) circle limit plus equipment bonus; moved from SpellCastValidator so cast() is authoritative. */
+    private int getToolCircleLimit(MagicProfile profile, ItemStack wand) {
+        int wandLimit;
+        if (MagicItemStack.isMagicItem(wand)) {
+            wandLimit = MagicItemStack.readInstance(wand)
+                    .flatMap(instance -> MagicItemRegistries.ITEM_DEFINITIONS.get(instance.definitionKey()))
+                    .map(def -> (int) def.attributeOrDefault(MagicKeys.alkatraz("max_circle"), 1))
+                    .orElse(1);
+        } else {
+            wandLimit = NBT.get(wand, nbt -> {
+                if (nbt.hasTag("circle_limit")) {
+                    int legacy = nbt.getInteger("circle_limit");
+                    return Math.max(1, Math.min(legacy, 5));
+                }
+                return 1;
+            });
+        }
+        int equipmentBonus = profile != null ? profile.getEquipmentMaxCircle() : 0;
+        return wandLimit + equipmentBonus;
     }
 
     /**
@@ -514,8 +640,15 @@ public abstract class Spell {
      * Mob cast entry point â€” fires CastEvent, then delegates to mobCastAction if not cancelled.
      */
     public void mobCast(Mob caster, ItemStack wand) {
+        if (caster == null || !caster.isValid() || caster.isDead()) return;
+        if (!limits.allowsWorld(caster.getWorld().getName())) return;
         CastEvent castEvent = new CastEvent(caster, this, wand);
         Bukkit.getPluginManager().callEvent(castEvent);
+        me.nagasonic.alkatraz.api.events.CastEvent apiCast =
+                new me.nagasonic.alkatraz.api.events.CastEvent(caster, apiSpell(), wand);
+        apiCast.setCancelled(castEvent.isCancelled());
+        Bukkit.getPluginManager().callEvent(apiCast);
+        if (apiCast.isCancelled()) castEvent.setCancelled(true);
         if (castEvent.isCancelled()) return;
         mobCastAction(caster, wand);
     }
@@ -800,5 +933,51 @@ public abstract class Spell {
     public static double getWandPowerOrDefault(ItemStack wand, Player player) {
         double power = getWandPower(wand, player);
         return power == 0.0 && wand != null ? 1.0 : power;
+    }
+
+    /** Api-side view of a built-in spell, so api events can carry a non-null api Spell. */
+    private static final class BridgeSpell extends me.nagasonic.alkatraz.api.spells.Spell {
+        private final Spell core;
+
+        BridgeSpell(Spell core) {
+            super(core.type);
+            this.core = core;
+        }
+
+        @Override public void loadConfiguration() { core.loadConfiguration(); }
+        @Override public void castAction(Player caster, ItemStack wand) { core.castAction(caster, wand); }
+        @Override public void mobCastAction(Mob caster, ItemStack wand) { core.mobCastAction(caster, wand); }
+
+        @Override
+        public int circleAction(LivingEntity caster, me.nagasonic.alkatraz.api.events.SpellPrepareEvent event) {
+            SpellPrepareEvent coreEvent = new SpellPrepareEvent(caster, core, event.getWand());
+            int taskId = core.circleAction(caster, coreEvent);
+            if (coreEvent.isCancelled()) event.setCancelled(true);
+            return taskId;
+        }
+
+        @Override public ItemStack getSpellBook() { return core.getSpellBook(); }
+        @Override public boolean canMobCast(Mob mob) { return core.canMobCast(mob); }
+        @Override public String getId() { return core.getId(); }
+        @Override public String getDisplayName() { return core.getDisplayName(); }
+        @Override public Element getElement() { return core.getElement(); }
+        @Override public int getCost() { return core.getCost(); }
+        @Override public int getRequiredCircle() { return core.getRequiredCircleLevel(); }
+        @Override public boolean isEnabled() { return core.isEnabled(); }
+        @Override public String getCode() { return core.getCode(); }
+
+        @Override
+        public List<String> getDescription() {
+            List<String> description = core.getDescription();
+            return description == null ? List.of() : Collections.unmodifiableList(description);
+        }
+
+        @Override public long getCooldown() { return core.getCooldown(); }
+        @Override public double getCastTime() { return core.getCastTime(); }
+        @Override public int getMaxMastery() { return core.getMaxMastery(); }
+        @Override public int getLevel() { return core.getLevel(); }
+        @Override public int getRequiredCircleLevel() { return core.getRequiredCircleLevel(); }
+        @Override public BarColor getMasteryBarColor() { return core.getMasteryBarColor(); }
+        @Override public ItemStack getGuiItem() { return core.getGuiItem(); }
     }
 }

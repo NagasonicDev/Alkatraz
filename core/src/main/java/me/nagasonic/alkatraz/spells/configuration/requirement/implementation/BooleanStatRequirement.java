@@ -13,7 +13,8 @@ public class BooleanStatRequirement implements ValueRequirement {
     public BooleanStatRequirement(String statName, boolean requires) {
         this.statName = statName;
         this.requires = requires;
-        this.description = "Requires " + statName + " " + requires;
+        this.description = ValueRequirement.lang("spell_options.requirements.boolean_stat",
+                "Requires " + statName + " = " + requires, "stat", statName, "requires", requires);
     }
 
     public BooleanStatRequirement(String statName, boolean requires, String description) {

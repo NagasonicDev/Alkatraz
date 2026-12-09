@@ -27,6 +27,7 @@ public final class SpellMarks {
     private static final long PERIOD_TICKS = 5L;
     private static final long LIFETIME_TICKS = 200L;
     private static final int MAX_LABELS = 5;
+    private static final int MAX_MARKS = 32;
 
     private static final Map<UUID, Session> SESSIONS = new ConcurrentHashMap<>();
 
@@ -47,7 +48,11 @@ public final class SpellMarks {
                 && m.location().getBlockZ() == loc.getBlockZ()
                 && m.dust().getColor().equals(pal.coreDust().getColor()));
         session.marks.add(new Mark(loc.clone(), pal.coreDust()));
+        // Cap per session, dropping the oldest: an unbounded scan would
+        // otherwise redraw hundreds of cubes every 5 ticks forever.
+        while (session.marks.size() > MAX_MARKS) session.marks.remove(0);
         if (label != null && !label.isBlank()) session.labels.add(label);
+        while (session.labels.size() > MAX_MARKS) session.labels.remove(0);
         session.elapsed = 0;
         if (session.task == null) session.start(viewer);
     }

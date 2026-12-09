@@ -38,9 +38,8 @@ public class StatModifierImpact implements ValueImpact {
     @Override
     public void apply(Player player) {
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return;
         MagicProfile.SpellModifier mod = new MagicProfile.SpellModifier(spell, statName, value);
-        String modifierKey = "spell_modifier_" + statName;
-        String typeKey = "spell_modifier_type_" + statName;
 
         // Store the modifier value and type
         profile.setSpellModifier(mod);
@@ -50,9 +49,8 @@ public class StatModifierImpact implements ValueImpact {
     @Override
     public void unapply(Player player) {
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
+        if (profile == null) return;
         MagicProfile.SpellModifier mod = new MagicProfile.SpellModifier(spell, statName, value);
-        String modifierKey = "spell_modifier_" + statName;
-        String typeKey = "spell_modifier_type_" + statName;
 
         // Remove the modifier
         profile.removeSpellModifier(mod);
@@ -65,12 +63,19 @@ public class StatModifierImpact implements ValueImpact {
 
     private String generateDescription() {
         return switch (type) {
-            case ADD -> (value > 0 ? "+" : "") + value + " " + statName;
+            case ADD -> {
+                String signed = (value > 0 ? "+" : "") + value;
+                yield ValueImpact.lang("spell_options.impacts.stat_add",
+                        signed + " " + statName, "value", signed, "stat", statName);
+            }
             case MULTIPLY -> {
                 int percent = (int) ((value - 1.0) * 100);
-                yield (percent > 0 ? "+" : "") + percent + "% " + statName;
+                String signedPercent = (percent > 0 ? "+" : "") + percent;
+                yield ValueImpact.lang("spell_options.impacts.stat_multiply",
+                        signedPercent + "% " + statName, "percent", signedPercent, "stat", statName);
             }
-            case SET -> statName + " set to " + value;
+            case SET -> ValueImpact.lang("spell_options.impacts.stat_set",
+                    statName + " set to " + value, "stat", statName, "value", value);
         };
     }
 

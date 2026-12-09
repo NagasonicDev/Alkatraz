@@ -159,7 +159,7 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
      */
     public static final List<String> SPELL_IDS = List.copyOf(SPELL_FACTORY.keySet());
 
-    public static void registerSpells() {
+    public static synchronized void registerSpells() {
         maps = new SpellMaps(Collections.unmodifiableMap(new HashMap<>()),
                 Collections.unmodifiableMap(new HashMap<>()),
                 Collections.unmodifiableMap(new HashMap<>()));
@@ -173,8 +173,7 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
             }
             YamlConfiguration spellConfig = ConfigManager.getConfig("spells/" + id + ".yml").get();
             if (!spellConfig.getBoolean("enabled")) continue;
-            registerSpell(factory.get());
-            registeredCount.incrementAndGet();
+            if (registerSpell(factory.get(), id)) registeredCount.incrementAndGet();
         }
         Alkatraz.logInfo("Registered " + registeredCount.get() + " spells.");
     }
@@ -219,7 +218,20 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
         }
     }
 
-    public static void registerSpell(Spell spell){
+    /** True (after logging severe and unregistering) when the loaded id differs from the expected factory/file id. */
+    private static boolean idMismatch(Spell spell, String expectedId) {
+        if (expectedId == null || expectedId.equalsIgnoreCase(spell.getId())) return false;
+        Alkatraz.logSevere("Spell id mismatch: expected '" + expectedId + "' (spells/" + expectedId
+                + ".yml) but the file declares id '" + spell.getId() + "'; skipping spell.");
+        unregisterIfListener(spell);
+        return true;
+    }
+
+    public static synchronized void registerSpell(Spell spell){
+        registerSpell(spell, null);
+    }
+
+    private static boolean registerSpell(Spell spell, String expectedId){
         long start = System.nanoTime();
         try {
             spell.loadConfiguration();
@@ -227,11 +239,16 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
             Alkatraz.logSevere("Failed to load spell '" + (spell.getId() != null ? spell.getId() : spell.getType())
                     + "': " + e.getMessage());
             unregisterIfListener(spell);
-            return;
+            return false;
         }
+        if (idMismatch(spell, expectedId)) return false;
         if (!validateSpellCode(spell, maps.allSpellsByID.values())) {
             unregisterIfListener(spell);
-            return;
+            return false;
+        }
+        if (rejectDuplicateId(spell.getId(), maps.allSpellsByID)) {
+            unregisterIfListener(spell);
+            return false;
         }
         // Build the replacement set first, then swap all three maps in one pass so
         // concurrent readers cannot observe a spell present in some maps but not others.
@@ -247,6 +264,7 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
                 Collections.unmodifiableMap(byCode));
         Alkatraz.logHigh("Registered spell: " + spell.getId() + " (" + spell.getElement() + ") in "
                 + (System.nanoTime() - start) / 1_000_000 + "ms");
+        return true;
     }
 
     public static boolean isRegistered(Class<? extends Spell> spell){
@@ -258,14 +276,26 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
         return List.copyOf(REGISTERED_API_SPELLS);
     }
 
-    public static void registerApiSpell(me.nagasonic.alkatraz.api.spells.Spell apiSpell) {
+    public static synchronized void registerApiSpell(me.nagasonic.alkatraz.api.spells.Spell apiSpell) {
         if (REGISTERED_API_SPELLS.contains(apiSpell)) {
             Alkatraz.logWarning("API spell already registered: " + apiSpell.getId());
             return;
         }
         ApiSpellAdapter adapter = new ApiSpellAdapter(apiSpell);
-        adapter.loadConfiguration();
+        try {
+            adapter.loadConfiguration();
+        } catch (RuntimeException e) {
+            Alkatraz.logSevere("Failed to load API spell '" + adapter.getId()
+                    + "': " + e.getMessage());
+            unregisterIfListener(adapter);
+            return;
+        }
         if (!validateSpellCode(adapter, maps.allSpellsByID.values())) {
+            unregisterIfListener(adapter);
+            return;
+        }
+        if (rejectDuplicateId(adapter.getId(), maps.allSpellsByID)) {
+            unregisterIfListener(adapter);
             return;
         }
         String id = adapter.getId().toLowerCase(java.util.Locale.ROOT);
@@ -284,9 +314,22 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
     }
 
 
-    private static boolean validateSpellCode(Spell spell, java.util.Collection<Spell> existingSpells) {
+    /** Returns true (after logging severe) when id is already taken in byId. */
+    private static boolean rejectDuplicateId(String id, Map<String, Spell> byId) {
+        if (id == null) return false;
+        Spell existing = byId.get(id.toLowerCase(java.util.Locale.ROOT));
+        if (existing == null) return false;
+        Alkatraz.logSevere("Duplicate spell id '" + id + "': already registered as '"
+                + existing.getId() + "'; rejecting duplicate.");
+        return true;
+    }
+
+    static boolean validateSpellCode(Spell spell, java.util.Collection<Spell> existingSpells) {
         String code = spell.getCode();
-        if (code == null || code.trim().isEmpty()) return true;
+        if (code == null || code.trim().isEmpty()) {
+            Alkatraz.logWarning("Spell '" + spell.getId() + "' has no click code and cannot be cast by click sequence.");
+            return true;
+        }
         String normalized = code.trim().toUpperCase(java.util.Locale.ROOT);
         if (normalized.length() != 5 || !normalized.matches("[RLS]+")) {
             Alkatraz.logSevere("Spell '" + spell.getId() + "' has invalid click code '" + code + "' (expected 5 R/L/S chars).");
@@ -317,7 +360,8 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
     private static boolean registerSpell(Spell spell,
             Map<Class<?>, Spell> spells,
             Map<String, Spell> byId,
-            Map<String, Spell> byCode) {
+            Map<String, Spell> byCode,
+            String expectedId) {
         try {
             spell.loadConfiguration();
         } catch (RuntimeException e) {
@@ -328,7 +372,12 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
             unregisterIfListener(spell);
             return false;
         }
+        if (idMismatch(spell, expectedId)) return false;
         if (!validateSpellCode(spell, byId.values())) {
+            unregisterIfListener(spell);
+            return false;
+        }
+        if (rejectDuplicateId(spell.getId(), byId)) {
             unregisterIfListener(spell);
             return false;
         }
@@ -360,6 +409,10 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
             unregisterIfListener(adapter);
             return;
         }
+        if (rejectDuplicateId(adapter.getId(), byId)) {
+            unregisterIfListener(adapter);
+            return;
+        }
         String id = adapter.getId().toLowerCase(java.util.Locale.ROOT);
         byId.put(id, adapter);
         if (adapter.getCode() != null && !adapter.getCode().trim().isEmpty()) {
@@ -368,7 +421,7 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
         Alkatraz.logHigh("Registered API spell: " + adapter.getId());
     }
 
-    public static void reload() {
+    public static synchronized void reload() {
         // Cancel every in-flight cast on its current (old) spell object first, so a
         // pending completion task cannot fire a payload from a spell instance that
         // is about to be replaced.
@@ -384,6 +437,7 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
 
         java.util.List<me.nagasonic.alkatraz.api.spells.Spell> apiSpells =
                 new java.util.ArrayList<>(REGISTERED_API_SPELLS);
+        SpellMaps oldMaps = maps;
 
         // Build the complete replacement maps first, so readers never observe a
         // half-populated registry during reload. Per-spell load failures are
@@ -411,7 +465,7 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
                 Alkatraz.logSevere("Failed to construct spell '" + id + "' during reload, skipping it: " + e.getMessage());
                 continue;
             }
-            if (registerSpell(spell, newAllSpells, newById, newByCode)) {
+            if (registerSpell(spell, newAllSpells, newById, newByCode, id)) {
                 newCount++;
             }
         }
@@ -421,7 +475,7 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
 
         // The new set built: only now tear down the outgoing spell instances, so
         // detached upkeep loops (Stealth, ...) stop and their listeners go away.
-        for (Spell old : new java.util.ArrayList<>(maps.allSpellsByID.values())) {
+        for (Spell old : new java.util.ArrayList<>(oldMaps.allSpellsByID.values())) {
             try { old.cancelTasks(); } catch (Exception ignored) { }
             unregisterIfListener(old);
         }

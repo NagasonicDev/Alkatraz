@@ -56,8 +56,19 @@ public final class SpellDamageUtil {
             return;
         }
 
-        // Apply the actual damage, with boss resistance
-        target.damage(BossGuard.scaleDamage(target, damage), caster);
+        // Apply the actual damage, with boss resistance. Capture health +
+        // absorption first so a cancelled/no-op damage event does not fire
+        // the hit trigger, and clear the spell-damage mark right after so
+        // it cannot swallow the next melee hit.
+        double healthBefore = target.getHealth() + target.getAbsorptionAmount();
+        try {
+            target.damage(BossGuard.scaleDamage(target, damage), caster);
+        } finally {
+            CastEventListener.clearSpellDamage(target);
+        }
+        if (target.getHealth() + target.getAbsorptionAmount() >= healthBefore) {
+            return;
+        }
 
         // Build parameters map with spell context
         Map<String, Object> parameters = new HashMap<>();

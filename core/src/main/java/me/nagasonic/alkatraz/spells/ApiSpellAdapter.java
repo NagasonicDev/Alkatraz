@@ -14,14 +14,15 @@ public class ApiSpellAdapter extends Spell {
     public ApiSpellAdapter(me.nagasonic.alkatraz.api.spells.Spell apiSpell) {
         super(apiSpell.getType());
         this.apiSpell = apiSpell;
-        syncFields();
+        // Fields stay unset until loadConfiguration(): external spells populate
+        // them there, so syncing here dereferenced a possibly-null element.
     }
 
     private void syncFields() {
         this.id = apiSpell.getId();
         this.displayName = apiSpell.getDisplayName();
         this.description = apiSpell.getDescription();
-        this.element = Element.valueOf(apiSpell.getElement().name());
+        this.element = apiSpell.getElement() != null ? apiSpell.getElement() : Element.NONE;
         this.code = apiSpell.getCode();
         this.masteryBarColor = apiSpell.getMasteryBarColor();
         this.guiItem = apiSpell.getGuiItem();
@@ -35,6 +36,11 @@ public class ApiSpellAdapter extends Spell {
     }
 
     public me.nagasonic.alkatraz.api.spells.Spell getApiSpell() {
+        return apiSpell;
+    }
+
+    @Override
+    protected me.nagasonic.alkatraz.api.spells.Spell apiSpell() {
         return apiSpell;
     }
 
@@ -56,8 +62,22 @@ public class ApiSpellAdapter extends Spell {
 
     @Override
     public int circleAction(LivingEntity caster, SpellPrepareEvent e) {
-        // Can't delegate directly because event types are incompatible
-        return 0;
+        me.nagasonic.alkatraz.api.events.SpellPrepareEvent apiEvent =
+                new me.nagasonic.alkatraz.api.events.SpellPrepareEvent(caster, apiSpell, e.getWand());
+        if (e.isCancelled()) apiEvent.setCancelled(true);
+        // cast() already fired the api prepare event for this cast; only fire
+        // here when circleAction is reached without cast() (e.g. mob goals).
+        if (!apiPrepareAlreadyFired(e)) {
+            org.bukkit.Bukkit.getPluginManager().callEvent(apiEvent);
+            markApiPrepareFired(e);
+        }
+        int taskId = apiSpell.circleAction(caster, apiEvent);
+        if (apiEvent.isCancelled()) {
+            e.setCancelled(true);
+            if (taskId != -1) org.bukkit.Bukkit.getScheduler().cancelTask(taskId);
+            return -1;
+        }
+        return taskId;
     }
 
     @Override

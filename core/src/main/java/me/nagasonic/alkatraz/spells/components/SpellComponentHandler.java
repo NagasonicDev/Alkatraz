@@ -59,6 +59,7 @@ public class SpellComponentHandler implements Listener {
      * Start the tick loop to update components
      */
     public static void tick() {
+        if (tickTask != null && !tickTask.isCancelled()) return;
         BukkitRunnable task = new BukkitRunnable() {
             @Override
             public void run() {
@@ -103,6 +104,12 @@ public class SpellComponentHandler implements Listener {
         }
         activeComponents.clear();
         deflectTickCounter = 0;
+        snapComp = null;
+        snapWorld = null;
+        snapX = null;
+        snapY = null;
+        snapZ = null;
+        snapRadius = null;
     }
 
     private static void deflectProjectiles(int count) {
@@ -218,6 +225,14 @@ public class SpellComponentHandler implements Listener {
      * all-pairs collision pass can run without allocating. Returns the count.
      */
     private static int fillSnapshot() {
+        if (snapComp == null) {
+            snapComp = new SpellComponent[0];
+            snapWorld = new World[0];
+            snapX = new double[0];
+            snapY = new double[0];
+            snapZ = new double[0];
+            snapRadius = new double[0];
+        }
         int count = 0;
         for (SpellComponent comp : activeComponents.values()) {
             if (comp == null) continue;

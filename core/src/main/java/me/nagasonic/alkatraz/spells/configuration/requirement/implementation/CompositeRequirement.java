@@ -14,6 +14,8 @@ public class CompositeRequirement implements ValueRequirement {
 
     @Override
     public boolean isMet(Player player) {
+        // An empty composite must fail closed, never pass as a vacuous AND.
+        if (requirements == null || requirements.length == 0) return false;
         for (ValueRequirement req : requirements) {
             if (!req.isMet(player)) {
                 return false;

@@ -56,7 +56,9 @@ public final class ValueRequirementFactory {
         register("number_stat", (spell, s) -> {
             String stat        = s.getString("stat", "");
             double minimum     = s.getDouble("minimum", 0);
-            String description = s.getString("description", "Requires " + stat + " >= " + minimum);
+            String description = s.getString("description", ValueRequirement.lang(
+                    "spell_options.requirements.number_stat",
+                    "Requires " + stat + " >= " + minimum, "stat", stat, "minimum", minimum));
             return new NumberStatRequirement<>(stat, minimum, description);
         });
 
@@ -75,7 +77,9 @@ public final class ValueRequirementFactory {
         register("boolean_stat", (spell, s) -> {
             String stat        = s.getString("stat", "");
             boolean requires   = s.getBoolean("requires", true);
-            String description = s.getString("description", "Requires " + stat + " = " + requires);
+            String description = s.getString("description", ValueRequirement.lang(
+                    "spell_options.requirements.boolean_stat",
+                    "Requires " + stat + " = " + requires, "stat", stat, "requires", requires));
             return new BooleanStatRequirement(stat, requires, description);
         });
 
@@ -91,7 +95,9 @@ public final class ValueRequirementFactory {
          */
         register("permission", (spell, s) -> {
             String perm        = s.getString("permission", "");
-            String description = s.getString("description", "Requires permission: " + perm);
+            String description = s.getString("description", ValueRequirement.lang(
+                    "spell_options.requirements.permission",
+                    "Requires permission: " + perm, "permission", perm));
             return new PermissionRequirement(perm, description);
         });
 
@@ -110,8 +116,10 @@ public final class ValueRequirementFactory {
         register("option_value", (spell, s) -> {
             String optionId        = s.getString("option", "");
             String requiredValueId = s.getString("value", "");
-            String description     = s.getString("description",
-                    "Requires " + optionId + " to be " + requiredValueId);
+            String description     = s.getString("description", ValueRequirement.lang(
+                    "spell_options.requirements.option_value",
+                    "Requires " + optionId + " to be " + requiredValueId,
+                    "option", optionId, "value", requiredValueId));
             return new OptionValueRequirement(optionId, requiredValueId, description);
         });
 
@@ -133,18 +141,27 @@ public final class ValueRequirementFactory {
          *       minimum: 4
          */
         register("composite", (spell, s) -> {
-            String description = s.getString("description", "Multiple requirements");
+            String description = s.getString("description", ValueRequirement.lang(
+                    "spell_options.requirements.composite", "Multiple requirements"));
             java.util.List<?> nested = s.getList("requirements");
             if (nested == null || nested.isEmpty()) {
-                return new CompositeRequirement(description);
+                // Fail closed: an empty AND must never pass for everyone.
+                return neverMetRequirement(description);
             }
 
             ValueRequirement[] children = nested.stream()
-                    .filter(o -> o instanceof java.util.Map<?, ?>)
                     .map(o -> {
+                        // Non-map child: fail closed (same never-met substitute the
+                        // loader uses) instead of silently dropping the child.
+                        if (!(o instanceof java.util.Map<?, ?>)) {
+                            return neverMetRequirement("Invalid requirement in composite requirement: " + o);
+                        }
                         @SuppressWarnings("unchecked")
                         java.util.Map<String, Object> m = (java.util.Map<String, Object>) o;
-                        ConfigurationSection child = s.createSection("_composite_tmp_" + o.hashCode());
+                        // Throwaway config per child: writing into the parent section
+                        // under a hash-derived key leaks stale keys on collisions.
+                        ConfigurationSection child =
+                                new org.bukkit.configuration.file.YamlConfiguration().createSection("entry");
                         m.forEach((k, v) -> child.set(k, v));
                         String childType = child.getString("type", "");
                         Builder builder = REGISTRY.get(childType.toLowerCase(java.util.Locale.ROOT));
@@ -163,6 +180,7 @@ public final class ValueRequirementFactory {
                     .filter(java.util.Objects::nonNull)
                     .toArray(ValueRequirement[]::new);
 
+            if (children.length == 0) return neverMetRequirement(description);
             return new CompositeRequirement(description, children);
         });
     }
@@ -213,6 +231,21 @@ public final class ValueRequirementFactory {
     /** Returns true if a builder is registered for the given type string. */
     public static boolean isRegistered(String type) {
         return REGISTRY.containsKey(type.toLowerCase()) || RequirementFactory.isRegistered(type);
+    }
+
+    /** Fail-closed requirement substituted for a malformed composite child. */
+    private static ValueRequirement neverMetRequirement(String description) {
+        return new ValueRequirement() {
+            @Override
+            public boolean isMet(org.bukkit.entity.Player player) {
+                return false;
+            }
+
+            @Override
+            public String getDescription() {
+                return description;
+            }
+        };
     }
 
     private ValueRequirementFactory() {}

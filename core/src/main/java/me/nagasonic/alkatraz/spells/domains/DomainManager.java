@@ -55,6 +55,8 @@ public final class DomainManager implements Listener {
     private static final DomainManager INSTANCE = new DomainManager();
 
     private final List<Domain> domains = new ArrayList<>();
+    /** Same-world domains whose bounding spheres overlap each key, rebuilt per tick. */
+    private final Map<Domain, List<Domain>> overlapCache = new HashMap<>();
     private final Map<UUID, Domain> byCaster = new HashMap<>();
     /** Domains whose blocks are being put back a slice per tick. */
     private final Map<UUID, Domain> restoring = new HashMap<>();
@@ -176,7 +178,7 @@ public final class DomainManager implements Listener {
     }
 
     public List<Domain> domainsView() {
-        return domains;
+        return List.copyOf(domains);
     }
 
     public Domain activeDomain(UUID casterId) {
@@ -186,7 +188,15 @@ public final class DomainManager implements Listener {
     /** Starts (or replaces) the caster's domain. Must be called on the main thread. */
     public Domain begin(Spell spell, ItemStack wand, LivingEntity caster, int radius) {
         if (spell == null || caster == null) return null;
-        forceEndNow(caster.getUniqueId());
+        // sustain() charges a player profile every second and ends the domain
+        // for anyone else, so a mob/API domain would claim terrain then vanish.
+        if (!(caster instanceof Player)) {
+            me.nagasonic.alkatraz.Alkatraz.logWarning("Domain spell '" + spell.getId()
+                    + "' cannot be sustained by non-player caster "
+                    + caster.getType() + "; domain not started.");
+            return null;
+        }
+        forceEnd(caster.getUniqueId());
         int cap = configRadius();
         int actualRadius = Math.max(1, Math.min(radius, cap));
         if (radius > cap && warnedRadii.add(radius)) {
@@ -267,6 +277,7 @@ public final class DomainManager implements Listener {
     }
 
     private void tick() {
+        overlapCache.clear();
         for (Iterator<Map.Entry<UUID, Domain>> it = restoring.entrySet().iterator(); it.hasNext();) {
             if (it.next().getValue().restoreStep(RESTORE_TILES_PER_TICK) <= 0) it.remove();
         }
@@ -325,9 +336,33 @@ public final class DomainManager implements Listener {
         }
     }
 
+    /**
+     * Same-world domains whose bounding spheres can overlap {@code domain}'s,
+     * computed once per tick (see {@link #overlapCache}): a tile or entity inside
+     * one domain cannot be inside the other when the centres are farther apart
+     * than the sum of the radii (plus a small margin for border/fire tiles).
+     */
+    private List<Domain> overlapping(Domain domain) {
+        return overlapCache.computeIfAbsent(domain, d -> {
+            List<Domain> out = new ArrayList<>();
+            DomainGeometry.Tile origin = d.originTile();
+            for (Domain other : domains) {
+                if (other == d || other.phase() == DomainPhase.END) continue;
+                if (!other.worldName().equals(d.worldName())) continue;
+                DomainGeometry.Tile otherOrigin = other.originTile();
+                double reach = d.radius() + other.radius() + 2.0;
+                double dx = origin.x() - otherOrigin.x();
+                double dy = origin.y() - otherOrigin.y();
+                double dz = origin.z() - otherOrigin.z();
+                if (dx * dx + dy * dy + dz * dz <= reach * reach) out.add(other);
+            }
+            return out;
+        });
+    }
+
     private double pressureFactor(Domain domain, Location location) {
         double factor = 1.0;
-        for (Domain other : domains) {
+        for (Domain other : overlapping(domain)) {
             if (other == domain || other.phase() == DomainPhase.END) continue;
             if (!other.worldName().equals(domain.worldName())) continue;
             if (!DomainRules.isOpposing(domain.element(), other.element())) continue;
@@ -341,9 +376,8 @@ public final class DomainManager implements Listener {
     /** True when a tile can be claimed and transformed by this domain. */
     public boolean canClaim(Domain domain, DomainGeometry.Tile tile) {
         if (domain.tiles().size() >= maxTiles) return false;
-        for (Domain other : domains) {
+        for (Domain other : overlapping(domain)) {
             if (other == domain || other.phase() == DomainPhase.END) continue;
-            if (!other.worldName().equals(domain.worldName())) continue;
             if (other.claimed().contains(tile)) return false;
             DomainGeometry.Claim claim = DomainGeometry.claim(
                     domain.distanceTo(tile), other.distanceTo(tile),

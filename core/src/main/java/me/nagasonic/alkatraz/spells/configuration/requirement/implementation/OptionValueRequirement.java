@@ -13,7 +13,9 @@ public class OptionValueRequirement implements ValueRequirement {
     public OptionValueRequirement(String optionId, String requiredValueId) {
         this.optionId = optionId;
         this.requiredValueId = requiredValueId;
-        this.description = "Requires " + optionId + " to be " + requiredValueId;
+        this.description = ValueRequirement.lang("spell_options.requirements.option_value",
+                "Requires " + optionId + " to be " + requiredValueId,
+                "option", optionId, "value", requiredValueId);
     }
 
     public OptionValueRequirement(String optionId, String requiredValueId, String description) {

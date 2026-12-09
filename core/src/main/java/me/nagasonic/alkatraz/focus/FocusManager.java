@@ -2,7 +2,6 @@ package me.nagasonic.alkatraz.focus;
 
 import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.config.FocusConfig;
-import me.nagasonic.alkatraz.events.PlayerFocusChangeEvent;
 import me.nagasonic.alkatraz.playerdata.SpellHotbarManager;
 import me.nagasonic.alkatraz.playerdata.profiles.ProfileManager;
 import me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile;
@@ -38,7 +37,7 @@ import java.util.UUID;
  * against a fixed baseline rather than the player's max focus, so it drains a
  * constant amount at any circle. Every focus change funnels through
  * {@link #setFocus(Player, MagicProfile, double)} so the mid-cast cancel latch
- * and {@link PlayerFocusChangeEvent} always fire.
+ * always fires.
  */
 public final class FocusManager implements Listener {
 
@@ -62,6 +61,7 @@ public final class FocusManager implements Listener {
     private volatile boolean focusEnabled = true;
     private volatile double movementPenaltyPerSpeed = 0.02;
     private volatile double movementMaxPenaltyRatio = 0.55;
+    private volatile double damageFactor = 1.0;
 
     /** Regeneration settings, read once per tick so the per-player loop does not
      *  re-check the config staleness stamp for every value. */
@@ -70,25 +70,6 @@ public final class FocusManager implements Listener {
     private double regenMax = 25.0;
     private double lowHealthThreshold = 6.0;
     private double lowHealthMultiplier = 0.5;
-
-    /**
-     * No listener anywhere registers for {@link PlayerFocusChangeEvent}, so the
-     * dispatch was pure overhead up to 20x/sec. Flip this to true to restore it.
-     */
-    private static volatile boolean fireChangeEvent = false;
-
-    static boolean shouldFireChangeEvent() {
-        return fireChangeEvent;
-    }
-
-    /** Enable/disable firing {@link me.nagasonic.alkatraz.events.PlayerFocusChangeEvent}. */
-    public static void setFireChangeEvent(boolean enabled) {
-        fireChangeEvent = enabled;
-    }
-
-    public static boolean isFireChangeEvent() {
-        return fireChangeEvent;
-    }
 
     public void start() {
         FocusConfig.reload();
@@ -105,6 +86,7 @@ public final class FocusManager implements Listener {
         focusEnabled = FocusConfig.isEnabled();
         movementPenaltyPerSpeed = FocusConfig.getMovementPenaltyPerSpeed();
         movementMaxPenaltyRatio = FocusConfig.getMovementMaxPenaltyRatio();
+        damageFactor = FocusConfig.getDamageFactor();
         regenBase = FocusConfig.getRegenBase();
         regenGrowthFactor = FocusConfig.getRegenGrowthFactor();
         regenMax = FocusConfig.getRegenMax();
@@ -182,8 +164,8 @@ public final class FocusManager implements Listener {
 
     /**
      * Sets the player's focus to {@code newValue} (clamped by the profile),
-     * fires {@link PlayerFocusChangeEvent}, refreshes the bossbar, and cancels
-     * any in-progress cast whose required focus is no longer met.
+     * refreshes the bossbar, and cancels any in-progress cast whose required
+     * focus is no longer met after a drop.
      */
     public void setFocus(Player player, MagicProfile profile, double newValue) {
         setFocus(player, profile, newValue, true);
@@ -195,15 +177,20 @@ public final class FocusManager implements Listener {
         double newFocus = profile.getFocus();
         if (Double.compare(oldFocus, newFocus) != 0) {
             Spell castingSpell = profile.getCastingSpell();
-            if (newFocus < oldFocus && profile.isCasting() && castingSpell != null
-                    && newFocus < castingSpell.getRequiredFocus()) {
+            if (shouldCancelCastOnFocusChange(oldFocus, newFocus, profile.isCasting(), castingSpell)) {
                 castingSpell.cancelCastByFocus(player);
-            }
-            if (fireChangeEvent) {
-                Bukkit.getPluginManager().callEvent(new PlayerFocusChangeEvent(player, oldFocus, newFocus));
             }
         }
         if (refreshBar) refreshBar(player, profile);
+    }
+
+    /** Pure drop latch: only a focus drop below the casting spell's requirement
+     *  cancels the cast; a rise never does. Extracted for unit testing. */
+    static boolean shouldCancelCastOnFocusChange(double oldFocus, double newFocus,
+                                                 boolean casting, Spell castingSpell) {
+        return casting && castingSpell != null
+                && newFocus < oldFocus
+                && newFocus < castingSpell.getRequiredFocus();
     }
 
     private void refreshBar(Player player, MagicProfile profile) {
@@ -262,7 +249,7 @@ public final class FocusManager implements Listener {
     // Damage-based focus loss
     // ============================
 
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDamage(EntityDamageEvent event) {
         if (!focusEnabled) return;
         if (!(event.getEntity() instanceof Player player)) return;
@@ -273,7 +260,7 @@ public final class FocusManager implements Listener {
         if (damage <= 0) return;
         MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
         if (profile == null) return;
-        double loss = profile.getMaxFocus() * FocusConfig.getDamageFactor() * (damage / player.getMaxHealth());
+        double loss = profile.getMaxFocus() * damageFactor * (damage / player.getMaxHealth());
         if (loss <= 0) return;
         setFocus(player, profile, Math.max(0.0, profile.getFocus() - loss));
     }

@@ -99,7 +99,7 @@ public class SpellbookFactory {
 
     private static ItemStack buildRandom(int[] requested, Predicate<Spell> keep, String displayName) {
         Map<String, Integer> circleById = new LinkedHashMap<>();
-        for (Spell spell : SpellRegistry.getAllSpells().values()) {
+        for (Spell spell : SpellRegistry.getAllSpellsByID().values()) {
             if (spell == null) continue;
             if (!keep.test(spell)) continue;
             circleById.put(spell.getId(), spell.getRequiredCircleLevel());
