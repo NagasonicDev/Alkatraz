@@ -6,7 +6,7 @@ Spigot/Paper/Purpur magic plugin: spell casting by click sequence, wands, magic 
 - `api/`   public API, published to a Maven repo; external plugins depend on it. **Additive changes only.** Flag anything breaking.
 - `core/`  version-independent plugin logic.
 - `dist/`  assembles the shaded final jar (`Alkatraz_${revision}.jar`).
-- `v1_19_R1` ... `v1_21_R7`, `v26_R1`, `v26_R2`, `v26_R3`  one NMS adapter module per revision (17 total).
+- `v1_19_R1` ... `v1_21_R7`, `v26_R1`, `v26_R2`  one NMS adapter module per revision (15 total; 1.19.4 uses v1_19_R2, 26.3 uses v26_R2 — the former v1_19_R3/v26_R3 modules were byte-identical duplicates and were removed).
 - `mob-brain-system-ai-expansion-plan.md`  design plan for mob AI. Read it before touching magic mobs.
 - `wiki\<version>` documents features and API usage; keep it in mind when behaviour changes.
 
