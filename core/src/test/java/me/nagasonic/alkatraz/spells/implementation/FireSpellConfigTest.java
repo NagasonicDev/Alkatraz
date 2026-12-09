@@ -101,6 +101,21 @@ class FireSpellConfigTest {
     }
 
     @Test
+    void fireBlastOptionsAreAllNumeric() throws IOException {
+        YamlConfiguration yml = load("fire_blast_options");
+        // FireBlast reads blast_speed/fire_spread as doubles; a boolean value (the old
+        // wildfire) cast-fails on every hit, and fast at 0.05 was slower, not faster.
+        for (String option : new String[]{"blast_speed", "fire_spread"}) {
+            for (String value : yml.getConfigurationSection("options." + option + ".values").getKeys(false)) {
+                assertEquals("double", yml.getString("options." + option + ".values." + value + ".value_type"),
+                        option + "." + value + " must be double for FireBlast's numeric reads");
+            }
+        }
+        assertEquals(0.75, yml.getDouble("options.blast_speed.values.fast.value"), 1e-9, "fast speed matches its SET blast_speed impact");
+        assertEquals(5.0, yml.getDouble("options.fire_spread.values.wildfire.value"), 1e-9);
+    }
+
+    @Test
     void bedrockIsProtectedByIdentityNotSubstring() {
         assertTrue(TerrainEditor.isProtected(Material.BEDROCK),
                 "bedrock is protected by an identity comparison, not a name substring");

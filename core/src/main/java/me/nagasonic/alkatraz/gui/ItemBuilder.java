@@ -3,6 +3,7 @@ package me.nagasonic.alkatraz.gui;
 import me.nagasonic.alkatraz.texturepack.TexturePackManager;
 import me.nagasonic.alkatraz.util.ColorFormat;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -112,7 +113,11 @@ public class ItemBuilder {
     /** Toggle enchant glint (hidden durability enchant). Useful for "selected" or "locked" states. */
     public ItemBuilder glint(boolean enabled) {
         if (enabled) {
-            meta.addEnchant(Enchantment.DURABILITY, 1, true);
+            // Enchantment.DURABILITY was renamed UNBREAKING in 1.20.5 and removed; resolve by key (exists on 1.19+).
+            Enchantment unbreaking = Enchantment.getByKey(NamespacedKey.minecraft("unbreaking"));
+            if (unbreaking != null) {
+                meta.addEnchant(unbreaking, 1, true);
+            }
             meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         }
         return this;

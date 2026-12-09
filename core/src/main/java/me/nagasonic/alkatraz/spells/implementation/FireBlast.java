@@ -99,11 +99,18 @@ public class FireBlast extends AttackSpell implements Listener {
         Alkatraz.getInstance().getServer().getPluginManager().registerEvents(this, Alkatraz.getInstance());
     }
 
+    /** Numeric option value, falling back when absent or non-numeric (legacy boolean wildfire configs). */
+    private double option(Player p, String id, double fallback) {
+        if (getOption(id) == null) return fallback;
+        Object value = getOption(id).getSelectedValue(p).getValue();
+        return value instanceof Number number ? number.doubleValue() : fallback;
+    }
+
     @Override
     public void castAction(Player p, ItemStack wand) {
         if (!p.isDead()){
             AttackProperties props = new AttackProperties(p, Utils.castLocation(p), getBasePower() * getWandPower(wand, p), AttackType.MAGIC);
-            LargeFireball fire = p.launchProjectile(LargeFireball.class, p.getLocation().getDirection().multiply((Double) getOption("blast_speed").getSelectedValue(p).getValue()));
+            LargeFireball fire = p.launchProjectile(LargeFireball.class, p.getLocation().getDirection().multiply(option(p, "blast_speed", 0.5)));
             SpellEntityComponent comp = new SpellEntityComponent(
                     this,
                     props,
@@ -217,7 +224,7 @@ public class FireBlast extends AttackSpell implements Listener {
         if (comp == null) return;
         if (comp.getSpell() != this) return;
         Location loc = e.getHitBlock() != null ? e.getHitBlock().getLocation() : e.getHitEntity().getLocation();
-        double radius = comp.getCaster() instanceof Player player ? (Double) getOption("fire_spread").getSelectedValue(player).getValue() : 3.0;
+        double radius = comp.getCaster() instanceof Player player ? option(player, "fire_spread", 3.0) : 3.0;
         if (blockDamage) {
             List<Block> blocks = Utils.blocksInRadius(loc, (int) Math.round(radius));
             Set<Long> ignitedColumns = new HashSet<>();

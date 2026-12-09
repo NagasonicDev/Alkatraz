@@ -40,7 +40,7 @@ options:
         description: "Shoots faster."
         icon: FEATHER
         value_type: double
-        value: 0.05
+        value: 0.75
         requirements:
           - type: number_stat
             stat: circleLevel
@@ -99,8 +99,8 @@ options:
         display_name: "Wildfire"
         description: "Sets the surrounding area on fire."
         icon: FLINT_AND_STEEL
-        value_type: boolean
-        value: true
+        value_type: double
+        value: 5.0
         requirements:
           - type: number_stat
             stat: circleLevel
@@ -112,8 +112,8 @@ options:
             description: "Requires 75 Fire Blast mastery"
         impacts:
           - type: stat_modifier
-            stat: fire_ignite
-            value: true
+            stat: fire_spread
+            value: 5.0
             modifier: SET
           - type: stat_modifier
             stat: damage
