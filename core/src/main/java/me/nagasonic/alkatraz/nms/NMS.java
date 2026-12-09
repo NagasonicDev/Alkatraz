@@ -10,7 +10,6 @@ import org.bukkit.entity.Horse;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Listener;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scoreboard.Scoreboard;
@@ -24,7 +23,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
-public interface NMS extends Listener {
+public interface NMS {
     /**
      * Short, collision-resistant team-name suffix derived from all 128 bits of a UUID.
      * UUID.hashCode() is only 32 bits and collides for realistic player counts.
@@ -171,16 +170,18 @@ public interface NMS extends Listener {
                     cachedTeam.unregister();
                 }
             }
-        }
-        for (ChatColor color : GlowPalette.COLORS) {
-            String teamName = glowTeamName(viewer, color);
-            Team team = scoreboard.getTeam(teamName);
-            if (team == null) continue;
-            if (team.hasEntry(entry)) {
-                team.removeEntry(entry);
-            }
-            if (team.getEntries().isEmpty()) {
-                team.unregister();
+        } else {
+            // No cached colour: the entry may sit in any colour team, so scan all.
+            for (ChatColor color : GlowPalette.COLORS) {
+                String teamName = glowTeamName(viewer, color);
+                Team team = scoreboard.getTeam(teamName);
+                if (team == null) continue;
+                if (team.hasEntry(entry)) {
+                    team.removeEntry(entry);
+                }
+                if (team.getEntries().isEmpty()) {
+                    team.unregister();
+                }
             }
         }
         sendGlowingPacket(entity, viewer, false);

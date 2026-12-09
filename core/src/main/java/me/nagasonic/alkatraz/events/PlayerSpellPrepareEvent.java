@@ -10,6 +10,7 @@ import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 
 public class PlayerSpellPrepareEvent extends SpellPrepareEvent {
+    private static final HandlerList HANDLERS = new HandlerList();
     private final Player caster;
 
     public PlayerSpellPrepareEvent(Player caster, Spell spell, ItemStack wand){
@@ -21,4 +22,8 @@ public class PlayerSpellPrepareEvent extends SpellPrepareEvent {
     public Player getCaster(){
         return caster;
     }
+
+    public static HandlerList getHandlerList() { return HANDLERS; }
+
+    @Override public @NotNull HandlerList getHandlers() { return HANDLERS; }
 }

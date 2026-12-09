@@ -117,7 +117,7 @@ public final class Alkatraz extends JavaPlugin {
     // Texture pack system
     private static me.nagasonic.alkatraz.texturepack.TexturePackManager texturePackManager = null;
     private static me.nagasonic.alkatraz.gui.GUIItemRegistry guiItemRegistry = null;
-    private static me.nagasonic.alkatraz.lang.LangManager langManager = null;
+    private static volatile me.nagasonic.alkatraz.lang.LangManager langManager = null;
 
     private FocusManager focusManager;
 
@@ -148,17 +148,34 @@ saveConfig("boosters.yml"); // Save booster definitions
 
     @Override
     public void onEnable() {
+        instance = this;
         long enableStart = System.nanoTime();
         logVeryHigh("Alkatraz enabling...");
-        // Plugin startup logic
-        Configs.reload();
-        DomainManager.getInstance().init(this);
-        if ((boolean) Configs.CHECK_UPDATES.get()) UpdateChecker.checkUpdate();
+        // Re-enabled after onDisable nulled nms (same instance): retry setup.
+        if (nms == null) enabled = setupNMS();
         if (!enabled){
             logSevere("This version of Minecraft is not compatible with Alkatraz.");
             getServer().getPluginManager().disablePlugin(this);
             return;
-        } else nms.onEnable();
+        }
+        nms.onEnable();
+        // Re-enable (e.g. PlugMan, all other plugins still enabled) must not
+        // wipe other plugins' registrations. Drop only Alkatraz's own entries:
+        // its alkatraz:* registry entries (re-registration throws on
+        // duplicates) and its three built-in component handlers. Attribute
+        // sources need no clear here: onDisable clears the AttributeService
+        // singleton, so this enable starts from a fresh, empty one.
+        me.nagasonic.alkatraz.api.magic.registry.MagicItemRegistries.clearNamespace("alkatraz");
+        me.nagasonic.alkatraz.api.magic.component.ComponentHandlerRegistry.unregister(
+                me.nagasonic.alkatraz.api.magic.registry.MagicKeys.alkatraz("wand"));
+        me.nagasonic.alkatraz.api.magic.component.ComponentHandlerRegistry.unregister(
+                me.nagasonic.alkatraz.api.magic.registry.MagicKeys.alkatraz("scroll"));
+        me.nagasonic.alkatraz.api.magic.component.ComponentHandlerRegistry.unregister(
+                me.nagasonic.alkatraz.api.magic.registry.MagicKeys.alkatraz("grimoire"));
+        // Plugin startup logic
+        Configs.reload();
+        DomainManager.getInstance().init(this);
+        if ((boolean) Configs.CHECK_UPDATES.get()) UpdateChecker.checkUpdate();
         resourcePackForced = pluginConfig.getBoolean("resource_pack_override");
         
         // Initialize texture pack system
@@ -305,7 +322,7 @@ registerListener(new ModifierLifecycleListener());
         } catch (RuntimeException e) {
             getLogger().log(java.util.logging.Level.FINE, "Skipped mastery bar cleanup on disable", e);
         }
-        DomainManager.getInstance().shutdown();
+        shutdownStep("DomainManager", () -> DomainManager.getInstance().shutdown());
         // Let each spell restore the terrain/player state it owns before the scheduler
         // is torn down. This is the same loop SpellRegistry.reload() runs; without it a
         // stop mid-cast left temporary blocks and stealth invisibility behind.
@@ -316,42 +333,46 @@ registerListener(new ModifierLifecycleListener());
             }
         }
         try { Bukkit.getScheduler().cancelTasks(this); } catch (Exception ignored) { }
-        if (metrics != null) {
-            metrics.shutdown();
-            metrics = null;
-        }
-        TaskBrainTicker.shutdown();
-        SpellComponentHandler.shutdown();
-        me.nagasonic.alkatraz.gui.implementation.editor.EditorChatHandler.shutdown();
-        me.nagasonic.alkatraz.gui.implementation.recipe.RecipeChatHandler.shutdown();
+        shutdownStep("metrics", () -> { if (metrics != null) { metrics.shutdown(); metrics = null; } });
+        shutdownStep("TaskBrainTicker", TaskBrainTicker::shutdown);
+        shutdownStep("SpellComponentHandler", SpellComponentHandler::shutdown);
+        shutdownStep("EditorChatHandler", me.nagasonic.alkatraz.gui.implementation.editor.EditorChatHandler::shutdown);
+        shutdownStep("RecipeChatHandler", me.nagasonic.alkatraz.gui.implementation.recipe.RecipeChatHandler::shutdown);
         try { SpellHotbarManager.exitAll(); } catch (Exception ignored) { }
-        ProfileManager.shutdown();
-        BarrierManager.disposeAll();
-        if (focusManager != null) {
-            focusManager.shutdown();
-        }
-        PeriodicTriggerListener.stop();
-        EquipmentReconcileTask.stop();
-        ChannelRegistry.shutdown();
-        CastAftermath.shutdown();
-        SummonLimits.shutdown();
-        SpellGroups.shutdown();
-        SpellMarks.shutdown();
-me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
-        me.nagasonic.alkatraz.api.magic.component.ComponentHandlerRegistry.clear();
-        BoosterManager.saveActive(new File(getDataFolder(), ACTIVE_BOOSTERS_FILE));
-        BoosterManager.shutdown();
-        ModifierManager.clear();
-        UnlockSweep.stop();
-         UpdateChecker.shutdown();
-         LootInjector.resetRegistration();
-         MobLootInjector.resetRegistration();
-         me.nagasonic.alkatraz.items.magic.equipment.EquipmentCacheListener.resetRegistration();
-         me.nagasonic.alkatraz.items.magic.component.handler.wand.WandComponentHandler.resetRegistration();
+        shutdownStep("ProfileManager", ProfileManager::shutdown);
+        shutdownStep("BarrierManager", BarrierManager::disposeAll);
+        shutdownStep("FocusManager", () -> { if (focusManager != null) focusManager.shutdown(); });
+        shutdownStep("PeriodicTriggerListener", PeriodicTriggerListener::stop);
+        shutdownStep("EquipmentReconcileTask", EquipmentReconcileTask::stop);
+        shutdownStep("ChannelRegistry", ChannelRegistry::shutdown);
+        shutdownStep("CastAftermath", CastAftermath::shutdown);
+        shutdownStep("SummonLimits", SummonLimits::shutdown);
+        shutdownStep("SpellGroups", SpellGroups::shutdown);
+        shutdownStep("SpellMarks", SpellMarks::shutdown);
+shutdownStep("EffectRegistry", me.nagasonic.alkatraz.spells.effect.EffectRegistry::clearAll);
+        // Shared api registries are NOT cleared here: onEnable drops only
+        // Alkatraz's own alkatraz:* entries (see there), so other plugins'
+        // registrations survive a PlugMan re-enable of Alkatraz.
+        shutdownStep("BoosterManager.saveActive", () -> BoosterManager.saveActive(new File(getDataFolder(), ACTIVE_BOOSTERS_FILE)));
+        shutdownStep("BoosterManager", BoosterManager::shutdown);
+        shutdownStep("ModifierManager", ModifierManager::clear);
+        shutdownStep("UnlockSweep", UnlockSweep::stop);
+         shutdownStep("UpdateChecker", UpdateChecker::shutdown);
+         shutdownStep("LootInjector", LootInjector::resetRegistration);
+         shutdownStep("MobLootInjector", MobLootInjector::resetRegistration);
+         shutdownStep("EquipmentCacheListener", me.nagasonic.alkatraz.items.magic.equipment.EquipmentCacheListener::resetRegistration);
+         shutdownStep("WandComponentHandler", me.nagasonic.alkatraz.items.magic.component.handler.wand.WandComponentHandler::resetRegistration);
+         shutdownStep("SpellOptionLoader", me.nagasonic.alkatraz.spells.configuration.SpellOptionLoader::resetRegistration);
          // Clear the injector lists too; resetting only the guards doubles every roll on re-enable.
-         me.nagasonic.alkatraz.loot.implementation.SpellbookLoot.unregisterAll();
-         me.nagasonic.alkatraz.items.magic.adapter.MagicDamageListener.clearAll();
-        me.nagasonic.alkatraz.spells.vfx.FakeWaterVfx.shutdown();
+         shutdownStep("SpellbookLoot", me.nagasonic.alkatraz.loot.implementation.SpellbookLoot::unregisterAll);
+         shutdownStep("MagicDamageListener", me.nagasonic.alkatraz.items.magic.adapter.MagicDamageListener::clearAll);
+        shutdownStep("FakeWaterVfx", me.nagasonic.alkatraz.spells.vfx.FakeWaterVfx::shutdown);
+        shutdownStep("SpellAPI", SpellAPI::clearProviders);
+        shutdownStep("MagicAiService", MagicAiService::clearInstance);
+        shutdownStep("MagicBrainService", MagicBrainService::clearInstance);
+        shutdownStep("AttributeService", me.nagasonic.alkatraz.api.magic.attribute.AttributeService::clearInstance);
+        shutdownStep("ResearchProgressRegistry", me.nagasonic.alkatraz.api.progression.research.ResearchProgressRegistry::clear);
+        shutdownStep("ArcaneKnowledgeRegistry", me.nagasonic.alkatraz.api.progression.arcane.ArcaneKnowledgeRegistry::clear);
         for (Player p : Bukkit.getOnlinePlayers()){
             try {
                 EquipmentStorage.unload(p);
@@ -360,8 +381,24 @@ me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
                         "Failed to unload equipment for player: " + p.getName(), e);
             }
         }
+        if (nms != null) {
+            for (Player p : Bukkit.getOnlinePlayers()) {
+                try { nms.clearGlowing(p); } catch (Exception e) {
+                    getLogger().log(java.util.logging.Level.WARNING, "Failed to clear glowing for " + p.getName() + " on disable", e);
+                }
+            }
+        }
+        nms = null;
+        instance = null;
     }
 
+    /** Runs one onDisable step; a throwing step must not skip the rest (profile/booster save). */
+    private void shutdownStep(String name, Runnable step) {
+        try { step.run(); } catch (Exception e) {
+            getLogger().log(java.util.logging.Level.WARNING, "Failed to shut down " + name + " on disable", e);
+        }
+    }
+    
     public static Alkatraz getInstance() {
         return instance;
     }
@@ -511,12 +548,20 @@ me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
 
     public YamlConfiguration saveConfig(String name){
         save(name);
-        return ConfigManager.saveConfig(name).get();
+        return ConfigManager.getConfig(name).get();
     }
 
     public void save(String name){
         File file = new File(this.getDataFolder(), name);
-        if (!file.exists()) this.saveResource(name, false);
+        if (!file.exists()) {
+            try {
+                this.saveResource(name, false);
+            } catch (IllegalArgumentException e) {
+                // Missing bundled resource: log and continue with the next
+                // file instead of killing the whole plugin in onLoad.
+                getLogger().severe("Missing bundled resource, skipping: " + name);
+            }
+        }
     }
 
     private void updateConfig(String name){
@@ -528,24 +573,9 @@ me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
         }
     }
 
-    private void updateConfig(String name, List<String> excludedSections){
-        File configFile = new File(getDataFolder(), name);
-        try {
-            ConfigUpdater.update(instance, name, configFile, excludedSections);
-        } catch (IOException e) {
-            getLogger().severe("Failed to update config file: " + e.getMessage());
-        }
-    }
-
     private YamlConfiguration saveAndUpdateConfig(String config){
         save(config);
         updateConfig(config);
-        return saveConfig(config);
-    }
-
-    private YamlConfiguration saveAndUpdateConfig(String config, List<String> excludedSections){
-        save(config);
-        updateConfig(config, excludedSections);
         return saveConfig(config);
     }
 
