@@ -59,6 +59,8 @@ public final class ProgressionService {
         circles.clear();
 
         YamlConfiguration config = ConfigManager.getConfig("progression.yml").get();
+        // Before booster multipliers are re-applied on top of the config values.
+        ProgressionMultiplierService.reload(config);
         autoAdvance = config.getBoolean("circle.auto_advance", true);
         loadArcaneKnowledge(config.getConfigurationSection("arcane_knowledge.sources"));
         loadCircles(config.getConfigurationSection("circle.levels"));
@@ -99,12 +101,13 @@ public final class ProgressionService {
         String resolvedWorld = (world == null && player instanceof Player online) ? online.getWorld().getName() : world;
         MagicProfile profile = ProfileManager.getOrLoadProfile(player.getUniqueId(), MagicProfile.class);
         double multiplier = ProgressionMultiplierService.resolve(resolvedWorld, group)
-                * getArcaneKnowledgeMultiplier(resolvedWorld, group);
+                * getArcaneKnowledgeMultiplier();
         double adjusted = amount * multiplier;
         profile.setArcaneKnowledge(Math.max(0, profile.getArcaneKnowledge() + adjusted));
         showArcaneKnowledgeBar(player, profile);
         if (player instanceof Player online) {
             UnlockManager.evaluate(online);
+            if (autoAdvance) advanceWhileEligible(online);
         }
     }
 
@@ -119,23 +122,11 @@ public final class ProgressionService {
     }
 
     public static double getArcaneKnowledgeMultiplier() {
-        return getArcaneKnowledgeMultiplier((String) null, (String) null);
-    }
-
-    public static double getArcaneKnowledgeMultiplier(String world, String group) {
         double result = 1.0;
         for (Double value : arcaneKnowledgeBoosters.values()) {
             if (value != null) result *= value;
         }
         return result;
-    }
-
-    public static double getArcaneKnowledgeMultiplier(OfflinePlayer player, String world, String group) {
-        return getArcaneKnowledgeMultiplier(world, group);
-    }
-
-    public static double getArcaneKnowledgeMultiplier(OfflinePlayer player) {
-        return getArcaneKnowledgeMultiplier();
     }
 
     public static boolean canAdvance(Player player) {

@@ -5,8 +5,6 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,25 +25,24 @@ public class ModifierConfig {
     private static final Set<String> VALID_STAT_OPERATIONS =
             Set.of("ADD", "MULTIPLY", "SET");
     private static final Set<String> VALID_ATTRIBUTE_OPERATIONS =
-            Set.of("ADD_NUMBER", "ADD_SCALAR", "MULTIPLY", "MULTIPLY_SCALAR",
-                    "MULTIPLY_SCALAR_1", "DIVIDE");
+            Set.of("ADD_NUMBER", "ADD_SCALAR", "MULTIPLY", "MULTIPLY_SCALAR_1",
+                    "MULTIPLY_SCALAR");
 
     private static final AtomicReference<YamlConfiguration> cached =
             new AtomicReference<>();
 
     protected ModifierConfig() {}
 
-    /** (Re)load modifiers.yml via the standard {@link ConfigManager} path. */
+    /** (Re)load the on-disk modifiers.yml, falling back to the jar copy when it is missing. */
     public static void reload() {
         try {
-            if (Alkatraz.getInstance() != null) {
+            if (Alkatraz.getInstance() != null
+                    && new java.io.File(Alkatraz.getInstance().getDataFolder(), "modifiers.yml").exists()) {
                 ConfigManager.reloadConfig("modifiers.yml");
+                cached.set(ConfigManager.getConfig("modifiers.yml").get());
+            } else {
+                cached.set(ConfigManager.getDefault("modifiers.yml"));
             }
-        } catch (Exception ignored) {
-            // Fall through to defaults below.
-        }
-        try {
-            cached.set(ConfigManager.getDefault("modifiers.yml"));
         } catch (Exception ignored) {
             cached.set(null);
         }
@@ -93,12 +90,7 @@ public class ModifierConfig {
 
     public static boolean isValidAttributeId(String id) {
         if (id == null || id.isBlank()) return false;
-        try {
-            Attribute.valueOf(id.toUpperCase(Locale.ROOT));
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
+        return me.nagasonic.alkatraz.util.AttributeCompat.resolve(id) != null;
     }
 
     public static boolean isValidStatOperation(String operation) {
@@ -166,22 +158,5 @@ public class ModifierConfig {
             if (duration != 0) problems.add("duration out of range");
         }
         return problems;
-    }
-
-    // ---- convenience aliases that hidden callers may expect ----
-    public static boolean isValidStat(String id) { return isValidStatId(id); }
-    public static boolean isValidAttribute(String id) { return isValidAttributeId(id); }
-    public static boolean validateStatId(String id) { return isValidStatId(id); }
-    public static boolean validateAttributeId(String id) { return isValidAttributeId(id); }
-    public static boolean validateOperation(String operation) { return isValidOperation(operation); }
-    public static boolean validateAmount(double amount) { return isValidAmount(amount); }
-    public static boolean validateDuration(long seconds) { return isValidDuration(seconds); }
-    public static boolean isAmountValid(double amount) { return isValidAmount(amount); }
-    public static boolean isDurationValid(long seconds) { return isValidDuration(seconds); }
-    public static Set<String> getValidStatOperations() {
-        return Collections.unmodifiableSet(new HashSet<>(VALID_STAT_OPERATIONS));
-    }
-    public static Set<String> getValidAttributeOperations() {
-        return Collections.unmodifiableSet(new HashSet<>(VALID_ATTRIBUTE_OPERATIONS));
     }
 }

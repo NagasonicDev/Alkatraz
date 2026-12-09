@@ -1,20 +1,27 @@
 package me.nagasonic.alkatraz.playerdata.profiles;
 
 import me.nagasonic.alkatraz.api.Element;
+import me.nagasonic.alkatraz.api.PlayerStats;
+import me.nagasonic.alkatraz.api.StatsProvider;
 import me.nagasonic.alkatraz.api.playerdata.MagicProfileView;
 import me.nagasonic.alkatraz.api.playerdata.ProfileProvider;
 import me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile;
 import me.nagasonic.alkatraz.spells.Spell;
 import org.bukkit.OfflinePlayer;
+import org.bukkit.entity.Player;
 
 import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
-public class CoreProfileProvider implements ProfileProvider {
+public class CoreProfileProvider implements ProfileProvider, StatsProvider {
 
     @Override
     public MagicProfileView getProfile(OfflinePlayer player) {
-        MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
+        // getProfile() deliberately skips disk for offline players, but this API
+        // contract says "loads", so an offline player must still resolve.
+        MagicProfile profile = ProfileManager.getOrLoadProfile(player.getUniqueId(), MagicProfile.class);
         return profile == null ? null : new MagicProfileAdapter(profile);
     }
 
@@ -25,13 +32,19 @@ public class CoreProfileProvider implements ProfileProvider {
     }
 
     @Override
+    public PlayerStats getStats(Player player) {
+        MagicProfile profile = ProfileManager.getProfile(player.getUniqueId(), MagicProfile.class);
+        return profile == null ? null : new MagicProfileAdapter(profile);
+    }
+
+    @Override
     public void saveProfile(MagicProfileView profile) {
         if (profile instanceof MagicProfileAdapter adapter) {
             ProfileManager.saveProfile(adapter.delegate);
         }
     }
 
-    private static class MagicProfileAdapter implements MagicProfileView {
+    private static class MagicProfileAdapter implements MagicProfileView, PlayerStats {
         final MagicProfile delegate;
 
         MagicProfileAdapter(MagicProfile delegate) {
@@ -86,6 +99,7 @@ public class CoreProfileProvider implements ProfileProvider {
         @Override public boolean hasDiscoveredSpell(String spellType) {
             return delegate.getStringSet("discoveredSpells").contains(spellType != null ? spellType.toLowerCase() : "");
         }
+        @Override public Set<String> getDiscoveredSpells() { return new HashSet<>(delegate.getAllDiscoveredSpellTypes()); }
         @Override public Collection<String> getAllDiscoveredSpellTypes() { return delegate.getAllDiscoveredSpellTypes(); }
 
         @Override public boolean hasCompletedResearch(String researchId) { return delegate.hasCompletedResearch(researchId); }

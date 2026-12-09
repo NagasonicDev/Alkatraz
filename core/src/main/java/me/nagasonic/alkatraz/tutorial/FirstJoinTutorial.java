@@ -39,11 +39,10 @@ public class FirstJoinTutorial implements Listener {
         if (profile == null) return;
         if (profile.getBool("tutorialSeen")) return;
 
-        profile.setBool("tutorialSeen", true);
         if (Alkatraz.getVerbosity().isAtLeast(VerbosityLevel.HIGH)) {
             Alkatraz.logHigh("Starting first-join tutorial for " + player.getName());
         }
-        scheduleSteps(player);
+        scheduleSteps(player, profile);
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -67,7 +66,7 @@ public class FirstJoinTutorial implements Listener {
         }
     }
 
-    private void scheduleSteps(Player player) {
+    private void scheduleSteps(Player player, MagicProfile profile) {
         UUID uuid = player.getUniqueId();
         cancelPending(uuid);
         List<BukkitTask> tasks = new ArrayList<>(7);
@@ -107,6 +106,8 @@ public class FirstJoinTutorial implements Listener {
 
         tasks.add(step(player, () -> {
             sendTitle(player, lang().get("tutorial.done_title"), lang().get("tutorial.done_subtitle"), 80, 20);
+            // Only now, so quitting half-way replays the tutorial instead of losing it.
+            profile.setBool("tutorialSeen", true);
             pendingTasks.remove(uuid, tasks);
         }, delay += gap));
     }

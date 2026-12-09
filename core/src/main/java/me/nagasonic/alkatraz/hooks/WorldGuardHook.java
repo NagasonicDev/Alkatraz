@@ -112,7 +112,8 @@ public final class WorldGuardHook extends PluginHook {
         Player subject = asPlayer(doer);
         LocalPlayer wgPlayer = subject == null ? null : WorldGuardPlugin.inst().wrapPlayer(subject);
         com.sk89q.worldedit.util.Location adapted = BukkitAdapter.adapt(loc);
-        return query.testState(adapted, wgPlayer, Flags.FIRE_SPREAD)
+        return query.testState(adapted, wgPlayer, Flags.BUILD)
+                && query.testState(adapted, wgPlayer, Flags.FIRE_SPREAD)
                 && query.testState(adapted, wgPlayer, Flags.LAVA_FIRE);
     }
 }

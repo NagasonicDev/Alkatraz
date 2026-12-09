@@ -123,7 +123,7 @@ public final class RequirementFactory {
             return simple(
                     s.getString("description", "Requires Level " + minimum),
                     player -> player.getLevel() >= minimum,
-                    player -> player.getLevel() * 100 / minimum
+                    player -> player.getLevel() * 100 / Math.max(1, minimum)
             );
         });
 
@@ -132,7 +132,7 @@ public final class RequirementFactory {
             return simple(
                     s.getString("description", "Requires " + minutes + " minutes of playtime"),
                     player -> player.getStatistic(Statistic.PLAY_ONE_MINUTE) / 20 / 60 >= minutes,
-                    player -> player.getStatistic(Statistic.PLAY_ONE_MINUTE) / 20 / 60 * 100 / minutes
+                    player -> player.getStatistic(Statistic.PLAY_ONE_MINUTE) / 20 / 60 * 100 / Math.max(1, minutes)
             );
         });
 

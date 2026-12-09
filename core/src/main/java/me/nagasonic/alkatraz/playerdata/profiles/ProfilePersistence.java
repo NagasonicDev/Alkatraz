@@ -120,17 +120,6 @@ public class ProfilePersistence {
             config.set("stats.stringSets." + stat, new ArrayList<>(profile.getStringSet(stat)));
         }
 
-        if (profile instanceof MagicProfile mprofile) {
-            Map<Integer, String> hotbarSpells = mprofile.getHotbarSpellIds();
-            ConfigurationSection hotbarSection = config.createSection("hotbar");
-            for (Map.Entry<Integer, String> entry : hotbarSpells.entrySet()) {
-                hotbarSection.set(String.valueOf(entry.getKey()), entry.getValue());
-            }
-        }
-
-
-
-
         if (!file.getParentFile().exists()) file.getParentFile().mkdirs();
         File temp = new File(file.getParentFile(), file.getName() + ".tmp");
         try {
@@ -255,20 +244,20 @@ public class ProfilePersistence {
                 if (profile.isStringSet(stat)){
                     profile.setStringSet(stat, section.getStringList(stat));
                 }else{
-                    profile.stringSetStat(stat, Set.copyOf(section.getStringList(stat)));
+                    // Mutable: callers (spell tags) add to the loaded set in place.
+                    profile.stringSetStat(stat, new java.util.HashSet<>(section.getStringList(stat)));
                 }
             }
         }
 
-        if (config.contains("hotbar")) {
+        // Legacy "hotbar" section: migrated into the hotbarSpells string set, the single
+        // source of truth now. Only used for files written before the two were merged.
+        if (config.contains("hotbar") && profile instanceof MagicProfile mp
+                && mp.getHotbarSpellIds().isEmpty()) {
             ConfigurationSection hotbarSection = config.getConfigurationSection("hotbar");
             for (String key : hotbarSection.getKeys(false)) {
                 try {
-                    int slotIndex = Integer.parseInt(key);
-                    String spellId = hotbarSection.getString(key);
-                    if (profile instanceof MagicProfile mp) {
-                        mp.setHotbarSpell(slotIndex, spellId);
-                    }
+                    mp.setHotbarSpell(Integer.parseInt(key), hotbarSection.getString(key));
                 } catch (NumberFormatException e) {
                     Alkatraz.getInstance().getLogger().warning("Invalid hotbar slot key '" + key + "' for player " + uuid);
                 }

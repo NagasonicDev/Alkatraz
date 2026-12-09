@@ -491,7 +491,7 @@ public class SpellbookLoot {
             addIfPresent(builder, elementBook(Element.AIR, "mob.ender_dragon", 9), air);
             addIfPresent(builder, randomBook(4, 5, 6), w46);
             addIfPresent(builder, randomBook(7, 8, 9), w79);
-            addIfPresent(builder, specificBook(specificId("ender_dragon", "empyrean_passage")), specific);
+            addIfPresent(builder, specificBook(specificId("ender_dragon", "celestial_expanse")), specific);
             builder.register();
         }
 
@@ -515,7 +515,7 @@ public class SpellbookLoot {
             addIfPresent(builder, elementBook(Element.DARK, "mob.wither", 9), dark);
             addIfPresent(builder, randomBook(4, 5, 6), w46);
             addIfPresent(builder, randomBook(7, 8, 9), w79);
-            addIfPresent(builder, specificBook(specificId("wither", "hollow_kings_court")), specific);
+            addIfPresent(builder, specificBook(specificId("wither", "umbral_oblivion")), specific);
             builder.register();
         }
     }

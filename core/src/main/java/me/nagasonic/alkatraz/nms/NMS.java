@@ -16,8 +16,6 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
-import org.bukkit.inventory.ItemStack;
-
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -25,7 +23,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.WeakHashMap;
-import java.util.function.Consumer;
 
 public interface NMS extends Listener {
     /**
@@ -100,48 +97,6 @@ public interface NMS extends Listener {
         // default: do nothing
     }
 
-    /**
-     * Opens a fake lectern with a written book for the player.
-     *
-     * @param player      the player to open the lectern for
-     * @param writtenBook the written book item to display
-     * @param title       the title shown in the lectern UI
-     * @param startPage   the initial page index (0-based)
-     * @param totalPages  total number of pages in the book
-     * @param onPageChange callback invoked with the new page index when the player navigates
-     * @return true if the lectern was opened, false if unsupported (caller should use fallback)
-     */
-    default boolean openGrimoireLectern(Player player, ItemStack writtenBook, String title,
-                                         int startPage, int totalPages, Consumer<Integer> onPageChange) {
-        return false;
-    }
-
-    // -----------------------------------------------------------------------
-    // Fake lectern block entity (per-player visual)
-    // -----------------------------------------------------------------------
-
-    /**
-     * Whether this server version supports the fake grimoire lectern feature.
-     * Adapters that implement {@link #spawnGrimoireLectern(Player)} override
-     * this to {@code true}.
-     */
-    default boolean supportsGrimoireLectern() { return false; }
-
-    /**
-     * Spawns a fake lectern block with a book in front of the player,
-     * visible only to that player via client-side packets.
-     *
-     * @param player the player to show the fake lectern to
-     */
-    default void spawnGrimoireLectern(Player player) {}
-
-    /**
-     * Removes the fake lectern block that was previously spawned for the player.
-     *
-     * @param player the player whose fake lectern should be removed
-     */
-    default void removeGrimoireLectern(Player player) {}
-
     // -----------------------------------------------------------------------
     // Per-player coloured glowing
     // -----------------------------------------------------------------------
@@ -170,7 +125,7 @@ public interface NMS extends Listener {
         if (color != null && team.getColor() != color) {
             team.setColor(color);
         }
-        String entry = entity.getUniqueId().toString();
+        String entry = glowEntry(entity);
         if (!team.hasEntry(entry)) {
             team.addEntry(entry);
         }
@@ -186,7 +141,7 @@ public interface NMS extends Listener {
      */
     default void unsetGlowing(Entity entity, Player viewer) {
         Scoreboard scoreboard = viewer.getScoreboard();
-        String entry = entity.getUniqueId().toString();
+        String entry = glowEntry(entity);
         ChatColor cached;
         synchronized (GLOW_COLORS) {
             Map<UUID, ChatColor> colors = GLOW_COLORS.get(viewer);
@@ -234,8 +189,9 @@ public interface NMS extends Listener {
      * Safe to call when the viewer has no team.
      */
     default void clearGlowing(Player viewer) {
+        Map<UUID, ChatColor> tracked;
         synchronized (GLOW_COLORS) {
-            GLOW_COLORS.remove(viewer);
+            tracked = GLOW_COLORS.remove(viewer);
         }
         Scoreboard scoreboard = viewer.getScoreboard();
         for (ChatColor color : GlowPalette.COLORS) {
@@ -243,6 +199,11 @@ public interface NMS extends Listener {
             if (team != null) {
                 team.unregister();
             }
+        }
+        if (tracked == null) return;
+        for (UUID entityId : tracked.keySet()) {
+            Entity entity = org.bukkit.Bukkit.getEntity(entityId);
+            if (entity != null) sendGlowingPacket(entity, viewer, false);
         }
     }
 
@@ -253,7 +214,25 @@ public interface NMS extends Listener {
      * a per-player packet for stealthier glow.
      */
     default void sendGlowingPacket(Entity entity, Player viewer, boolean glowing) {
+        // The Bukkit call flips the shared metadata flag for every viewer, so never
+        // turn it off while someone else still tracks this entity.
+        if (!glowing && trackedByOtherViewer(entity, viewer)) return;
         entity.setGlowing(glowing);
+    }
+
+    /** Scoreboard entry for an entity: players are listed by name, everything else by UUID. */
+    static String glowEntry(Entity entity) {
+        return entity instanceof Player player ? player.getName() : entity.getUniqueId().toString();
+    }
+
+    /** Whether any viewer other than {@code viewer} still has a glow registered for the entity. */
+    static boolean trackedByOtherViewer(Entity entity, Player viewer) {
+        synchronized (GLOW_COLORS) {
+            for (Map.Entry<Player, Map<UUID, ChatColor>> entry : GLOW_COLORS.entrySet()) {
+                if (entry.getKey() != viewer && entry.getValue().containsKey(entity.getUniqueId())) return true;
+            }
+        }
+        return false;
     }
 }
 

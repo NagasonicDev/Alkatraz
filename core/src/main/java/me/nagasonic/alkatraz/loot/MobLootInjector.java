@@ -61,6 +61,7 @@ public class MobLootInjector implements Listener {
             // Check each registered injector
             for (MobLootInjector injector : REGISTERED_INJECTORS) {
                 if (injector.filter.test(entity)) {
+                    if (injector.replace) event.getDrops().clear();
                     List<ItemStack> selectedItems = injector.selectItems();
                     event.getDrops().addAll(selectedItems);
                 }
@@ -174,7 +175,9 @@ public class MobLootInjector implements Listener {
          */
         public MobLootInjector register() {
             if (items.isEmpty()) {
-                throw new IllegalStateException("Must add at least one item!");
+                // Every entry was skipped (e.g. no matching spells); an empty
+                // injector has nothing to give and must not fail plugin enable.
+                return null;
             }
 
             MobLootInjector injector = new MobLootInjector(filter, items, maxItems, replace);
@@ -197,6 +200,9 @@ public class MobLootInjector implements Listener {
         List<ItemStack> selected = new ArrayList<>();
         ThreadLocalRandom random = ThreadLocalRandom.current();
         double totalWeight = this.totalWeight;
+        // A zero total (e.g. loot_multiplier: 0) would otherwise always pick the
+        // first entry, because randomValue stays 0.
+        if (totalWeight <= 0) return selected;
 
         for (int i = 0; i < maxItems; i++) {
             // Select random item based on weight

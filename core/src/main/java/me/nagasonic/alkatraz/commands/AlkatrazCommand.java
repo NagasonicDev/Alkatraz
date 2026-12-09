@@ -105,13 +105,6 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             case "booster" -> handleBooster(sender, args);
             case "config" -> handleConfig(sender, args);
             case "diagnostics", "diagnose", "diag" -> handleDiagnostics(sender, args);
-            case "test" -> {
-                if (!Permission.hasPermission(sender, Permission.COMMAND_DEBUG)) {
-                    sender.sendMessage(lang().get("commands.no_permission"));
-                    return true;
-                }
-                handleTest(sender, args);
-            }
             case "gencode" -> {
                 if (!Permission.hasPermission(sender, Permission.COMMAND_DEBUG)) {
                     sender.sendMessage(lang().get("commands.no_permission"));
@@ -147,7 +140,6 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             new HelpEntry("config", Permission.COMMAND_CONFIG, "commands.help.config"),
             new HelpEntry("diagnostics", Permission.COMMAND_DIAGNOSE, "commands.help.diagnostics"),
             new HelpEntry("reload", Permission.COMMAND_RELOAD, "commands.help.reload"),
-            new HelpEntry("test", Permission.COMMAND_DEBUG, "commands.help.test"),
             new HelpEntry("gencode", Permission.COMMAND_DEBUG, "commands.help.gencode")
     );
 
@@ -510,10 +502,16 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         }
         me.nagasonic.alkatraz.playerdata.profiles.ProfileManager.beginReload();
         me.nagasonic.alkatraz.items.magic.adapter.PeriodicTriggerListener.stop();
+        java.util.Map<java.util.UUID, List<MagicProfile.SpellModifier>> snapSpellMods = new java.util.HashMap<>();
+        java.util.Map<MagicProfile.SpellModifier, String> snapSpellModTypes = new java.util.HashMap<>();
         try {
         // Restore every transformed block before configs and spells are replaced.
         me.nagasonic.alkatraz.spells.domains.DomainManager.getInstance().forceEndAll();
-        // Language first: SpellRegistry.reload() re-runs Spell.loadCommonConfig, which is
+        // config.yml first: reloadLangManager reads the language setting from pluginConfig.
+        // It also feeds the particle performance settings, which otherwise stayed at
+        // boot-time values because the static reference went stale.
+        Alkatraz.reloadPluginConfig();
+        // Language next: SpellRegistry.reload() re-runs Spell.loadCommonConfig, which is
         // where spell names and descriptions are read. A lang edit must land before that.
         Alkatraz.reloadLangManager();
         ConfigManager.reloadAll();
@@ -524,9 +522,6 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         me.nagasonic.alkatraz.config.ModifierConfig.reload();
         ConfigManager.reloadConfig("boosters.yml");
         me.nagasonic.alkatraz.config.BoosterConfig.reload();
-        // config.yml feeds the static pluginConfig reference and, through it, the particle
-        // performance settings. Without this the particles: block stayed at boot-time values.
-        Alkatraz.reloadPluginConfig();
         Configs.reload();
         ParticleConfig.reload();
         // texturepack.yml feeds the menu title glyphs, the GUI custom model data and the GUI
@@ -535,9 +530,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         TexturePackManager.reload();
         GUIItemRegistry.reload();
         // Capture per-player spell modifiers before the reload clears them; they
-        // are re-applied after the spell maps are replaced (see the re-apply block).
-        java.util.Map<java.util.UUID, List<MagicProfile.SpellModifier>> snapSpellMods = new java.util.HashMap<>();
-        java.util.Map<MagicProfile.SpellModifier, String> snapSpellModTypes = new java.util.HashMap<>();
+        // are re-applied in the finally block, so a reload failure cannot lose them.
         for (org.bukkit.entity.Player _sp : org.bukkit.Bukkit.getOnlinePlayers()) {
             MagicProfile _smp = ProfileManager.getProfile(_sp, MagicProfile.class);
             if (_smp == null) continue;
@@ -560,19 +553,6 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             if (_mp != null) _mp.clearAllSpellModifiers();
         }
         SpellRegistry.reload();
-        // Re-apply the spell modifiers captured above: the reload clears them, but
-        // Spell.getModifiedStat reads them off the player profile.
-        for (java.util.Map.Entry<java.util.UUID, List<MagicProfile.SpellModifier>> _e : snapSpellMods.entrySet()) {
-            org.bukkit.entity.Player _rp2 = org.bukkit.Bukkit.getPlayer(_e.getKey());
-            if (_rp2 == null) continue;
-            MagicProfile _rmp = ProfileManager.getProfile(_rp2, MagicProfile.class);
-            if (_rmp == null) continue;
-            for (MagicProfile.SpellModifier _rm : _e.getValue()) {
-                _rmp.setSpellModifier(_rm);
-                String _rmt = snapSpellModTypes.get(_rm);
-                if (_rmt != null) _rmp.setSpellModifierType(_rm, _rmt);
-            }
-        }
         MagicEntities.clearSpellCache();
         me.nagasonic.alkatraz.items.magic.equipment.EquipmentService.invalidateAll();
         ProgressionService.reload();
@@ -582,6 +562,7 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         }
         me.nagasonic.alkatraz.progression.BoosterManager.onReload();
         MagicEntities.registerProfiles();
+        me.nagasonic.alkatraz.mobs.MobModifier.clearProfiles();
         MagicBrainService brainService = MagicBrainService.getInstance();
         if (brainService != null) brainService.reloadBrains();
         MagicItemBootstrap.reload();
@@ -609,6 +590,20 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage(lang().get("commands.reload_failed", "error",
                     e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
         } finally {
+            // Re-apply the spell modifiers captured above: the reload clears them, but
+            // Spell.getModifiedStat reads them off the player profile. This runs even
+            // when the reload failed halfway, so a YAML typo cannot wipe them.
+            for (java.util.Map.Entry<java.util.UUID, List<MagicProfile.SpellModifier>> _e : snapSpellMods.entrySet()) {
+                org.bukkit.entity.Player _rp2 = org.bukkit.Bukkit.getPlayer(_e.getKey());
+                if (_rp2 == null) continue;
+                MagicProfile _rmp = ProfileManager.getProfile(_rp2, MagicProfile.class);
+                if (_rmp == null) continue;
+                for (MagicProfile.SpellModifier _rm : _e.getValue()) {
+                    _rmp.setSpellModifier(_rm);
+                    String _rmt = snapSpellModTypes.get(_rm);
+                    if (_rmt != null) _rmp.setSpellModifierType(_rm, _rmt);
+                }
+            }
             new PeriodicTriggerListener().start();
             me.nagasonic.alkatraz.playerdata.profiles.ProfileManager.endReload();
         }
@@ -815,18 +810,6 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
             return;
         }
         new EquipmentMenu(p).open();
-    }
-
-    private void handleTest(CommandSender sender, String[] args) {
-        if (!(sender instanceof Player p)) {
-            sender.sendMessage(lang().get("commands.player_only"));
-            return;
-        }
-        if (!Alkatraz.getNms().supportsGrimoireLectern()) {
-            sender.sendMessage(lang().get("commands.test_unsupported"));
-            return;
-        }
-        Alkatraz.getNms().spawnGrimoireLectern(p);
     }
 
     private void handleModifier(CommandSender sender, String[] args) {
@@ -1192,7 +1175,6 @@ public class AlkatrazCommand implements CommandExecutor, TabCompleter {
         list.add("eq");
         if (Permission.hasPermission(sender, Permission.COMMAND_DEBUG)) {
             list.add("effect");
-            list.add("test");
             list.add("gencode");
         }
         return list;

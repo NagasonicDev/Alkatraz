@@ -42,10 +42,6 @@ public class LocationUtils {
         return new Vector(x, height, z);
     }
 
-    public static Vector interpolate(Vector a, Vector b, double t) {
-        return a.clone().multiply(1 - t).add(b.clone().multiply(t));
-    }
-
     public static Vector lerp(Vector start, Vector end, double t) {
         double x = start.getX() + (end.getX() - start.getX()) * t;
         double y = start.getY() + (end.getY() - start.getY()) * t;

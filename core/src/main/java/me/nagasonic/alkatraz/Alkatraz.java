@@ -1,6 +1,5 @@
 package me.nagasonic.alkatraz;
 import me.nagasonic.alkatraz.commands.AlkatrazCommand;
-import me.nagasonic.alkatraz.commands.CastCommand;
 import me.nagasonic.alkatraz.commands.RecipesCommand;
 import me.nagasonic.alkatraz.commands.SpellsCommand;
 import me.nagasonic.alkatraz.config.ConfigManager;
@@ -61,6 +60,7 @@ import me.nagasonic.alkatraz.progression.research.ResearchObjectiveListener;
 import me.nagasonic.alkatraz.progression.research.ResearchService;
 import me.nagasonic.alkatraz.progression.BoosterManager;
 import me.nagasonic.alkatraz.spells.CoreSpellRegistryProvider;
+import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.SpellRegistry;
 import me.nagasonic.alkatraz.spells.domains.DomainManager;
 import me.nagasonic.alkatraz.spells.implementation.SummonCombatGuard;
@@ -69,7 +69,6 @@ import me.nagasonic.alkatraz.spells.components.SpellComponentHandler;
 import me.nagasonic.alkatraz.spells.spellbooks.SpellbookListener;
 import me.nagasonic.alkatraz.spells.modifier.ModifierManager;
 import me.nagasonic.alkatraz.spells.spellbooks.SpellbookVillagerListener;
-import me.nagasonic.alkatraz.spells.util.SustainEffect;
 import me.nagasonic.alkatraz.spells.vfx.CastAftermath;
 import me.nagasonic.alkatraz.spells.vfx.ChannelRegistry;
 import me.nagasonic.alkatraz.spells.util.SpellGroups;
@@ -103,6 +102,8 @@ import static me.nagasonic.alkatraz.items.magic.listener.CastEventListener.switc
 
 public final class Alkatraz extends JavaPlugin {
 
+    private static final String ACTIVE_BOOSTERS_FILE = "boosters_active.yml";
+
     private static Alkatraz instance;
     private static YamlConfiguration pluginConfig;
     private static YamlConfiguration lootConfig;
@@ -128,7 +129,6 @@ public final class Alkatraz extends JavaPlugin {
     public void onLoad() {
         pluginConfig = saveAndUpdateConfig("config.yml");
         lootConfig = saveAndUpdateConfig("loot.yml");
-        saveConfig("playerdata/playerdata.yml");
         saveConfig("progression.yml");
         saveConfig("research.yml");
         saveConfig("texturepack.yml"); // Save texture pack config
@@ -148,7 +148,6 @@ saveConfig("boosters.yml"); // Save booster definitions
 
     @Override
     public void onEnable() {
-        SustainEffect.install();
         long enableStart = System.nanoTime();
         logVeryHigh("Alkatraz enabling...");
         // Plugin startup logic
@@ -201,6 +200,7 @@ saveConfig("boosters.yml"); // Save booster definitions
         ProfileManager.initialize();
         logVeryHigh("Initializing ProgressionService...");
         ProgressionService.initialize();
+        BoosterManager.loadActive(new File(getDataFolder(), ACTIVE_BOOSTERS_FILE));
         me.nagasonic.alkatraz.progression.BoosterManager.startExpiryTask();
         logVeryHigh("Initializing ResearchService...");
         ResearchService.initialize();
@@ -209,7 +209,9 @@ saveConfig("boosters.yml"); // Save booster definitions
         logVeryHigh("Registering spells...");
         SpellRegistry.registerSpells();
         SpellAPI.setSpellRegistryProvider(new CoreSpellRegistryProvider());
-        SpellAPI.setProfileProvider(new CoreProfileProvider());
+        CoreProfileProvider profileProvider = new CoreProfileProvider();
+        SpellAPI.setProfileProvider(profileProvider);
+        SpellAPI.setStatsProvider(profileProvider);
         logVeryHigh("Registering listeners...");
         registerListener(new SpellbookListener());
         registerListener(new SpellbookVillagerListener());
@@ -260,7 +262,6 @@ registerListener(new ModifierLifecycleListener());
         getCommand("spells").setExecutor(new SpellsCommand());
         getCommand("recipes").setExecutor(new RecipesCommand());
         getCommand("recipes").setTabCompleter(new RecipesCommand());
-        getCommand("cast").setExecutor(new CastCommand());
         getCommand("alkatraz").setExecutor(new AlkatrazCommand());
         getCommand("alkatraz").setTabCompleter(new AlkatrazCommand());
         SpellComponentHandler.tick();
@@ -284,20 +285,36 @@ registerListener(new ModifierLifecycleListener());
         // removal tasks are still alive when cancelled, and so players who quit
         // during this same tick are still cleaned up. ProfileManager.shutdown()
         // saves and clears the cache but does not clear these bars.
-        for (org.bukkit.entity.Player p : Bukkit.getOnlinePlayers()) {
-            me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile mp =
-                    me.nagasonic.alkatraz.playerdata.profiles.ProfileManager.getProfile(p, me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile.class);
-            if (mp == null) continue;
-            for (org.bukkit.boss.BossBar bar : new java.util.ArrayList<>(mp.getMasteryBars().values())) {
-                try { bar.removeAll(); } catch (Exception ignored) { }
+        // Guarded: on an unsupported MC version (or a failed onEnable) the profile
+        // system was never initialized, and getProfile throws - which would skip
+        // every cleanup below.
+        try {
+            for (org.bukkit.entity.Player p : Bukkit.getOnlinePlayers()) {
+                me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile mp =
+                        me.nagasonic.alkatraz.playerdata.profiles.ProfileManager.getProfile(p, me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile.class);
+                if (mp == null) continue;
+                for (org.bukkit.boss.BossBar bar : new java.util.ArrayList<>(mp.getMasteryBars().values())) {
+                    try { bar.removeAll(); } catch (Exception ignored) { }
+                }
+                for (int taskId : mp.getMasteryBarTaskIds().values()) {
+                    try { Bukkit.getScheduler().cancelTask(taskId); } catch (Exception ignored) { }
+                }
+                mp.getMasteryBars().clear();
+                mp.getMasteryBarTaskIds().clear();
             }
-            for (int taskId : mp.getMasteryBarTaskIds().values()) {
-                try { Bukkit.getScheduler().cancelTask(taskId); } catch (Exception ignored) { }
-            }
-            mp.getMasteryBars().clear();
-            mp.getMasteryBarTaskIds().clear();
+        } catch (RuntimeException e) {
+            getLogger().log(java.util.logging.Level.FINE, "Skipped mastery bar cleanup on disable", e);
         }
         DomainManager.getInstance().shutdown();
+        // Let each spell restore the terrain/player state it owns before the scheduler
+        // is torn down. This is the same loop SpellRegistry.reload() runs; without it a
+        // stop mid-cast left temporary blocks and stealth invisibility behind.
+        for (Spell spell : new ArrayList<>(SpellRegistry.getAllSpells().values())) {
+            try { spell.cancelTasks(); } catch (Exception e) {
+                getLogger().log(java.util.logging.Level.WARNING,
+                        "Failed to clean up spell " + spell.getId() + " on disable", e);
+            }
+        }
         try { Bukkit.getScheduler().cancelTasks(this); } catch (Exception ignored) { }
         if (metrics != null) {
             metrics.shutdown();
@@ -306,6 +323,7 @@ registerListener(new ModifierLifecycleListener());
         TaskBrainTicker.shutdown();
         SpellComponentHandler.shutdown();
         me.nagasonic.alkatraz.gui.implementation.editor.EditorChatHandler.shutdown();
+        me.nagasonic.alkatraz.gui.implementation.recipe.RecipeChatHandler.shutdown();
         try { SpellHotbarManager.exitAll(); } catch (Exception ignored) { }
         ProfileManager.shutdown();
         BarrierManager.disposeAll();
@@ -320,12 +338,16 @@ registerListener(new ModifierLifecycleListener());
         SpellGroups.shutdown();
         SpellMarks.shutdown();
 me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
+        me.nagasonic.alkatraz.api.magic.component.ComponentHandlerRegistry.clear();
+        BoosterManager.saveActive(new File(getDataFolder(), ACTIVE_BOOSTERS_FILE));
         BoosterManager.shutdown();
         ModifierManager.clear();
         UnlockSweep.stop();
          UpdateChecker.shutdown();
          LootInjector.resetRegistration();
          MobLootInjector.resetRegistration();
+         // Clear the injector lists too; resetting only the guards doubles every roll on re-enable.
+         me.nagasonic.alkatraz.loot.implementation.SpellbookLoot.unregisterAll();
          me.nagasonic.alkatraz.items.magic.adapter.MagicDamageListener.clearAll();
         me.nagasonic.alkatraz.spells.vfx.FakeWaterVfx.shutdown();
         for (Player p : Bukkit.getOnlinePlayers()){
@@ -378,6 +400,7 @@ me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
         pluginConfig = ConfigManager.reloadConfig("config.yml").get();
         // Derived purely from config.yml, so it went stale the same way pluginConfig did.
         resourcePackForced = pluginConfig.getBoolean("resource_pack_override");
+        verbosity = VerbosityLevel.fromString(pluginConfig.getString("verbose"));
     }
 
     /**
@@ -532,6 +555,14 @@ me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
         return lootConfig;
     }
 
+    /**
+     * Re-reads loot.yml into the static reference. SpellbookConfig reads this
+     * field directly, so without it a reload kept serving the boot-time tree.
+     */
+    public static void reloadLootConfig() {
+        lootConfig = ConfigManager.reloadConfig("loot.yml").get();
+    }
+
     private void saveSpellConfigs(){
         for (String path : spellConfigPaths()) {
             saveConfig(path);
@@ -558,13 +589,13 @@ me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
         return new LinkedHashSet<>(List.of(
                 "spells/air_blades.yml",
                 "spells/air_burst.yml",
-                "spells/atlas_unbound.yml",
+                "spells/primordial_bastion.yml",
                 "spells/barrier.yml",
                 "spells/beacon_of_accord.yml",
                 "spells/blink.yml",
                 "spells/buff.yml",
                 "spells/chronicle_anchor.yml",
-                "spells/covenant_of_the_first_dawn.yml",
+                "spells/empyrean_ascendance.yml",
                 "spells/debuff.yml",
                 "spells/debuff_options.yml",
                 "spells/dark_tendrils.yml",
@@ -577,7 +608,7 @@ me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
                 "spells/earth_spike.yml",
                 "spells/earth_throw.yml",
                 "spells/emberforge.yml",
-                "spells/empyrean_passage.yml",
+                "spells/celestial_expanse.yml",
                 "spells/eye_of_the_firmament.yml",
                 "spells/fireball.yml",
                 "spells/fire_blast.yml",
@@ -586,10 +617,10 @@ me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
                 "spells/foldstep.yml",
                 "spells/geyser.yml",
                 "spells/heal.yml",
-                "spells/hollow_kings_court.yml",
+                "spells/umbral_oblivion.yml",
                 "spells/lesser_heal.yml",
                 "spells/leviathans_passage.yml",
-                "spells/leviathans_testament.yml",
+                "spells/abyssal_dominion.yml",
                 "spells/light_buff.yml",
                 "spells/magic_missile.yml",
                 "spells/phoenix_reprieve.yml",
@@ -601,7 +632,7 @@ me.nagasonic.alkatraz.spells.effect.EffectRegistry.clearAll();
                 "spells/skyhook.yml",
                 "spells/soul_lantern.yml",
                 "spells/soul_reclamation.yml",
-                "spells/starfall_cataclysm.yml",
+                "spells/infernal_sovereignty.yml",
                 "spells/starfall_crucible.yml",
                 "spells/stone_bastion.yml",
                 "spells/stonebridge.yml",

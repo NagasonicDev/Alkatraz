@@ -532,10 +532,10 @@ public class SpellHotbarManager {
         meta.setDisplayName(ColorFormat.format(spell.getDisplayName()));
 
         List<String> lore = new ArrayList<>();
-        lore.add(ColorFormat.format("&7" + spell.getElement().getName()));
-        lore.add(ColorFormat.format("&bMana Cost: &f" + spell.getCost()));
-        lore.add(ColorFormat.format("&bCast Time: &f" + spell.getCastTime() + "s"));
-        lore.add(ColorFormat.format("&bCooldown: &f" + spell.getCooldown() + "s"));
+        lore.add(lang().get("hotbar.item_element", "element", spell.getElement().getName()));
+        lore.add(lang().get("hotbar.item_mana_cost", "cost", String.valueOf(spell.getCost())));
+        lore.add(lang().get("hotbar.item_cast_time", "cast_time", String.valueOf(spell.getCastTime())));
+        lore.add(lang().get("hotbar.item_cooldown", "cooldown", String.valueOf(spell.getCooldown())));
         meta.setLore(lore);
 
         item.setItemMeta(meta);

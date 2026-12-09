@@ -96,14 +96,28 @@ public class ProfileManager implements Listener {
             final java.util.List<UUID> players = new java.util.ArrayList<>(cache.getCachedPlayers());
             if (players.isEmpty()) return;
             final java.util.Map<UUID, java.util.List<Profile>> snapshots = new java.util.HashMap<>();
+            // Witness per UUID + flush generation at snapshot time: the writer must not
+            // overwrite a newer quit/death flush with this older snapshot.
+            final java.util.Map<UUID, Profile> witnesses = new java.util.HashMap<>();
+            final java.util.Map<UUID, Long> generations = new java.util.HashMap<>();
             final int[] cursor = { 0 };
             Runnable[] step = new Runnable[1];
             step[0] = () -> {
-                if (!initialized || shuttingDown || reloading) return;
+                if (!initialized || shuttingDown || reloading) {
+                    clearAutosaveSteps();
+                    return;
+                }
                 int end = Math.min(cursor[0] + AUTOSAVE_CHUNK_SIZE, players.size());
                 for (; cursor[0] < end; cursor[0]++) {
                     UUID uuid = players.get(cursor[0]);
-                    snapshots.put(uuid, snapshotProfiles(uuid, cache.getAllProfiles(uuid)));
+                    java.util.Collection<Profile> live = cache.getAllProfiles(uuid);
+                    snapshots.put(uuid, snapshotProfiles(uuid, live));
+                    if (!live.isEmpty()) witnesses.put(uuid, live.iterator().next());
+                    // Publish a new generation for this snapshot: an older flush still
+                    // queued must not pass the check below and overwrite it.
+                    long generation = flushGenCounter.incrementAndGet();
+                    flushGenerations.put(uuid, generation);
+                    generations.put(uuid, generation);
                 }
                 if (cursor[0] < players.size()) {
                     synchronized (autosaveSteps) {
@@ -112,30 +126,57 @@ public class ProfileManager implements Listener {
                     return;
                 }
                 // All snapshots taken on the main thread; hand them to a writer.
+                // The step chain is done: drop the task handles that pinned this pass.
+                clearAutosaveSteps();
                 Bukkit.getScheduler().runTaskAsynchronously(Alkatraz.getInstance(), () -> {
                     if (!initialized || shuttingDown || reloading) return;
+                    int saved = 0;
                     try {
-                        saveLock.lock();
-                        if (shuttingDown || reloading) return;
-                        int saved = 0;
                         for (java.util.Map.Entry<UUID, java.util.List<Profile>> entry : snapshots.entrySet()) {
+                            UUID uuid = entry.getKey();
+                            // Skip when the player quit/rejoined (different cached instance)
+                            // or a flush saved newer data after this snapshot was taken.
+                            Profile witness = witnesses.get(uuid);
+                            if (witness == null || cache.getProfile(uuid, witness.getClass()) != witness) continue;
+                            Long generation = generations.get(uuid);
+                            if (generation == null
+                                    || flushGenerations.getOrDefault(uuid, 0L) != generation.longValue()) continue;
+                            // One profile at a time: a quit/join on the main thread waits
+                            // for at most one write instead of the whole batch.
+                            saveLock.lock();
                             try {
-                                if (ProfilePersistence.saveAllProfiles(entry.getKey(), entry.getValue())) saved++;
-                            } catch (Exception e) {
-                                Alkatraz.getInstance().getLogger().log(Level.WARNING,
-                                        "Periodic profile save failed for " + entry.getKey(), e);
+                                if (shuttingDown || reloading) return;
+                                // Re-check under the lock: a flush may have run while waiting.
+                                witness = witnesses.get(uuid);
+                                if (witness == null || cache.getProfile(uuid, witness.getClass()) != witness) continue;
+                                Long currentGeneration = flushGenerations.get(uuid);
+                                if (currentGeneration == null
+                                        || currentGeneration.longValue() != generation.longValue()) continue;
+                                try {
+                                    if (ProfilePersistence.saveAllProfiles(uuid, entry.getValue())) saved++;
+                                } catch (Exception e) {
+                                    Alkatraz.getInstance().getLogger().log(Level.WARNING,
+                                            "Periodic profile save failed for " + uuid, e);
+                                }
+                            } finally {
+                                saveLock.unlock();
                             }
                         }
-                        Alkatraz.getInstance().getLogger().info("Saved " + saved + " player profiles");
                     } catch (Exception e) {
                         Alkatraz.getInstance().getLogger().log(Level.SEVERE, "Periodic profile save failed", e);
-                    } finally {
-                        saveLock.unlock();
                     }
+                    Alkatraz.getInstance().getLogger().info("Saved " + saved + " player profiles");
                 });
             };
             step[0].run();
         }, AUTOSAVE_PERIOD_TICKS, AUTOSAVE_PERIOD_TICKS);
+    }
+
+    /** Drops finished step handles so a completed pass is not pinned by its task list. */
+    private static void clearAutosaveSteps() {
+        synchronized (autosaveSteps) {
+            autosaveSteps.clear();
+        }
     }
 
     /**
@@ -293,6 +334,7 @@ public class ProfileManager implements Listener {
             return profile;
         }
 
+        Map<UUID, Collection<Profile>> evicted = new HashMap<>();
         Object lock = loadLocks.computeIfAbsent(uuid, k -> new Object());
         try {
             synchronized (lock) {
@@ -313,19 +355,24 @@ public class ProfileManager implements Listener {
                 if (cache.size() > 512) {
                     for (UUID cached : cache.getCachedPlayers()) {
                         if (!cached.equals(uuid) && Bukkit.getPlayer(cached) == null) {
-                            for (Profile evicted : cache.removePlayer(cached).values()) {
-                                saveProfile(evicted);
-                            }
+                            evicted.put(cached, cache.removePlayer(cached).values());
                         }
                     }
                 }
-                return profile;
             }
         } finally {
             // Evict the per-UUID lock after the load completes so admin inspection
             // of offline players does not leak lock objects for the process lifetime.
             loadLocks.remove(uuid, lock);
         }
+        // Save outside the load lock: waiting for saveLock while holding it can
+        // deadlock against reloadPlayer, which takes the two in the other order.
+        for (Collection<Profile> profiles : evicted.values()) {
+            for (Profile evictedProfile : profiles) {
+                saveProfile(evictedProfile);
+            }
+        }
+        return profile;
     }
 
     /**
@@ -414,10 +461,17 @@ public class ProfileManager implements Listener {
      */
     public static void loadPlayer(UUID uuid) {
         ensureInitialized();
-        
-        for (Class<? extends Profile> profileClass : ProfileRegistry.getRegisteredProfiles()) {
-            Profile profile = ProfilePersistence.loadProfile(uuid, profileClass);
-            cache.cacheProfile(uuid, profile);
+
+        // Join loading and async getProfile() callers must share one lock per UUID,
+        // or both parse an instance and the loser's changes are never saved. The lock
+        // is left in place until quit (getProfile removes it after its own load).
+        Object lock = loadLocks.computeIfAbsent(uuid, k -> new Object());
+        synchronized (lock) {
+            for (Class<? extends Profile> profileClass : ProfileRegistry.getRegisteredProfiles()) {
+                if (cache.getProfile(uuid, profileClass) != null) continue;
+                Profile profile = ProfilePersistence.loadProfile(uuid, profileClass);
+                cache.cacheProfile(uuid, profile);
+            }
         }
     }
 
@@ -584,6 +638,18 @@ public class ProfileManager implements Listener {
 
         // Grant starter spells to new players
         MagicProfile magicProfile = getProfile(player.getUniqueId(), MagicProfile.class);
+        // An interrupted cast (crash, reload, exception) leaves the persisted flag set;
+        // nothing else clears it on join, and a stuck flag blocks every future cast.
+        if (magicProfile != null && magicProfile.isCasting()) {
+            magicProfile.setCasting(false);
+            magicProfile.setCastingSpell(null);
+            magicProfile.setCastingWand(null);
+        }
+        // A crash while the spell hotbar was open leaves canCast persisted as false;
+        // nothing re-enables it on join, so every future cast would be blocked.
+        if (magicProfile != null) {
+            magicProfile.setCanCast(true);
+        }
         if (magicProfile != null && !magicProfile.isStarterSpellGranted()) {
             magicProfile.setStarterSpellGranted(true);
             if (magicProfile.getAllDiscoveredSpellTypes().isEmpty()) {
@@ -648,7 +714,9 @@ if (flushBlocked.contains(uuid)) return;
                 }
             } finally {
                 saveLock.unlock();
-                flushGenerations.remove(uuid, gen);
+                // The generation entry is deliberately kept: the autosave writer compares
+                // against it to detect that a flush happened after its snapshot. Quit
+                // clears it together with the rest of the player's state.
             }
         });
     }

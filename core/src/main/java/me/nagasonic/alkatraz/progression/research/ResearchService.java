@@ -484,7 +484,8 @@ public final class ResearchService {
     private static void replaceVanillaAttribute(Player player, String researchId, String target, double amount) {
         removeVanillaAttribute(player, researchId, target);
         try {
-            Attribute attribute = Attribute.valueOf(target.toUpperCase());
+            Attribute attribute = me.nagasonic.alkatraz.util.AttributeCompat.resolve(target);
+            if (attribute == null) return;
             AttributeInstance instance = player.getAttribute(attribute);
             if (instance == null) return;
             UUID id = researchAttributeId(researchId, target);
@@ -501,7 +502,8 @@ public final class ResearchService {
 
     private static void removeVanillaAttribute(Player player, String researchId, String target) {
         try {
-            Attribute attribute = Attribute.valueOf(target.toUpperCase());
+            Attribute attribute = me.nagasonic.alkatraz.util.AttributeCompat.resolve(target);
+            if (attribute == null) return;
             AttributeInstance instance = player.getAttribute(attribute);
             if (instance == null) return;
             UUID id = researchAttributeId(researchId, target);

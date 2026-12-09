@@ -34,13 +34,13 @@ public class BoosterConfig {
 
     public static void reload() {
         try {
-            if (Alkatraz.getInstance() != null) {
+            if (Alkatraz.getInstance() != null
+                    && new java.io.File(Alkatraz.getInstance().getDataFolder(), "boosters.yml").exists()) {
                 ConfigManager.reloadConfig("boosters.yml");
+                cached.set(ConfigManager.getConfig("boosters.yml").get());
+            } else {
+                cached.set(ConfigManager.getDefault("boosters.yml"));
             }
-        } catch (Exception ignored) {
-        }
-        try {
-            cached.set(ConfigManager.getDefault("boosters.yml"));
         } catch (Exception ignored) {
             cached.set(null);
         }

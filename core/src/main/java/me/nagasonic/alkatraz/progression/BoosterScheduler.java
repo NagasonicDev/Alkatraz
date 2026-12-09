@@ -5,9 +5,13 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import me.nagasonic.alkatraz.Alkatraz;
+import me.nagasonic.alkatraz.boosters.BoosterAnnouncer;
+import me.nagasonic.alkatraz.config.BoosterConfig;
+import org.bukkit.Bukkit;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class BoosterScheduler {
@@ -90,6 +94,7 @@ public class BoosterScheduler {
         private final double multiplier;
         private final long startedAtMillis;
         private final long expiresAtMillis;
+        private long lastCountdownSecond = -1L;
         public ActiveScheduledBoost(String scheduleId, BoosterManager.Scope scope, String scopeKey, String target,
                                     double multiplier, long startedAtMillis, long expiresAtMillis) {
             this.scheduleId = scheduleId;
@@ -108,10 +113,15 @@ public class BoosterScheduler {
         public long startedAtMillis() { return startedAtMillis; }
         public long expiresAtMillis() { return expiresAtMillis; }
         public boolean isExpired(long nowMillis) { return expiresAtMillis <= nowMillis; }
+        public long lastCountdownSecond() { return lastCountdownSecond; }
+        public void setLastCountdownSecond(long second) { this.lastCountdownSecond = second; }
     }
 
     private static final Map<String, Schedule> SCHEDULES = new ConcurrentHashMap<>();
     private static final Map<String, ActiveScheduledBoost> ACTIVE = new ConcurrentHashMap<>();
+
+    /** Announce the remaining seconds once per second during the final 10 seconds. */
+    private static final long COUNTDOWN_WINDOW_SECONDS = 10L;
 
     protected BoosterScheduler() {}
 
@@ -120,40 +130,27 @@ public class BoosterScheduler {
         SCHEDULES.put(schedule.id(), schedule);
         return true;
     }
-    public static boolean schedule(Schedule schedule) { return register(schedule); }
-    public static boolean addSchedule(Schedule schedule) { return register(schedule); }
-    public static boolean add(Schedule schedule) { return register(schedule); }
-    public static boolean put(Schedule schedule) { return register(schedule); }
-
     public static boolean removeSchedule(String id) {
         if (id == null) return false;
         Schedule removed = SCHEDULES.remove(id);
         if (removed != null) ACTIVE.remove(id);
         return removed != null;
     }
-    public static boolean unregister(String id) { return removeSchedule(id); }
-    public static boolean remove(String id) { return removeSchedule(id); }
-    public static boolean delete(String id) { return removeSchedule(id); }
-
     public static Schedule getSchedule(String id) { return (id == null) ? null : SCHEDULES.get(id); }
     public static List<Schedule> getSchedules() { return new ArrayList<>(SCHEDULES.values()); }
-    public static List<Schedule> listSchedules() { return getSchedules(); }
-    public static List<Schedule> list() { return getSchedules(); }
 
     public static List<ActiveScheduledBoost> getActive() { return new ArrayList<>(ACTIVE.values()); }
-    public static List<ActiveScheduledBoost> listActive() { return getActive(); }
-    public static List<ActiveScheduledBoost> activeBoosts() { return getActive(); }
 
     public static void clearSchedules() { SCHEDULES.clear(); }
     public static void clearActive() { ACTIVE.clear(); }
     public static void clear() { SCHEDULES.clear(); ACTIVE.clear(); }
-    public static void reset() { clear(); }
     public static void shutdown() { clear(); }
 
     public static void tick() { tick(System.currentTimeMillis()); }
 
     public static void tick(long nowMillis) {
         expireBoosts(nowMillis);
+        announceCountdowns(nowMillis);
         for (Schedule schedule : new ArrayList<>(SCHEDULES.values())) {
             if (!schedule.enabled()) continue;
             if (schedule.isExpiredSchedule(nowMillis)) continue;
@@ -211,6 +208,11 @@ public class BoosterScheduler {
                     schedule.scopeKey().isBlank() ? schedule.target() : schedule.scopeKey(),
                     schedule.target(), schedule.multiplier(), nowMillis, nowMillis + duration));
             schedule.setLastRunAtMillis(nowMillis);
+            if (announceFlag(schedule.boosterId(), "announce")) {
+                BoosterAnnouncer.announceStart(Bukkit.getOnlinePlayers(), schedule.boosterId(),
+                        boosterName(schedule.boosterId()), schedule.multiplier(), duration / 1000L,
+                        scopeToken(schedule.scope()));
+            }
         }
     }
 
@@ -241,7 +243,46 @@ public class BoosterScheduler {
                             && !x.isExpired(nowMillis));
             if (!others) {
                 BoosterManager.stop(scopeToken(b.scope()), b.scopeKey().isBlank() ? b.target() : b.scopeKey());
+                Schedule schedule = SCHEDULES.get(id);
+                if (schedule != null && announceFlag(schedule.boosterId(), "announce")) {
+                    BoosterAnnouncer.announceStop(Bukkit.getOnlinePlayers(), schedule.boosterId(),
+                            boosterName(schedule.boosterId()), scopeToken(b.scope()));
+                }
             }
+        }
+    }
+
+    private static void announceCountdowns(long nowMillis) {
+        for (ActiveScheduledBoost boost : ACTIVE.values()) {
+            long remaining = (boost.expiresAtMillis() - nowMillis + 999L) / 1000L;
+            if (remaining <= 0 || remaining > COUNTDOWN_WINDOW_SECONDS) continue;
+            if (boost.lastCountdownSecond() == remaining) continue;
+            Schedule schedule = SCHEDULES.get(boost.scheduleId());
+            if (schedule == null || !announceFlag(schedule.boosterId(), "countdown")) continue;
+            boost.setLastCountdownSecond(remaining);
+            BoosterAnnouncer.countdown(Bukkit.getOnlinePlayers(), schedule.boosterId(),
+                    boosterName(schedule.boosterId()), remaining);
+        }
+    }
+
+    private static boolean announceFlag(String boosterId, String key) {
+        try {
+            ConfigurationSection booster = BoosterConfig.getBooster(boosterId);
+            if (booster != null && booster.contains(key)) return booster.getBoolean(key);
+            ConfigurationSection defaults = BoosterConfig.getDefaults();
+            return defaults != null && defaults.getBoolean(key, true);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static String boosterName(String boosterId) {
+        try {
+            ConfigurationSection booster = BoosterConfig.getBooster(boosterId);
+            String name = booster == null ? null : booster.getString("name");
+            return name == null || name.isBlank() ? boosterId : name;
+        } catch (Exception e) {
+            return boosterId;
         }
     }
 
@@ -257,7 +298,13 @@ public class BoosterScheduler {
     }
 
     public static void loadFromConfig(YamlConfiguration config) {
-        clear();
+        // Keep ACTIVE boosts across reloads: their expiry announcements and
+        // BoosterManager slots must survive, and SCHEDULES is rebuilt below.
+        Map<String, Long> previousNextRun = new HashMap<>();
+        for (Schedule schedule : SCHEDULES.values()) {
+            previousNextRun.put(schedule.id(), schedule.nextRunAtMillis());
+        }
+        SCHEDULES.clear();
         if (config == null) return;
         ConfigurationSection root = null;
         try { root = config.getConfigurationSection("schedules"); } catch (Exception e) { Alkatraz.logDebug("Failed to read schedules: " + e.getMessage()); }
@@ -267,7 +314,12 @@ public class BoosterScheduler {
             if (sec == null) continue;
             try {
                 Schedule schedule = parseSchedule(id, sec, System.currentTimeMillis());
-                if (schedule != null) register(schedule);
+                if (schedule != null) {
+                    // Carry the pending run over so a reload does not re-fire it.
+                    Long nextRun = previousNextRun.get(schedule.id());
+                    if (nextRun != null) schedule.setNextRunAtMillis(nextRun);
+                    register(schedule);
+                }
             } catch (Exception e) { Alkatraz.logDebug("Failed to parse booster schedule " + id + ": " + e.getMessage()); }
         }
     }
@@ -304,6 +356,10 @@ public class BoosterScheduler {
         StackPolicy policy;
         try { policy = StackPolicy.valueOf(policyStr.toUpperCase(java.util.Locale.ROOT)); }
         catch (IllegalArgumentException ignored) { policy = StackPolicy.STRONGEST; }
+        if (policy == StackPolicy.STACK) {
+            Alkatraz.logWarning("Booster schedule '" + id + "' uses stack_policy STACK, which is not supported; "
+                    + "a second boost on the same scope/target is refused. Use IGNORE or STRONGEST.");
+        }
         boolean enabled = sec.getBoolean("enabled", true);
         long endAt = sec.getLong("end_at", sec.getLong("until", 0L));
         long firstRun = sec.getLong("first_run_at", sec.getLong("start_at", 0L));

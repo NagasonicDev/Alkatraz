@@ -126,17 +126,6 @@ public class Utils {
         return vec.multiply(1.0 / length);
     }
 
-    public static void safeNormalizeInPlace(Vector vec) {
-        double length = vec.length();
-        if (length < 1e-10) {
-            vec.setX(0);
-            vec.setY(0);
-            vec.setZ(0);
-            return;
-        }
-        vec.multiply(1.0 / length);
-    }
-
     public static ItemStack getBlank(){
         // Use the GUI item registry if available
         try {

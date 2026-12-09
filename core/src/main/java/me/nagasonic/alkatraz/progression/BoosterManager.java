@@ -119,8 +119,10 @@ public class BoosterManager {
         String k = key(sc, tgt);
         Booster b = ACTIVE.remove(k);
         Double prev = PREVIOUS.remove(k);
-        double restore = prev == null ? 1.0 : prev;
-        applyMultiplier(sc, tgt, restore);
+        // Nothing to restore: an expiry already put the configured value back.
+        // Writing 1.0 here would clobber that configured multiplier.
+        if (b == null && prev == null) return false;
+        applyMultiplier(sc, tgt, prev == null ? 1.0 : prev);
         return b != null;
     }
 
@@ -200,16 +202,6 @@ public class BoosterManager {
             applyMultiplier(b.scope(), b.target(), restore);
         }
     }
-
-    public static void processExpiredBoosters() { processExpired(); }
-    public static void processExpiries() { processExpired(); }
-    public static void pruneExpired() { processExpired(); }
-    public static void pruneExpired(long nowMillis) { processExpired(nowMillis); }
-    public static void pruneAll() { processExpired(); }
-    public static Runnable expiryProcessor() { return BoosterManager::processExpired; }
-    public static Runnable getExpiryProcessor() { return BoosterManager::processExpired; }
-    public static Runnable expiryTask() { return BoosterManager::processExpired; }
-    public static void runExpiryProcessor() { processExpired(); }
 
     // Lifecycle hooks
     public static void onReload() {

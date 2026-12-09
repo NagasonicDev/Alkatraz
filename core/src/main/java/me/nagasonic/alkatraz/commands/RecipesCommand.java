@@ -44,7 +44,7 @@ public class RecipesCommand implements CommandExecutor, TabCompleter {
             case "give" -> handleSetUnlocked(sender, args, true, Permission.COMMAND_RECIPE_GIVE, "recipes.commands.give");
             case "check" -> handleCheck(sender, args);
             case "reload" -> handleReload(sender, args);
-            default -> openBook(sender);
+            default -> sender.sendMessage(lang().get("recipes.commands.usage"));
         }
         return true;
     }

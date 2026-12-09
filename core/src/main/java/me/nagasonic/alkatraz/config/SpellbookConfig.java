@@ -366,7 +366,7 @@ public class SpellbookConfig {
 
     public static int getChestInt(String category, String key, int def) {
         refreshIfStale();
-        String memoKey = "chest:" + category + ' ' + key + ' ' + def;
+        String memoKey = "chest:" + category + '\u0000' + key + '\u0000' + def;
         return memoInt(memoKey, () -> lootInt("loot.chest_loot." + category + "." + key, def));
     }
 
@@ -386,7 +386,7 @@ public class SpellbookConfig {
 
     public static int getStructureInt(String category, String key, int def) {
         refreshIfStale();
-        String memoKey = "struct:" + category + ' ' + key + ' ' + def;
+        String memoKey = "struct:" + category + '\u0000' + key + '\u0000' + def;
         return memoInt(memoKey, () -> lootInt("loot.structure_loot." + category + "." + key, def));
     }
 
@@ -406,7 +406,7 @@ public class SpellbookConfig {
 
     public static int getMobInt(String mob, String key, int def) {
         refreshIfStale();
-        String memoKey = "mob:" + mob + ' ' + key + ' ' + def;
+        String memoKey = "mob:" + mob + '\u0000' + key + '\u0000' + def;
         return memoInt(memoKey, () -> lootInt("loot.mob_drops." + mob + "." + key, def));
     }
 
@@ -421,7 +421,7 @@ public class SpellbookConfig {
      */
     public static String getMobString(String mob, String key, String def) {
         refreshIfStale();
-        String memoKey = "mobstr:" + mob + ' ' + key + ' ' + def;
+        String memoKey = "mobstr:" + mob + '\u0000' + key + '\u0000' + def;
         return memoString(memoKey, () -> lootCfg().getString("loot.mob_drops." + mob + "." + key, def));
     }
 
@@ -436,7 +436,7 @@ public class SpellbookConfig {
 
     public static int getFishingInt(String key, int def) {
         refreshIfStale();
-        String memoKey = "fish:" + key + ' ' + def;
+        String memoKey = "fish:" + key + '\u0000' + def;
         return memoInt(memoKey, () -> lootInt("loot.fishing." + key, def));
     }
 
@@ -451,7 +451,7 @@ public class SpellbookConfig {
 
     public static int getPiglinInt(String key, int def) {
         refreshIfStale();
-        String memoKey = "piglin:" + key + ' ' + def;
+        String memoKey = "piglin:" + key + '\u0000' + def;
         return memoInt(memoKey, () -> lootInt("loot.piglin_bartering." + key, def));
     }
 }

@@ -95,6 +95,11 @@ public class MagicProfile extends Profile {
         doubleStat("equipSyncAirResistance", 0);
         doubleStat("equipSyncLightResistance", 0);
         doubleStat("equipSyncDarkResistance", 0);
+        // Same reconciliation for the circle-derived max mana / regen. -1 means
+        // "not recorded yet": the first sync records the total without touching it,
+        // so research already written onto these stats is not wiped.
+        doubleStat("equipSyncMaxMana", -1);
+        doubleStat("equipSyncManaRegeneration", -1);
 
         // Cast time multiplier (default 1.0 = no change)
         doubleStat("castTimeMultiplier", 1.0);
@@ -455,6 +460,10 @@ public class MagicProfile extends Profile {
     public void setEquipSyncLightResistance(double v) { setDouble("equipSyncLightResistance", v); }
     public double getEquipSyncDarkResistance() { return getDouble("equipSyncDarkResistance"); }
     public void setEquipSyncDarkResistance(double v) { setDouble("equipSyncDarkResistance", v); }
+    public double getEquipSyncMaxMana() { return getDouble("equipSyncMaxMana"); }
+    public void setEquipSyncMaxMana(double v) { setDouble("equipSyncMaxMana", v); }
+    public double getEquipSyncManaRegeneration() { return getDouble("equipSyncManaRegeneration"); }
+    public void setEquipSyncManaRegeneration(double v) { setDouble("equipSyncManaRegeneration", v); }
 
     public double getCastTimeMultiplier() { return getDouble("castTimeMultiplier"); }
     public void setCastTimeMultiplier(double value) { setDouble("castTimeMultiplier", value); }
@@ -908,7 +917,8 @@ public class MagicProfile extends Profile {
     // ============================================
 
     private String spellTagsKey(Spell spell) {
-        return spell.getId() + ".tags";
+        // No dot: a dotted key is written as a nested YAML section and loads back empty.
+        return "spellTags_" + spell.getId();
     }
 
     private void ensureSpellTagsSet(Spell spell) {

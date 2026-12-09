@@ -215,7 +215,9 @@ public class LootInjector implements Listener {
          */
         public LootInjector register() {
             if (items.isEmpty()) {
-                throw new IllegalStateException("Must add at least one item!");
+                // Every entry was skipped (e.g. no matching spells); an empty
+                // injector has nothing to give and must not fail plugin enable.
+                return null;
             }
             
             LootInjector injector = new LootInjector(filter, items, maxItems, replace);
@@ -238,6 +240,9 @@ public class LootInjector implements Listener {
         List<ItemStack> selected = new ArrayList<>();
         ThreadLocalRandom random = ThreadLocalRandom.current();
         double totalWeight = this.totalWeight;
+        // A zero total (e.g. loot_multiplier: 0) would otherwise always pick the
+        // first entry, because randomValue stays 0.
+        if (totalWeight <= 0) return selected;
 
         for (int i = 0; i < maxItems; i++) {
             // Select random item based on weight

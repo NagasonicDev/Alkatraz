@@ -62,6 +62,17 @@ public class ConfigManager {
         return getConfig(name).reload();
     }
 
+    /**
+     * Re-reads every config that has already been loaded from disk. Spell, mob,
+     * booster and loot files live in the same map as config.yml, so reloading only
+     * a hand-picked subset left edited files stale until a restart.
+     */
+    public static void reloadAll() {
+        for (String name : configs.keySet()) {
+            reloadConfig(name);
+        }
+    }
+
     public static boolean doesPathExist(YamlConfiguration config, String root, String key){
         ConfigurationSection section = config.getConfigurationSection(root);
         return section != null && section.getKeys(false).contains(key);

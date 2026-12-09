@@ -59,7 +59,8 @@ public class LeaderboardPlaceholder implements Placeholder {
     private volatile BukkitTask refreshTask = null;
 
     public LeaderboardPlaceholder(long refreshIntervalMinutes, int maxEntries) {
-        this.refreshIntervalMs = refreshIntervalMinutes * 60 * 1000;
+        // 0 would otherwise become a 1-tick async rescan of every profile file.
+        this.refreshIntervalMs = Math.max(1L, refreshIntervalMinutes) * 60 * 1000;
         this.maxEntries = maxEntries;
         this.nameCache = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
             @Override

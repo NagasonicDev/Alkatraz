@@ -179,6 +179,10 @@ public final class FocusManager implements Listener {
      * any in-progress cast whose required focus is no longer met.
      */
     public void setFocus(Player player, MagicProfile profile, double newValue) {
+        setFocus(player, profile, newValue, true);
+    }
+
+    private void setFocus(Player player, MagicProfile profile, double newValue, boolean refreshBar) {
         double oldFocus = profile.getFocus();
         profile.setFocus(newValue);
         double newFocus = profile.getFocus();
@@ -192,7 +196,7 @@ public final class FocusManager implements Listener {
                 Bukkit.getPluginManager().callEvent(new PlayerFocusChangeEvent(player, oldFocus, newFocus));
             }
         }
-        refreshBar(player, profile);
+        if (refreshBar) refreshBar(player, profile);
     }
 
     private void refreshBar(Player player, MagicProfile profile) {
@@ -241,7 +245,9 @@ public final class FocusManager implements Listener {
 
         double effectiveMax = effectiveMax(profile, uuid);
         if (profile.getFocus() > effectiveMax) {
-            setFocus(player, profile, effectiveMax);
+            // The once-per-second tick refreshes the boss bar; a per-move update
+            // would send a packet up to 20x/sec while the player is moving.
+            setFocus(player, profile, effectiveMax, false);
         }
     }
 
