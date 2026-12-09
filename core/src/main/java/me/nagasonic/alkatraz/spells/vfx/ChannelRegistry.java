@@ -173,8 +173,9 @@ public final class ChannelRegistry implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onDamage(EntityDamageEvent e) {
+        if (e.getFinalDamage() <= 0) return;
         if (!(e.getEntity() instanceof Player victim)) return;
         WindUp windUp = CHANNELS.get(victim.getUniqueId());
         if (windUp == null) return;

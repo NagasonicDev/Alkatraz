@@ -15,7 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Channeled group movement (foldstep, wayfarers_call, empyrean_passage). Tracks
+ * Channeled group movement (foldstep, wayfarers_call, celestial_expanse). Tracks
  * which members a leader is currently carrying so the spells can gate movement,
  * interrupt the ride when a member takes damage, and release everyone on quit,
  * death, world change or plugin disable.

@@ -14,13 +14,13 @@ import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.hooks.Protection;
+import me.nagasonic.alkatraz.util.AttributeCompat;
 import me.nagasonic.alkatraz.util.ParticleCaster;
 import me.nagasonic.alkatraz.util.SummonSpawnLocation;
 import me.nagasonic.alkatraz.util.Utils;
 import me.nagasonic.alkatraz.api.mobs.MagicAiService;
 import org.bukkit.Color;
 import org.bukkit.*;
-import org.bukkit.attribute.Attribute;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
@@ -106,9 +106,9 @@ public class SummonZombies extends AttackSpell implements Listener {
             zombie.setCustomName(ChatColor.DARK_RED + caster.getName() + "'s Zombie");
             zombie.setCustomNameVisible(false);
             zombie.setRemoveWhenFarAway(false);
-            Objects.requireNonNull(zombie.getAttribute(Attribute.GENERIC_MAX_HEALTH)).setBaseValue(20.0);
+            AttributeCompat.setBase(zombie, "max_health", 20.0);
             zombie.setHealth(20.0);
-            zombie.getAttribute(Attribute.GENERIC_ATTACK_DAMAGE).setBaseValue(power);
+            AttributeCompat.setBase(zombie, "attack_damage", power);
 
             NBT.modifyPersistentData(zombie, nbt -> {
                 nbt.setString("summoner_uuid", caster.getUniqueId().toString());
@@ -160,9 +160,9 @@ public class SummonZombies extends AttackSpell implements Listener {
             zombie.setAdult();
             zombie.setCustomNameVisible(false);
             zombie.setRemoveWhenFarAway(false);
-            Objects.requireNonNull(zombie.getAttribute(Attribute.GENERIC_MAX_HEALTH)).setBaseValue(20.0);
+            AttributeCompat.setBase(zombie, "max_health", 20.0);
             zombie.setHealth(20.0);
-            zombie.getAttribute(Attribute.GENERIC_ATTACK_DAMAGE).setBaseValue(zombiePower);
+            AttributeCompat.setBase(zombie, "attack_damage", zombiePower);
 
             NBT.modifyPersistentData(zombie, nbt -> {
                 nbt.setString("summoner_uuid", caster.getUniqueId().toString());

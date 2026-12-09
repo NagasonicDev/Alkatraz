@@ -57,9 +57,12 @@ public final class SpellTargeting {
 
     /** Team members who also opted in to being teleported by other players. */
     public static List<Player> consenting(LivingEntity caster, Location origin, double radius, int max) {
-        List<Player> found = new ArrayList<>(allies(caster, origin, radius, max));
-        found.removeIf(player -> !TeleportSafety.hasTeleportConsent(player));
-        return found;
+        if (max <= 0) return List.of();
+        // Filter consent before capping: non-consenting allies must not take slots.
+        return allies(caster, origin, radius, Integer.MAX_VALUE).stream()
+                .filter(TeleportSafety::hasTeleportConsent)
+                .limit(max)
+                .toList();
     }
 
     /** Convenience filter for callers that need to prioritise consenting allies. */

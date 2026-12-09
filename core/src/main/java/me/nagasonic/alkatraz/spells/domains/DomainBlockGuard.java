@@ -40,19 +40,21 @@ public final class DomainBlockGuard implements Listener {
 
     @EventHandler
     public void onBurn(BlockBurnEvent event) {
-        if (isOwned(event.getBlock())) return;
-        if (hasActiveFireDomain(event.getBlock())) event.setCancelled(true);
+        if (insideFireDomain(event.getBlock())) event.setCancelled(true);
     }
 
     private boolean isOwned(Block block) {
         return manager.ownerOf(block) != null;
     }
 
-    private boolean hasActiveFireDomain(Block block) {
+    /** True only for blocks inside an active fire domain, not every burn in the world. */
+    private boolean insideFireDomain(Block block) {
+        DomainGeometry.Tile tile = new DomainGeometry.Tile(block.getX(), block.getY(), block.getZ());
         for (Domain domain : manager.domainsView()) {
-            if (domain.worldName().equals(block.getWorld().getName())
-                    && domain.element() == me.nagasonic.alkatraz.api.Element.FIRE
-                    && domain.phase() != DomainPhase.END) return true;
+            if (!domain.worldName().equals(block.getWorld().getName())) continue;
+            if (domain.element() != me.nagasonic.alkatraz.api.Element.FIRE) continue;
+            if (domain.phase() == DomainPhase.END) continue;
+            if (domain.distanceTo(tile) <= domain.radius()) return true;
         }
         return false;
     }

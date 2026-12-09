@@ -12,6 +12,7 @@ import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
+import me.nagasonic.alkatraz.util.PotionEffectCompat;
 import me.nagasonic.alkatraz.util.Utils;
 import org.bukkit.Color;
 import org.bukkit.Sound;
@@ -135,7 +136,7 @@ public class Buff extends Spell {
         LivingEntity target = findBuffTarget(caster);
         if (target == null) target = caster;
         target.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, durationTicks, 1, false, false));
-        target.addPotionEffect(new PotionEffect(PotionEffectType.INCREASE_DAMAGE, durationTicks, 0, false, false));
+        target.addPotionEffect(new PotionEffect(PotionEffectCompat.strength(), durationTicks, 0, false, false));
         caster.getWorld().playSound(caster.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.2f);
         spawnBuffAura(caster, target);
     }

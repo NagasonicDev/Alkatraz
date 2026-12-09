@@ -8,6 +8,7 @@ import me.nagasonic.alkatraz.playerdata.profiles.implementation.MagicProfile;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.util.SpellDamageUtil;
 import me.nagasonic.alkatraz.spells.util.SpellTargeting;
+import me.nagasonic.alkatraz.spells.util.TerrainEditor;
 import me.nagasonic.alkatraz.util.MaterialCompat;
 import me.nagasonic.alkatraz.util.StatUtils;
 import org.bukkit.Bukkit;
@@ -38,10 +39,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 /** Single main-thread owner of all active domains. */
@@ -53,11 +56,15 @@ public final class DomainManager implements Listener {
 
     private final List<Domain> domains = new ArrayList<>();
     private final Map<UUID, Domain> byCaster = new HashMap<>();
+    /** Domains whose blocks are being put back a slice per tick. */
+    private final Map<UUID, Domain> restoring = new HashMap<>();
     private final Map<UUID, List<Fireball>> fireballs = new HashMap<>();
     private final Map<Element, DomainStyle> styles = new EnumMap<>(Element.class);
     private final Map<Element, List<Material>> palettes = new EnumMap<>(Element.class);
     private final Map<Element, Double> damage = new EnumMap<>(Element.class);
     private final Map<Element, Double> playerCap = new EnumMap<>(Element.class);
+    /** Radii already reported as clamped, so one oversized option does not spam the console. */
+    private final Set<Integer> warnedRadii = new HashSet<>();
 
     private JavaPlugin plugin;
     private BukkitTask task;
@@ -71,6 +78,10 @@ public final class DomainManager implements Listener {
     private int maxTiles = 150000;
     private int fireBudget = 512;
     private double borderFactor = 0.4;
+    /** Block updates a finishing domain may do per tick; keeps teardown off the watchdog. */
+    private static final int RESTORE_TILES_PER_TICK = 4000;
+    /** Ring tiles a growing domain may transform per tick; each one costs a protection check. */
+    private static final int EXPAND_TILES_PER_TICK = 512;
     private double tieEpsilon = 0.35;
     private double fireSpreadChance = 0.04;
 
@@ -103,7 +114,7 @@ public final class DomainManager implements Listener {
     }
 
     public void shutdown() {
-        forceEndAll();
+        forceEndAllNow();
         if (task != null) {
             task.cancel();
             task = null;
@@ -124,12 +135,14 @@ public final class DomainManager implements Listener {
 
     public void reloadConfig() {
         YamlConfiguration config = ConfigManager.getConfig(CONFIG).get();
+        warnedRadii.clear();
         expandTicksPerRing = config.getInt("global.expand_ticks_per_ring", expandTicksPerRing);
         manaPerSecond = config.getDouble("global.mana_per_second", manaPerSecond);
         damageInterval = config.getInt("global.damage_interval", damageInterval);
         borderBand = config.getInt("global.border_band", borderBand);
-        // shortcut: older configs cap at 6400; a full 3D sphere needs the larger floor.
-        maxTiles = Math.max(config.getInt("global.max_tiles", maxTiles), 150000);
+        // Older configs capped at 6400; the shipped default is 150000. Honour whatever
+        // the admin configured instead of silently raising it.
+        maxTiles = Math.max(1, config.getInt("global.max_tiles", maxTiles));
         fireBudget = config.getInt("global.fire_budget", fireBudget);
         borderFactor = config.getDouble("global.border_factor", borderFactor);
         tieEpsilon = config.getDouble("global.tie_epsilon", tieEpsilon);
@@ -173,8 +186,13 @@ public final class DomainManager implements Listener {
     /** Starts (or replaces) the caster's domain. Must be called on the main thread. */
     public Domain begin(Spell spell, ItemStack wand, LivingEntity caster, int radius) {
         if (spell == null || caster == null) return null;
-        forceEnd(caster.getUniqueId());
-        int actualRadius = Math.max(1, Math.min(radius, configRadius()));
+        forceEndNow(caster.getUniqueId());
+        int cap = configRadius();
+        int actualRadius = Math.max(1, Math.min(radius, cap));
+        if (radius > cap && warnedRadii.add(radius)) {
+            me.nagasonic.alkatraz.Alkatraz.logWarning("Domain radius " + radius + " for " + spell.getId()
+                    + " exceeds global.max_radius " + cap + "; using " + cap + ".");
+        }
         DomainStyle style = styles.get(spell.getElement());
         List<Material> palette = palettes.get(spell.getElement());
         if (style == null || palette == null || palette.isEmpty()) return null;
@@ -191,17 +209,45 @@ public final class DomainManager implements Listener {
         return ConfigManager.getConfig(CONFIG).get().getInt("global.max_radius", 32);
     }
 
-    /** Forces any domain owned by this entity to end immediately. */
+    /** Ends a domain, restoring its blocks over the next few ticks. */
     public void forceEnd(UUID casterId) {
-        Domain domain = byCaster.remove(casterId);
+        finishRestoring(casterId);
+        Domain domain = detach(casterId);
         if (domain == null) return;
+        if (domain.restoreStep(RESTORE_TILES_PER_TICK) > 0) restoring.put(casterId, domain);
+    }
+
+    /** Ends a domain right now, restoring every tile (shutdown, recast). */
+    public void forceEndNow(UUID casterId) {
+        finishRestoring(casterId);
+        Domain domain = detach(casterId);
+        if (domain != null) domain.forceEnd();
+    }
+
+    private Domain detach(UUID casterId) {
+        Domain domain = byCaster.remove(casterId);
+        if (domain == null) return null;
         removeFireballs(casterId);
         domains.remove(domain);
-        domain.forceEnd();
+        return domain;
+    }
+
+    private void finishRestoring(UUID casterId) {
+        Domain pending = restoring.remove(casterId);
+        if (pending != null) pending.forceEnd();
     }
 
     public void forceEndAll() {
+        // Sliced restore: the caller (reload) keeps the task running, so a huge
+        // domain does not write every block on one tick.
         for (UUID id : new ArrayList<>(byCaster.keySet())) forceEnd(id);
+    }
+
+    /** Ends every domain and restores every block immediately (shutdown only). */
+    public void forceEndAllNow() {
+        for (Domain pending : new ArrayList<>(restoring.values())) pending.forceEnd();
+        restoring.clear();
+        for (UUID id : new ArrayList<>(byCaster.keySet())) forceEndNow(id);
         domains.clear();
         byCaster.clear();
     }
@@ -221,6 +267,9 @@ public final class DomainManager implements Listener {
     }
 
     private void tick() {
+        for (Iterator<Map.Entry<UUID, Domain>> it = restoring.entrySet().iterator(); it.hasNext();) {
+            if (it.next().getValue().restoreStep(RESTORE_TILES_PER_TICK) <= 0) it.remove();
+        }
         for (Domain domain : new ArrayList<>(domains)) {
             if (domain.phase() == DomainPhase.END || domain.world() == null) {
                 forceEnd(domain.casterId());
@@ -306,6 +355,10 @@ public final class DomainManager implements Listener {
             }
             if (claim == DomainGeometry.Claim.OTHER) return false;
         }
+        // Tiles still waiting to be restored must not be re-claimed and rewritten.
+        for (Domain other : restoring.values()) {
+            if (other.worldName().equals(domain.worldName()) && other.claimed().contains(tile)) return false;
+        }
         return true;
     }
 
@@ -314,6 +367,9 @@ public final class DomainManager implements Listener {
         World world = domain.world();
         if (world == null || material == null) return null;
         Block block = world.getBlockAt(coord.x(), coord.y(), coord.z());
+        // Containers and unbreakable blocks are never claimed: a snapshot only
+        // restores the block state, not a chest's contents.
+        if (TerrainEditor.isProtected(block.getType())) return null;
         LivingEntity caster = domain.caster();
         if (caster != null && !Protection.blockEdit(caster, block.getLocation())) return null;
         BlockState original = block.getState();
@@ -323,11 +379,16 @@ public final class DomainManager implements Listener {
         return tile;
     }
 
-    public void expand(Domain domain, int ring) {
+    /**
+     * Transforms up to {@link #EXPAND_TILES_PER_TICK} tiles of one ring and returns
+     * true once the whole ring has been walked.
+     */
+    public boolean expand(Domain domain, int ring) {
         World world = domain.world();
-        if (world == null || ring > domain.radius()) return;
-        for (DomainGeometry.Tile coord : DomainGeometry.ring(
-                domain.originTile().x(), domain.originTile().y(), domain.originTile().z(), ring)) {
+        if (world == null || ring > domain.radius()) return true;
+        Iterator<DomainGeometry.Tile> cursor = domain.expandCursor(ring);
+        for (int processed = 0; processed < EXPAND_TILES_PER_TICK && cursor.hasNext(); processed++) {
+            DomainGeometry.Tile coord = cursor.next();
             if (!DomainGeometry.isLoaded(world, coord)) continue;
             if (!canClaim(domain, coord)) continue;
             if (!DomainGeometry.exposed(world.getBlockAt(coord.x(), coord.y(), coord.z()))) continue;
@@ -335,6 +396,7 @@ public final class DomainManager implements Listener {
             DomainTile tile = snapshot(domain, coord, material);
             if (tile != null) domain.style().onClaim(domain, tile, this);
         }
+        return !cursor.hasNext();
     }
 
     /** Rain fireballs across the whole domain; damage is also applied with no mobs present. */
@@ -439,14 +501,41 @@ public final class DomainManager implements Listener {
         int chunkX = event.getChunk().getX();
         int chunkZ = event.getChunk().getZ();
         String worldName = event.getWorld().getName();
+        int minX = chunkX << 4;
+        int maxX = minX + 15;
+        int minZ = chunkZ << 4;
+        int maxZ = minZ + 15;
         for (Domain domain : new ArrayList<>(domains)) {
             if (!domain.worldName().equals(worldName)) continue;
+            // Cheap bounding-box reject first: scanning every tile of every domain
+            // on each unload is O(tiles) on the main thread.
+            DomainGeometry.Tile origin = domain.originTile();
+            int radius = domain.radius();
+            if (origin.x() + radius < minX || origin.x() - radius > maxX
+                    || origin.z() + radius < minZ || origin.z() - radius > maxZ) continue;
+            boolean inChunk = false;
             for (DomainGeometry.Tile tile : domain.claimed()) {
                 if (domain.owns(tile) && (tile.x() >> 4) == chunkX && (tile.z() >> 4) == chunkZ) {
-                    forceEnd(domain.casterId());
+                    inChunk = true;
                     break;
                 }
             }
+            if (!inChunk) continue;
+            // Restore this chunk immediately (it is still loaded) and let the rest
+            // of the domain go back a slice per tick.
+            forceEnd(domain.casterId());
+            Domain pending = restoring.get(domain.casterId());
+            if (pending != null) pending.restoreChunk(chunkX, chunkZ);
+        }
+        // A half-restored domain must not write into an unloading chunk later.
+        for (Domain pending : new ArrayList<>(restoring.values())) {
+            if (!pending.worldName().equals(worldName)) continue;
+            DomainGeometry.Tile origin = pending.originTile();
+            int radius = pending.radius();
+            if (origin.x() + radius < minX || origin.x() - radius > maxX
+                    || origin.z() + radius < minZ || origin.z() - radius > maxZ) continue;
+            pending.restoreChunk(chunkX, chunkZ);
+            if (pending.phase() == DomainPhase.END) restoring.remove(pending.casterId());
         }
     }
 

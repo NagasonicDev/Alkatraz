@@ -8,7 +8,6 @@ import me.nagasonic.alkatraz.lang.LangManager;
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
 import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
-import me.nagasonic.alkatraz.spells.util.SpellMarks;
 import me.nagasonic.alkatraz.spells.util.SpellTargeting;
 import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
@@ -16,6 +15,7 @@ import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
 import me.nagasonic.alkatraz.util.ParticleCaster;
 import me.nagasonic.alkatraz.util.Utils;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -43,12 +43,27 @@ import java.util.UUID;
  * Circle 8 LIGHT SUSTAIN: plants a luminous worldtree that heals up to eight allies inside
  * its radius and holds four absorption on each of them. It never damages anything, and every
  * participant's prior absorption is restored when the aura ends or they leave it.
+ *
+ * <p>The tree is built from the shared {@link SpellVfx} shapes and grows over the aura's
+ * lifetime: a sapling takes root, branches radiate outward and upward into a canopy, the
+ * canopy rains green healing motes that are deliberately a different particle from the
+ * LIGHT dust forming the tree itself, and every player actually mended gets a green aura,
+ * a heart and a beam from the canopy.
  */
 public class WorldtreeBeacon extends Spell implements Listener {
 
     private static final ElementPalette.Palette PALETTE = ElementPalette.of(Element.LIGHT);
+
+    /** Healing-rain and per-player aura colour; deliberately not the tree's LIGHT yellow. */
+    private static final Color HEAL_COLOR = Color.fromRGB(126, 255, 158);
+    private static final ElementPalette.Palette HEAL_PALETTE = ElementPalette.of(HEAL_COLOR);
+
     private static final int MAX_ALLIES = 8;
-    private static final long MARK_REFRESH_TICKS = 60L;
+    private static final double TRUNK_HEIGHT = 9.0;
+    private static final int BRANCHES = 8;
+    private static final int BRANCH_STEPS = 5;
+    private static final int RAIN_DROPS = 18;
+    private static final double TAU = Math.PI * 2.0;
 
     private static final Map<UUID, Beacon> LIVE = new HashMap<>();
     private volatile boolean listenerRegistered;
@@ -63,8 +78,10 @@ public class WorldtreeBeacon extends Spell implements Listener {
         final double absorption;
         final Set<UUID> inside = new HashSet<>();
         final Map<UUID, Double> priorAbsorption = new HashMap<>();
+        /** Current height of each healing-rain drop; they fall one pulse at a time. */
+        final double[] rainHeight = new double[RAIN_DROPS];
         BukkitTask task;
-        BukkitTask markTask;
+        int elapsedTicks;
 
         Beacon(UUID owner, World world, Location center, double radius, int durationTicks,
                double healPerSecond, double absorption) {
@@ -127,53 +144,146 @@ public class WorldtreeBeacon extends Spell implements Listener {
                 Math.max(20, durationSeconds * 20), Math.max(0.0, heal), Math.max(0.0, absorption));
         LIVE.put(id, beacon);
         startTicker(beacon);
-        startMark(beacon, p);
 
-        // Multi-stage VFX. Stage 1: a sapling takes root at the center.
+        // Stage 1: a sapling takes root at the centre.
         sapling(p, beacon.center);
-        // Stage 2: the orbit canopy rises above the worldtree.
+        // Stage 2: the trunk rises and the first branches open into a canopy.
         orbitCanopy(p, beacon.center, beacon.radius);
-        // Stage 4 (settle) runs from settle() when the aura ends; the per-second
-        // heart (stage 3) runs every tick from the ticker.
+        // Stage 3 (the grown canopy, healing rain and per-player auras) runs every second
+        // from the ticker; stage 4 (settle) runs from settle() when the aura ends.
         Utils.sendActionBar(p, lang().get("spells.worldtreebeacon.planted")
                 .replace("{seconds}", String.valueOf(beacon.durationTicks / 20))
                 .replace("{radius}", String.valueOf((int) Math.round(beacon.radius))));
     }
 
-    /** Stage 1 sapling: trunk + canopy buds + ground ring + planting pulse + END_ROD. */
+    // ================================================================
+    // Stage 1: sapling
+    // ================================================================
+
+    /** Stage 1 sapling: ground ring + short trunk + buds + planting pulse + END_ROD. */
     private void sapling(Player caster, Location center) {
-        SpellVfx.column(PALETTE.core(), caster, center, 1.2, 0.2, 3, 6, 0.0);
-        SpellVfx.orbit(PALETTE.accent(), caster, center.clone().add(0, 1.1, 0), 0.5, 0.9, 4, 0.0);
-        SpellVfx.ring(PALETTE.core(), caster, center, 1.6, 24, 0, 0.2);
-        SpellVfx.nova(PALETTE.accent(), caster, center.clone().add(0, 1.0, 0), 1.2, 16);
+        SpellVfx.ring(PALETTE.core(), caster, center, 1.8, 28, 0, 0.2);
+        SpellVfx.column(PALETTE.core(), caster, center, 2.6, 0.35, 7, 6, 0.5);
+        SpellVfx.orbit(PALETTE.accent(), caster, center.clone().add(0, 2.4, 0), 0.4, 0.9, 4, 0.0);
+        SpellVfx.nova(PALETTE.accent(), caster, center.clone().add(0, 1.0, 0), 1.4, 18);
         World world = center.getWorld();
         if (world != null) {
             ParticleCaster.spawn(caster, world, Utils.END_ROD, center.clone().add(0, 1.0, 0), 8, 0.25, 0.25, 0.25);
         }
     }
 
-    /** Stage 2 orbit canopy: orbiting leaves + trunk column + ground field over the whole radius. */
+    // ================================================================
+    // Stage 2: trunk + radiating branches + canopy
+    // ================================================================
+
+    /** Stage 2 canopy: a half-grown trunk, the first branches and a young canopy dome. */
     private void orbitCanopy(Player caster, Location center, double radius) {
-        Location canopy = center.clone().add(0, 4.0, 0);
-        SpellVfx.orbit(PALETTE.accent(), caster, canopy, radius * 0.5, radius * 0.5 + 0.4, 6, 0.0);
-        SpellVfx.column(PALETTE.core(), caster, center, 4.0, 0.5, 3, 8, 0.6);
-        SpellVfx.field(PALETTE.accent(), caster, center, Math.max(1.0, radius), 4.0, 24, 8, 0.0);
+        double canopy = canopyRadius(radius);
+        double height = TRUNK_HEIGHT * 0.55;
+        SpellVfx.column(PALETTE.core(), caster, center, height, 0.5, 9, 7, 0.5);
+        SpellVfx.field(PALETTE.accent(), caster, center.clone().add(0, height, 0),
+                canopy * 0.6, 2.4, 28, 12, 0.0);
+        for (int i = 0; i < 3; i++) {
+            branch(caster, center, canopy * 0.6, height, i);
+        }
+        SpellVfx.ring(PALETTE.deep(), caster, center, canopy * 0.75, 32, 0, 0.12);
     }
 
-    /** Stage 3 per-second heart: pulse ring + canopy column + END_ROD motes for everyone inside. */
+    /** One branch: a tapered beam from the trunk outward and upward into the canopy. */
+    private void branch(Player caster, Location center, double canopy, double height, int index) {
+        double angle = TAU * index / BRANCHES;
+        double reach = canopy * (0.55 + 0.45 * ((index % 4) / 3.0));
+        Location from = center.clone().add(0, height * 0.35 + (index % 3) * 0.8, 0);
+        Location to = center.clone().add(Math.cos(angle) * reach,
+                height + 0.4 + (index % 2) * 0.8, Math.sin(angle) * reach);
+        SpellVfx.beam(PALETTE.accent(), caster, from, to, BRANCH_STEPS, 0.45, 0.05);
+    }
+
+    // ================================================================
+    // Stage 3: grown canopy, healing rain, per-player auras
+    // ================================================================
+
+    /** Stage 3 per-second heart: the tree grows, its canopy rains healing motes. */
     private void heartPulse(Player owner, Beacon beacon) {
+        double progress = progress(beacon);
+        double growth = growth(beacon);
+        double canopy = canopyRadius(beacon.radius) * (0.45 + 0.55 * growth);
+        double height = crownHeight(beacon);
+
+        SpellVfx.column(PALETTE.core(), owner, beacon.center, height, 0.45 + 0.15 * growth,
+                Math.max(3, (int) Math.round(4 + growth * 12)), 7, 0.35 + progress);
+        SpellVfx.field(PALETTE.accent(), owner, beacon.center.clone().add(0, height - 1.2, 0),
+                canopy, 2.4, 30, 14, progress * TAU);
+        for (int i = 0; i < BRANCHES; i++) {
+            branch(owner, beacon.center, canopy, height, i);
+        }
         SpellVfx.ring(PALETTE.accent(), owner, beacon.center.clone().add(0, 0.4, 0),
-                beacon.radius, 40, beacon.inside.size(), 0.1);
-        SpellVfx.column(PALETTE.core(), owner, beacon.center, 4.0, 0.5, 3, 8, 0.6);
-        ParticleCaster.spawn(owner, beacon.world, Utils.END_ROD,
-                beacon.center.clone().add(0, 2.2, 0), 6, 0.6, 0.4, 0.6);
-        for (UUID id : beacon.inside) {
-            Player participant = Bukkit.getPlayer(id);
-            if (participant == null || !participant.isOnline()) continue;
-            ParticleCaster.spawn(owner, beacon.world, Utils.END_ROD,
-                    participant.getLocation().clone().add(0, 1.2, 0), 2, 0.1, 0.2, 0.1);
+                beacon.radius, 40, beacon.inside.size() + progress * 6.0, 0.1);
+
+        healingRain(owner, beacon, canopy, height, beacon.elapsedTicks / 20);
+    }
+
+    /**
+     * The canopy's healing downpour. Uses green {@code ENTITY_EFFECT} and {@code HEART} -
+     * never the LIGHT {@code DUST} the tree is made of - so the rain reads as a separate
+     * healing layer rather than more leaves.
+     */
+    private void healingRain(Player owner, Beacon beacon, double canopy, double height, int pulse) {
+        World world = beacon.world;
+        for (int i = 0; i < RAIN_DROPS; i++) {
+            double angle = TAU * ((i * 5 + pulse * 3) % RAIN_DROPS) / RAIN_DROPS;
+            double reach = canopy * (0.15 + 0.85 * (((i * 7 + pulse) % 10) / 10.0));
+            // Each drop keeps falling between pulses and respawns under the canopy at the top.
+            double fall = beacon.rainHeight[i];
+            if (fall <= 1.2 || fall > height) {
+                fall = Math.max(1.2, height - ((i * 3 + pulse) % 6) * 0.6);
+            }
+            Location at = beacon.center.clone().add(Math.cos(angle) * reach, fall, Math.sin(angle) * reach);
+            beacon.rainHeight[i] = fall - (0.9 + (i % 3) * 0.3);
+            ParticleCaster.spawn(owner, world, Utils.ENTITY_EFFECT, at, 1, 0.0, -0.4, 0.0, 0.02,
+                    HEAL_PALETTE.core());
+            if (i % 3 == 0) {
+                ParticleCaster.spawn(owner, world, Utils.HEART, at, 1, 0.0, -0.3, 0.0);
+            }
         }
     }
+
+    /** Per-healed-player VFX: green rings, a rising heart and a beam from the canopy. */
+    private void healAura(Player owner, Player participant, Location canopy, int pulse) {
+        World world = participant.getWorld();
+        if (world == null) return;
+        Location chest = participant.getLocation().clone().add(0, 1.0, 0);
+        SpellVfx.selfAura(HEAL_COLOR, owner, participant, 0.9, 8, pulse * 0.35);
+        SpellVfx.beam(HEAL_COLOR, owner, canopy, chest, 6, 0.16, 0.03);
+        ParticleCaster.spawnForPlayer(participant, world, Utils.HEART, chest, 1);
+    }
+
+    // ================================================================
+    // Growth helpers
+    // ================================================================
+
+    private static double progress(Beacon beacon) {
+        return beacon.durationTicks <= 0 ? 1.0
+                : Math.min(1.0, beacon.elapsedTicks / (double) beacon.durationTicks);
+    }
+
+    /** The tree reaches full size over the first 40% of its life, then holds. */
+    private static double growth(Beacon beacon) {
+        return Math.min(1.0, progress(beacon) / 0.4);
+    }
+
+    private static double crownHeight(Beacon beacon) {
+        return 2.6 + (TRUNK_HEIGHT - 2.6) * growth(beacon);
+    }
+
+    /** Canopy radius: large for an eighth-circle spell, but never the whole aura radius. */
+    private static double canopyRadius(double radius) {
+        return Math.max(4.0, Math.min(12.0, radius * 0.45));
+    }
+
+    // ================================================================
+    // Ticker + gameplay
+    // ================================================================
 
     private void startTicker(Beacon beacon) {
         beacon.task = new BukkitRunnable() {
@@ -195,19 +305,11 @@ public class WorldtreeBeacon extends Spell implements Listener {
                     settle(beacon.owner);
                     return;
                 }
+                beacon.elapsedTicks = elapsed;
                 aura(beacon, owner);
                 elapsed += 20;
             }
         }.runTaskTimer(Alkatraz.getInstance(), 20L, 20L);
-    }
-
-    private void startMark(Beacon beacon, Player owner) {
-        beacon.markTask = Bukkit.getScheduler().runTaskTimer(Alkatraz.getInstance(), () -> {
-            Player viewer = Bukkit.getPlayer(beacon.owner);
-            if (viewer == null || !viewer.isOnline() || !LIVE.containsKey(beacon.owner)) return;
-            SpellMarks.mark(viewer, beacon.center.clone().add(0, 3.0, 0), PALETTE,
-                    lang().get("spells.worldtreebeacon.mark"));
-        }, 0L, MARK_REFRESH_TICKS);
     }
 
     private void aura(Beacon beacon, Player owner) {
@@ -217,6 +319,8 @@ public class WorldtreeBeacon extends Spell implements Listener {
                 Math.max(0, MAX_ALLIES - 1)));
 
         double radiusSq = beacon.radius * beacon.radius;
+        Location canopy = beacon.center.clone().add(0, crownHeight(beacon), 0);
+        int pulse = beacon.elapsedTicks / 20;
         Set<UUID> now = new HashSet<>();
         for (Player participant : participants) {
             if (!isInside(participant, beacon.center, radiusSq)) continue;
@@ -227,10 +331,16 @@ public class WorldtreeBeacon extends Spell implements Listener {
                         .replace("{caster}", owner.getName()));
             }
             beacon.priorAbsorption.computeIfAbsent(id, key -> participant.getAbsorptionAmount());
-            double health = Math.min(participant.getMaxHealth(), participant.getHealth() + beacon.healPerSecond);
+            double before = participant.getHealth();
+            double health = Math.min(participant.getMaxHealth(), before + beacon.healPerSecond);
             participant.setHealth(health);
-            if (participant.getAbsorptionAmount() < beacon.absorption) {
+            boolean healed = health > before;
+            boolean absorbed = participant.getAbsorptionAmount() < beacon.absorption;
+            if (absorbed) {
                 participant.setAbsorptionAmount(beacon.absorption);
+            }
+            if (healed || absorbed) {
+                healAura(owner, participant, canopy, pulse);
             }
         }
 
@@ -240,7 +350,6 @@ public class WorldtreeBeacon extends Spell implements Listener {
         beacon.inside.clear();
         beacon.inside.addAll(now);
 
-        // Stage 3: per-second heart + END_ROD.
         heartPulse(owner, beacon);
     }
 
@@ -268,19 +377,14 @@ public class WorldtreeBeacon extends Spell implements Listener {
             beacon.task.cancel();
             beacon.task = null;
         }
-        if (beacon.markTask != null) {
-            beacon.markTask.cancel();
-            beacon.markTask = null;
-        }
         for (UUID id : new ArrayList<>(beacon.priorAbsorption.keySet())) {
             releaseParticipant(beacon, id);
         }
         Player owner = Bukkit.getPlayer(ownerId);
         // Stage 4: settle spectacle.
-        SpellVfx.nova(PALETTE.core(), owner, beacon.center, 2.0, 24);
-        SpellVfx.ring(PALETTE.accent(), owner, beacon.center, 2.0, 24, 0, 0.0);
+        SpellVfx.nova(PALETTE.core(), owner, beacon.center.clone().add(0, 1.5, 0), 2.5, 32);
+        SpellVfx.ring(PALETTE.accent(), owner, beacon.center, 2.5, 32, 0, 0.2);
         ParticleCaster.spawn(owner, beacon.world, Utils.END_ROD, beacon.center.clone().add(0, 1.0, 0), 12);
-        if (owner != null) SpellMarks.clear(owner);
     }
 
     @Override

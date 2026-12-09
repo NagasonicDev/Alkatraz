@@ -391,7 +391,9 @@ public class SpellOption {
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
         String selected = profile.getSpellOption(key);
         if (selected == null) {
-            selected = optionValues.get(getDefIndex()).getId();
+            OptionValue<?> fallback = defaultValue();
+            if (fallback == null) return null;
+            selected = fallback.getId();
             profile.setSpellOption(key, selected);
         }
         return selected;
@@ -406,7 +408,14 @@ public class SpellOption {
             OptionValue<?> selected = valuesById.get(valueId);
             if (selected != null) return selected;
         }
-        return optionValues.isEmpty() ? null : optionValues.get(defIndex);
+        return defaultValue();
+    }
+
+    /** The configured default value, clamped to the loaded list (may be null). */
+    private OptionValue<?> defaultValue() {
+        if (optionValues.isEmpty()) return null;
+        int index = Math.max(0, Math.min(defIndex, optionValues.size() - 1));
+        return optionValues.get(index);
     }
 
     /**

@@ -97,6 +97,9 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
     private double pushStrength;
     private int igniteTicks;
 
+    /** Originals of fire blocks still standing; restored by cancelTasks() on reload/disable. */
+    private final Set<Map<Location, Material>> pendingRestores = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     @Override
     public void loadConfiguration() {
         Alkatraz.getInstance().save("spells/fire_wall.yml");
@@ -147,6 +150,7 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
         // Fire blocks this wall placed, for restore on teardown. Previously they were
         // placed and NEVER removed, so every cast leaked fire into the world forever.
         final Map<Location, Material> fireOriginals = new HashMap<>();
+        pendingRestores.add(fireOriginals);
         // ONE defense-side properties object for the whole cast. Its cast location
         // is moved onto the current segment as the wall builds.
         final WallDefenseProperties wallDefense = newDefenseProps(player, start);
@@ -170,6 +174,7 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
                 scannedThisTick.clear();
 
                 if (props.isCancelled() || props.isCountered() || !player.isOnline() || player.isDead()) {
+                    restoreFire(player, fireOriginals);
                     cancel();
                     return;
                 }
@@ -327,7 +332,7 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
                 if (ticks >= durationTicks && ticks >= length / spacing) {
                     // restoreAll re-checks Protection PER BLOCK, so a region the
                     // caster lost build permission in since casting is left alone.
-                    TerrainEditor.restoreAll(player, new TerrainEditor.RestoreTicket(fireOriginals));
+                    restoreFire(player, fireOriginals);
                     cancel();
                 }
             }
@@ -363,6 +368,7 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
         final Set<UUID> scannedThisTick = new HashSet<>();
         // Fire blocks this wall placed, for restore on teardown.
         final Map<Location, Material> fireOriginals = new HashMap<>();
+        pendingRestores.add(fireOriginals);
         // ONE defense-side properties object for the whole cast.
         final WallDefenseProperties wallDefense = newDefenseProps(caster, start);
 
@@ -384,10 +390,12 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
                 scannedThisTick.clear();
 
                 if (props.isCancelled() || props.isCountered() || caster.isDead() || !caster.isValid()) {
+                    restoreFire(caster, fireOriginals);
                     cancel();
                     return;
                 }
                 if (castTarget.isDead() || !castTarget.isValid() || caster.getTarget() == null) {
+                    restoreFire(caster, fireOriginals);
                     cancel();
                     return;
                 }
@@ -525,13 +533,27 @@ public class FireWall extends AttackSpell implements Listener, DamageableBarrier
                 if (ticks >= durationTicks && ticks >= defLength / spacing) {
                     // restoreAll re-checks Protection PER BLOCK, so a region the
                     // caster lost build permission in since casting is left alone.
-                    TerrainEditor.restoreAll(caster, new TerrainEditor.RestoreTicket(fireOriginals));
+                    restoreFire(caster, fireOriginals);
                     cancel();
                 }
             }
         };
 
         wallTask.runTaskTimer(Alkatraz.getInstance(), 0, 1);
+    }
+
+    @Override
+    public void cancelTasks() {
+        for (Map<Location, Material> originals : new ArrayList<>(pendingRestores)) {
+            TerrainEditor.restoreAll(null, new TerrainEditor.RestoreTicket(originals));
+            pendingRestores.remove(originals);
+        }
+    }
+
+    /** Puts this wall's fire blocks back and stops tracking them. */
+    private void restoreFire(LivingEntity caster, Map<Location, Material> originals) {
+        TerrainEditor.restoreAll(caster, new TerrainEditor.RestoreTicket(originals));
+        pendingRestores.remove(originals);
     }
 
     // ================================================================

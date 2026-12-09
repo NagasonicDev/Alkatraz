@@ -19,6 +19,7 @@ import me.nagasonic.alkatraz.spells.types.BarrierSpell;
 import me.nagasonic.alkatraz.spells.types.properties.implementation.AttackProperties;
 import me.nagasonic.alkatraz.spells.util.SpellTargeting;
 import me.nagasonic.alkatraz.util.ParticleCaster;
+import me.nagasonic.alkatraz.util.PotionEffectCompat;
 import me.nagasonic.alkatraz.util.Utils;
 import org.bukkit.Color;
 import org.bukkit.*;
@@ -311,7 +312,7 @@ public class DarkTendrils extends AttackSpell implements Listener {
 
         // Slowness II
         EffectApplicator.applyPotion(caster, target, new PotionEffect(
-                PotionEffectType.SLOW,
+                PotionEffectCompat.slowness(),
                 durationTicks,
                 1, // Level II
                 false,
@@ -377,6 +378,17 @@ public class DarkTendrils extends AttackSpell implements Listener {
 
         @Override
         public void run() {
+            try {
+                tick();
+            } catch (RuntimeException e) {
+                // An exception cancels the repeating task, so clean up here instead of leaking.
+                tendril.remove();
+                SpellComponentHandler.remove(component.getComponentID());
+                cancel();
+            }
+        }
+
+        private void tick() {
             if (caster instanceof Player cp && (!cp.isOnline() || cp.isDead())) {
                 tendril.remove();
                 SpellComponentHandler.remove(component.getComponentID());
@@ -414,7 +426,8 @@ public class DarkTendrils extends AttackSpell implements Listener {
             }
 
             // Move tendril
-            if (target != null && target.getLocation().distance(tLoc) <= lockRange) {
+            if (target != null && target.getWorld().equals(tLoc.getWorld())
+                    && target.getLocation().distance(tLoc) <= lockRange) {
                 // Locked on - move quickly toward target
                 moveTowardTarget(tLoc);
             } else {
@@ -440,7 +453,8 @@ public class DarkTendrils extends AttackSpell implements Listener {
                 if (entity instanceof Player p && p.getGameMode() == GameMode.CREATIVE) continue;
                 if (entity instanceof Player p){
                     MagicProfile op = ProfileManager.getProfile(p.getUniqueId(), MagicProfile.class);
-                    if (op.isStealth() && op.getCircleLevel() > cp.getCircleLevel()) continue;
+                    if (op != null && op.isStealth()
+                            && (cp == null || op.getCircleLevel() > cp.getCircleLevel())) continue;
                 }
 
                 double distance = entity.getLocation().distance(tLoc);

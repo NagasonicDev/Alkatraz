@@ -345,7 +345,7 @@ public final class WindUp {
     public static double moveCancelThreshold(Spell spell) {
         if (spell == null || spell.getId() == null) return DEFAULT_MOVE_CANCEL_THRESHOLD;
         try {
-            YamlConfiguration yml = ConfigManager.getDefault("spells/" + spell.getId() + ".yml");
+            YamlConfiguration yml = ConfigManager.getConfig("spells/" + spell.getId() + ".yml").get();
             if (yml != null && yml.contains("move_cancel_threshold")) {
                 return yml.getDouble("move_cancel_threshold", DEFAULT_MOVE_CANCEL_THRESHOLD);
             }

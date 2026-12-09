@@ -2,6 +2,7 @@ package me.nagasonic.alkatraz.spells.domains;
 
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
+import me.nagasonic.alkatraz.util.PotionEffectCompat;
 import org.bukkit.Material;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.potion.PotionEffectType;
@@ -29,6 +30,6 @@ public final class DarkDomainStyle implements DomainStyle {
     public void affect(Domain domain, LivingEntity target, double factor) {
         DomainEffects.add(target, PotionEffectType.WITHER, (int) (60 * factor), 0);
         DomainEffects.add(target, PotionEffectType.BLINDNESS, (int) (40 * factor), 0);
-        DomainEffects.add(target, PotionEffectType.SLOW, (int) (60 * factor), 0);
+        DomainEffects.add(target, PotionEffectCompat.slowness(), (int) (60 * factor), 0);
     }
 }

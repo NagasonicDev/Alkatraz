@@ -10,6 +10,7 @@ import me.nagasonic.alkatraz.spells.effect.EffectApplicator;
 import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
+import me.nagasonic.alkatraz.util.PotionEffectCompat;
 import org.bukkit.Color;
 import org.bukkit.ChatColor;
 import org.bukkit.Location;
@@ -111,9 +112,9 @@ public class LightBuff extends Spell {
         for (Player target : nearbyPlayers) {
             if (target.isDead() || !target.isValid()) continue;
 
-            EffectApplicator.applyPotion(caster, target, new PotionEffect(PotionEffectType.INCREASE_DAMAGE, durationTicks, 0, false, true), this);
+            EffectApplicator.applyPotion(caster, target, new PotionEffect(PotionEffectCompat.strength(), durationTicks, 0, false, true), this);
             EffectApplicator.applyPotion(caster, target, new PotionEffect(PotionEffectType.SPEED, durationTicks, 0, false, true), this);
-            EffectApplicator.applyPotion(caster, target, new PotionEffect(PotionEffectType.DAMAGE_RESISTANCE, durationTicks, 0, false, true), this);
+            EffectApplicator.applyPotion(caster, target, new PotionEffect(PotionEffectCompat.resistance(), durationTicks, 0, false, true), this);
 
             target.sendMessage(ChatColor.translateAlternateColorCodes('&', lang().get("spells.lightbuff.blessed_by_target", "caster", caster.getName())));
 
@@ -150,11 +151,11 @@ public class LightBuff extends Spell {
         }
 
         for (Player target : nearbyPlayers) {
-            target.addPotionEffect(new PotionEffect(PotionEffectType.INCREASE_DAMAGE, durationTicks, 0, false, true));
+            target.addPotionEffect(new PotionEffect(PotionEffectCompat.strength(), durationTicks, 0, false, true));
             target.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, durationTicks, 0, false, true));
         }
 
-        caster.addPotionEffect(new PotionEffect(PotionEffectType.INCREASE_DAMAGE, durationTicks, 0, false, false));
+        caster.addPotionEffect(new PotionEffect(PotionEffectCompat.strength(), durationTicks, 0, false, false));
         caster.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, durationTicks, 0, false, false));
 
         caster.getWorld().playSound(caster.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.2f);

@@ -2,6 +2,7 @@ package me.nagasonic.alkatraz.spells.components;
 
 import me.nagasonic.alkatraz.spells.Spell;
 import me.nagasonic.alkatraz.spells.types.properties.SpellProperties;
+import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -26,6 +27,8 @@ public class SpellBlockComponent implements SpellComponent{
 
     // Spatial + lifetime
     private final Block location;
+    /** What was in the block before the spell touched it; removal must not delete real terrain. */
+    private final Material originalType;
     private final double collisionRadius;
     private int lifeTicks;
 
@@ -45,6 +48,7 @@ public class SpellBlockComponent implements SpellComponent{
         this.wand = wand;
         this.type = type;
         this.location = location;
+        this.originalType = location == null ? Material.AIR : location.getType();
         this.collisionRadius = collisionRadius;
         this.lifeTicks = lifeTicks;
     }
@@ -90,6 +94,10 @@ public class SpellBlockComponent implements SpellComponent{
 
     public Block getBlock() {
         return location;
+    }
+
+    public Material getOriginalType() {
+        return originalType;
     }
 
     public void tick() {

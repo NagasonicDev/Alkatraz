@@ -261,7 +261,8 @@ public class EarthThrow extends AttackSpell implements Listener {
     @EventHandler
     private void onPluginDisable(PluginDisableEvent e) {
         if (e.getPlugin() != Alkatraz.getInstance()) return;
-        recoverData.clear();
+        // Restore the terrain this spell changed instead of dropping the records.
+        cancelTasks();
     }
 
     @EventHandler

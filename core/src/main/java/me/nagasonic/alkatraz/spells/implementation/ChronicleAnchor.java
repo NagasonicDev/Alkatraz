@@ -29,6 +29,7 @@ import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,10 @@ public class ChronicleAnchor extends Spell implements Listener {
     private static final ElementPalette.Palette PALETTE = ElementPalette.of(Element.NONE);
     private static final double ALLY_RADIUS = 8.0;
     private static final long MARK_REFRESH_TICKS = 180L;
+    private static final int PORTAL_SEGMENTS = 12;
+    private static final int PORTAL_OPEN_FRAMES = 6;
+    private static final double CHAIN_REACH = 6.0;
+    private static final double CHAIN_LINK_SPACING = 0.5;
 
     private static final Map<UUID, Anchor> ANCHORS = new ConcurrentHashMap<>();
     private volatile boolean listenerRegistered;
@@ -121,8 +126,9 @@ public class ChronicleAnchor extends Spell implements Listener {
             Player viewer = Bukkit.getPlayer(id);
             Anchor a = ANCHORS.get(id);
             if (viewer == null || !viewer.isOnline() || a == null) return;
-            // Orbiting mark on top of the persistent anchor glyph.
-            SpellMarks.mark(viewer, a.location(), PALETTE, lang().get("spells.chronicleanchor.mark"));
+            // Orbiting mark on top of the persistent anchor glyph. The repeated actionbar
+            // label was removed on request; the outline and orbit stay.
+            SpellMarks.mark(viewer, a.location(), PALETTE, null);
             SpellVfx.orbit(PALETTE.accent(), viewer, a.location().clone().add(0, 0.3, 0), 1.1, 1.6, 4, 0.0);
         }, 0L, MARK_REFRESH_TICKS);
 
@@ -239,13 +245,90 @@ public class ChronicleAnchor extends Spell implements Listener {
         clearAnchor(e.getPlayer().getUniqueId());
     }
 
+    /**
+     * Custom wind-up, only for this spell: a portal tears open in front of the caster and a chain
+     * with an anchor flies out of it toward the teleportation point. Drawn from the per-spell
+     * {@link CastCircle} motif hook, so it shares the circle's scheduling and cancellation and
+     * starts no task of its own.
+     */
     @Override
     public void drawCastMotif(LivingEntity caster, Location origin, int frame, double scale,
                               ElementPalette.Palette palette) {
-        double phase = (frame % 32) / 32.0;
-        double r = scale * (1.0 + phase * 1.2);
-        SpellVfx.ring(palette.core(), caster, origin.clone().add(0, 0.4, 0), r, 28, frame * 2, 0.1);
-        SpellVfx.ring(palette.accent(), caster, origin.clone().add(0, 0.8, 0), r * 0.7, 20, -frame * 3, 0.0);
+        double opening = Math.min(1.0, (frame + 1.0) / PORTAL_OPEN_FRAMES);
+        Location mouth = origin.clone().add(0, 0.2, 0);
+        drawPortal(caster, mouth, frame, scale * opening, palette);
+        drawChain(caster, mouth, teleportPoint(caster), frame, opening, palette);
+    }
+
+    /** Where this cast will send the caster: the live anchor on a return, the feet on a placement. */
+    private static Location teleportPoint(LivingEntity caster) {
+        if (caster instanceof Player player) {
+            Anchor anchor = ANCHORS.get(player.getUniqueId());
+            if (anchor != null && System.currentTimeMillis() <= anchor.expiresAtMillis()
+                    && player.getWorld().equals(anchor.location().getWorld())) {
+                return anchor.location().clone().add(0, 0.5, 0);
+            }
+        }
+        return caster.getLocation().clone().add(0, 0.5, 0);
+    }
+
+    /** The portal mouth: an upright ellipse facing the caster, filled with a swirling column. */
+    private void drawPortal(LivingEntity caster, Location mouth, int frame, double scale,
+                            ElementPalette.Palette palette) {
+        Vector facing = caster.getLocation().getDirection().setY(0);
+        if (facing.lengthSquared() < 1e-6) {
+            facing = new Vector(0, 0, 1);
+        }
+        facing.normalize();
+        Vector side = new Vector(-facing.getZ(), 0, facing.getX());
+        double halfWidth = Math.max(0.4, scale * 0.35);
+        double halfHeight = Math.max(0.6, scale * 0.5);
+
+        Location previous = null;
+        for (int i = 0; i <= PORTAL_SEGMENTS; i++) {
+            double angle = Math.PI * 2.0 * i / PORTAL_SEGMENTS + frame * 0.12;
+            Location rim = mouth.clone()
+                    .add(side.clone().multiply(Math.cos(angle) * halfWidth))
+                    .add(0, Math.sin(angle) * halfHeight, 0);
+            if (previous != null) {
+                SpellVfx.beam(palette.core(), caster, previous, rim, 1, 0.1, 0.1);
+            }
+            previous = rim;
+        }
+        SpellVfx.column(palette.accent(), caster, mouth.clone().add(0, -halfHeight, 0),
+                halfHeight * 2.0, halfWidth * 0.45, 4, 8, frame * 0.5);
+        SpellVfx.orbit(palette.deep(), caster, mouth.clone().add(0, -halfHeight + 0.1, 0),
+                halfWidth * 0.3, halfWidth * 0.8, 5, frame * 0.3);
+    }
+
+    /** The chain pays out of the portal toward the teleportation point, anchor at its head. */
+    private void drawChain(LivingEntity caster, Location mouth, Location target, int frame,
+                           double opening, ElementPalette.Palette palette) {
+        Vector offset = target.toVector().subtract(mouth.toVector());
+        double distance = Math.min(CHAIN_REACH, offset.length());
+        if (distance < 0.2) return;
+        Vector direction = offset.normalize();
+        double reach = distance * opening;
+        if (reach < 0.2) return;
+        Location head = mouth.clone().add(direction.clone().multiply(reach));
+
+        SpellVfx.beam(palette.accent(), caster, mouth, head, Math.max(1, (int) Math.round(reach * 2.0)),
+                0.05, 0.05);
+        int links = (int) Math.floor(reach / CHAIN_LINK_SPACING);
+        for (int i = 1; i <= links; i++) {
+            Location link = mouth.clone().add(direction.clone().multiply(i * CHAIN_LINK_SPACING));
+            SpellVfx.ring(palette.deep(), caster, link, 0.12, 4, frame * 0.2 + i * 0.7, 0.0);
+        }
+        drawAnchorHead(caster, head, frame, palette);
+    }
+
+    /** The anchor at the chain's head: a shaft, a stock ring and an orbiting crown. */
+    private void drawAnchorHead(LivingEntity caster, Location head, int frame,
+                                ElementPalette.Palette palette) {
+        SpellVfx.column(palette.core(), caster, head.clone().add(0, -0.4, 0), 0.8, 0.12,
+                2, 6, frame * 0.4);
+        SpellVfx.ring(palette.core(), caster, head.clone().add(0, 0.4, 0), 0.3, 8, frame * 0.5, 0.0);
+        SpellVfx.orbit(palette.accent(), caster, head, 0.1, 0.35, 4, frame * 0.3);
     }
 
     @Override

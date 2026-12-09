@@ -18,6 +18,7 @@ import org.bukkit.Color;
 import org.bukkit.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.*;
+import org.bukkit.event.EventHandler;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 
@@ -30,7 +31,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class Detect extends Spell {
+public class Detect extends Spell implements org.bukkit.event.Listener {
 
     /**
      * This spell's colour, handed to every shared VFX builder it calls.
@@ -80,6 +81,18 @@ public class Detect extends Spell {
         duration = spellConfig.getLong("detect_duration");
         loadCommonConfig(spellConfig);
         loadOptions();
+        // Needed for the quit cleanup below; the reload path unregisters the old instance.
+        Alkatraz.getInstance().getServer().getPluginManager().registerEvents(this, Alkatraz.getInstance());
+    }
+
+    /** Drops this viewer's glow teams and scan task when they leave. */
+    @EventHandler
+    private void onQuit(org.bukkit.event.player.PlayerQuitEvent e) {
+        Player p = e.getPlayer();
+        org.bukkit.scheduler.BukkitTask task = scanTasks.remove(p.getUniqueId());
+        if (task != null) task.cancel();
+        entitiesByCaster.remove(p.getUniqueId());
+        try { Alkatraz.getNms().clearGlowing(p); } catch (Exception ignored) { }
     }
 
     @Override

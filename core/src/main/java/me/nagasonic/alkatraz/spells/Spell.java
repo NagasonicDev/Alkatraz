@@ -258,36 +258,42 @@ public abstract class Spell {
         UUID uuid = p.getUniqueId();
         Runnable resolve = () -> {
             Bukkit.getServer().getScheduler().cancelTask(circleTaskId);
-            if (!castEvent.isCancelled()) {
-                PlayerCastEvent playerCastEvent = new PlayerCastEvent(p, Spell.this, wand);
-                Bukkit.getPluginManager().callEvent(playerCastEvent);
-                if (!playerCastEvent.isCancelled()) {
-                    playSound(p, cachedCastSound, castSoundVolume, castSoundPitch);
-                    long castEnd = System.nanoTime();
-                    if (Alkatraz.isLoggable(VerbosityLevel.VERY_HIGH)) {
-                        Alkatraz.logVeryHigh("Spell cast completed: " + getId() + " by " + p.getName() + " in " + ((castEnd - startTime) / 1_000_000) + "ms");
-                    }
-                    castAction(p, wand);
-                    // Circle 6+ get a post-payload spectacle. It is pure particle work,
-                    // never blocks or damage, so it can run beside the payload.
-                    if (requiredCircle >= 6) {
-                        CastAftermath.begin(Spell.this, p, p.getLocation(), (int) finalCastTime);
-                    }
-                    // Only grant cooldown/mastery if the spell didn't self-cancel
-                    if (castCancelledPlayers.remove(uuid)) {
-                        // Refund mana
-                        StatUtils.addMana(p, manaCost);
-                    } else {
-                        Utils.sendActionBar(p, ColorFormat.format(lang().get("spells.cast.casted") + " " + getDisplayName()));
-                        profile.setCooldown(this, System.currentTimeMillis());
-                        if (profile.getSpellMastery(this) < getMaxMastery()) {
-                            StatUtils.addSpellMastery(p, this, masteryGainPerCast(requiredCircle));
+            try {
+                if (!castEvent.isCancelled()) {
+                    PlayerCastEvent playerCastEvent = new PlayerCastEvent(p, Spell.this, wand);
+                    Bukkit.getPluginManager().callEvent(playerCastEvent);
+                    if (!playerCastEvent.isCancelled()) {
+                        playSound(p, cachedCastSound, castSoundVolume, castSoundPitch);
+                        long castEnd = System.nanoTime();
+                        if (Alkatraz.isLoggable(VerbosityLevel.VERY_HIGH)) {
+                            Alkatraz.logVeryHigh("Spell cast completed: " + getId() + " by " + p.getName() + " in " + ((castEnd - startTime) / 1_000_000) + "ms");
+                        }
+                        castAction(p, wand);
+                        // Circle 6+ get a post-payload spectacle. It is pure particle work,
+                        // never blocks or damage, so it can run beside the payload.
+                        if (requiredCircle >= 6) {
+                            CastAftermath.begin(Spell.this, p, p.getLocation(), (int) finalCastTime);
+                        }
+                        // Only grant cooldown/mastery if the spell didn't self-cancel
+                        if (castCancelledPlayers.remove(uuid)) {
+                            // Refund mana
+                            StatUtils.addMana(p, manaCost);
+                        } else {
+                            Utils.sendActionBar(p, ColorFormat.format(lang().get("spells.cast.casted") + " " + getDisplayName()));
+                            profile.setCooldown(this, System.currentTimeMillis());
+                            if (profile.getSpellMastery(this) < getMaxMastery()) {
+                                StatUtils.addSpellMastery(p, this, masteryGainPerCast(requiredCircle));
+                            }
                         }
                     }
                 }
+            } finally {
+                // A throwing payload or listener must never leave the player locked out:
+                // casting is persisted, so a stuck flag survives a restart.
+                castCancelledPlayers.remove(uuid);
+                profile.setCasting(false);
+                profile.setCastingSpell(null);
             }
-            profile.setCasting(false);
-            profile.setCastingSpell(null);
         };
 
         int completionTaskId;
@@ -306,20 +312,28 @@ public abstract class Spell {
             WindUp windUp = WindUp.forFrameworkCast(this, p, finalCastTime);
             completionTaskId = Bukkit.getServer().getScheduler().scheduleSyncRepeatingTask(
                     Alkatraz.getInstance(), () -> {
-                        if (focusCancelledPlayers.remove(uuid) || !p.isOnline() || p.isDead()) {
+                        try {
+                            if (focusCancelledPlayers.remove(uuid) || !p.isOnline() || p.isDead()) {
+                                ChannelRegistry.unregister(uuid);
+                                stop.run();
+                                return;
+                            }
+                            windUp.tick();
+                            if (windUp.isCancelled()) {
+                                stop.run();
+                                return;
+                            }
+                            if (!windUp.isComplete()) return;
+                            ChannelRegistry.unregister(uuid);
+                            Bukkit.getServer().getScheduler().cancelTask(taskId[0]);
+                            resolve.run();
+                        } catch (Exception e) {
+                            // stop() is the same finally this task needs: it cancels both
+                            // tasks and clears the persisted casting flag.
                             ChannelRegistry.unregister(uuid);
                             stop.run();
-                            return;
+                            Alkatraz.logSevere("Spell cast failed for " + getId() + " by " + p.getName() + ": " + e);
                         }
-                        windUp.tick();
-                        if (windUp.isCancelled()) {
-                            stop.run();
-                            return;
-                        }
-                        if (!windUp.isComplete()) return;
-                        ChannelRegistry.unregister(uuid);
-                        Bukkit.getServer().getScheduler().cancelTask(taskId[0]);
-                        resolve.run();
                     }, 1L, 1L);
             taskId[0] = completionTaskId;
             ChannelRegistry.register(uuid, windUp, stop);

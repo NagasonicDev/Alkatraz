@@ -81,7 +81,7 @@ public final class PooledModifierSpellSupport {
 
     public static LivingEntity resolveMobDebuffTarget(Mob caster, double range) {
         LivingEntity living = caster.getTarget();
-        if (living.isValid() && !living.isDead()) {
+        if (living != null && living.isValid() && !living.isDead()) {
             return living;
         }
         return caster.getNearbyEntities(range, range, range).stream()
@@ -205,6 +205,7 @@ public final class PooledModifierSpellSupport {
         public void run() {
             if (!target.isValid()) {
                 activeByTarget.remove(target.getUniqueId());
+                expiryTasks.remove(expiryKey(spell, target.getUniqueId()));
                 return;
             }
 

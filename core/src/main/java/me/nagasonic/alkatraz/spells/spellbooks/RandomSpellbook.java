@@ -273,16 +273,20 @@ public class RandomSpellbook {
             return;
         }
 
-        // Consume the spellbook immediately before animation
-        ItemStack handItem = player.getInventory().getItemInMainHand();
-        if (handItem != null && isRandomSpellbook(handItem) && handItem.getAmount() > 0) {
-            handItem.setAmount(handItem.getAmount() - 1);
-        }
-
         // Play transformation animation
         playTransformationAnimation(player, selectedSpell, () -> {
-            // Give the player the regular spellbook
-            player.getInventory().addItem(selectedSpell.getSpellBook());
+            // Consume the book that was actually used (either hand), only once the
+            // transformation finished, so a disconnect during it cannot eat the book.
+            if (item.getAmount() > 0) item.setAmount(item.getAmount() - 1);
+
+            // Give the player the regular spellbook; a full inventory drops it at
+            // their feet instead of silently deleting it.
+            ItemStack spellBook = selectedSpell.getSpellBook();
+            if (spellBook != null) {
+                for (ItemStack leftover : player.getInventory().addItem(spellBook).values()) {
+                    player.getWorld().dropItemNaturally(player.getLocation(), leftover);
+                }
+            }
 
             // Message
             player.sendMessage(ColorFormat.format(lang().get("spellbook.transformed", "spell", selectedSpell.getDisplayName())));

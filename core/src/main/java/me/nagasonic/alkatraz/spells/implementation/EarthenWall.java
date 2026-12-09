@@ -77,6 +77,10 @@ public class EarthenWall extends AttackSpell implements Listener {
     private long recoverTime;
     private double denialDamageCap;
 
+    /** Originals of walls still standing; restored by cancelTasks() on reload/disable. */
+    private final java.util.Set<Map<Location, Material>> pendingRestores =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
     public EarthenWall(String type) {
         super(type);
     }
@@ -129,7 +133,7 @@ public class EarthenWall extends AttackSpell implements Listener {
 
         List<WallSegment> wallPoints = new ArrayList<>();
         Map<Location, Material> originals = new HashMap<>();
-
+        if (selfDestruct || recoverTime > 0) pendingRestores.add(originals);
         // DENIAL CAPTURE: how much damage this cast has already dealt to each
         // target, so the wall's incidental damage cannot run away. The design
         // total is 9.0 per target per cast (0.5/hit x 18).
@@ -137,9 +141,9 @@ public class EarthenWall extends AttackSpell implements Listener {
         final double cap = getDenialDamageCap();
 
         Location currentPos = start.clone();
-        Vector currentDir = player.getEyeLocation().getDirection().normalize();
-        currentDir.setY(0);
-        Utils.safeNormalizeInPlace(currentDir);
+        Vector initialDir = player.getEyeLocation().getDirection().normalize();
+        initialDir.setY(0);
+        final Vector currentDir = Utils.safeNormalize(initialDir);
 
         float[] lastYaw = {-player.getEyeLocation().getYaw()};
         double turnStrength = 0.015;
@@ -159,14 +163,7 @@ public class EarthenWall extends AttackSpell implements Listener {
             public void run() {
                 ticks++;
                 if (!player.isOnline() || player.isDead()) {
-                    for (Map.Entry<Location, Material> e : originals.entrySet()) {
-                        Location loc = e.getKey();
-                        if (loc == null || loc.getWorld() == null) continue;
-                        Block block = loc.getBlock();
-                        if (block.getType() == e.getValue()) continue;
-                        if (!Protection.blockEdit(player, loc)) continue;
-                        block.setType(e.getValue(), false);
-                    }
+                    restore(originals, player);
                     cancel();
                     return;
                 }
@@ -326,16 +323,7 @@ public class EarthenWall extends AttackSpell implements Listener {
                         }
                     }
                     if (allSunk) {
-                        for (Map.Entry<Location, Material> e : originals.entrySet()) {
-                            // WAS: e.getKey().getBlock().setType(e.getValue(), false);
-                            // restoreAll re-checks Protection PER BLOCK.
-                            Location loc = e.getKey();
-                            if (loc == null || loc.getWorld() == null) continue;
-                            Block block = loc.getBlock();
-                            if (block.getType() == e.getValue()) continue;
-                            if (!Protection.blockEdit(player, loc)) continue;
-                            block.setType(e.getValue(), false);
-                        }
+                        restore(originals, player);
                         cancel();
                     }
                 }
@@ -359,16 +347,7 @@ public class EarthenWall extends AttackSpell implements Listener {
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    for (Map.Entry<Location, Material> e : originals.entrySet()) {
-                        // WAS: e.getKey().getBlock().setType(e.getValue(), false);
-                        // restoreAll re-checks Protection PER BLOCK.
-                        Location loc = e.getKey();
-                        if (loc == null || loc.getWorld() == null) continue;
-                        Block block = loc.getBlock();
-                        if (block.getType() == e.getValue()) continue;
-                        if (!Protection.blockEdit(player, loc)) continue;
-                        block.setType(e.getValue(), false);
-                    }
+                    restore(originals, player);
                 }
             }.runTaskLater(Alkatraz.getInstance(), recoverTime * 20);
         }
@@ -390,6 +369,7 @@ public class EarthenWall extends AttackSpell implements Listener {
         int totalSegments = (int) Math.ceil(length / spacing);
         List<WallSegment> wallPoints = new ArrayList<>();
         Map<Location, Material> originals = new HashMap<>();
+        pendingRestores.add(originals);
 
         // DENIAL CAPTURE (mob path): same contract as the player path - per CAST,
         // so mobs get their own 9.0 rather than spending the caster's.
@@ -397,9 +377,9 @@ public class EarthenWall extends AttackSpell implements Listener {
         final double cap = getDenialDamageCap();
 
         Location currentPos = start.clone();
-        Vector currentDir = caster.getTarget().getLocation().toVector().subtract(caster.getLocation().toVector());
-        currentDir.setY(0);
-        Utils.safeNormalizeInPlace(currentDir);
+        Vector initialDir = caster.getTarget().getLocation().toVector().subtract(caster.getLocation().toVector());
+        initialDir.setY(0);
+        final Vector currentDir = Utils.safeNormalize(initialDir);
 
         new BukkitRunnable() {
             int ticks = 0;
@@ -410,14 +390,7 @@ public class EarthenWall extends AttackSpell implements Listener {
             public void run() {
                 ticks++;
                 if (!caster.isValid() || caster.isDead()) {
-                    for (Map.Entry<Location, Material> e : originals.entrySet()) {
-                        Location loc = e.getKey();
-                        if (loc == null || loc.getWorld() == null) continue;
-                        Block block = loc.getBlock();
-                        if (block.getType() == e.getValue()) continue;
-                        if (!Protection.blockEdit(caster, loc)) continue;
-                        block.setType(e.getValue(), false);
-                    }
+                    restore(originals, caster);
                     cancel();
                     return;
                 }
@@ -541,16 +514,7 @@ public class EarthenWall extends AttackSpell implements Listener {
                         }
                     }
                     if (allSunk) {
-                        for (Map.Entry<Location, Material> e : originals.entrySet()) {
-                            // WAS: e.getKey().getBlock().setType(e.getValue(), false);
-                            // restoreAll re-checks Protection PER BLOCK.
-                            Location loc = e.getKey();
-                            if (loc == null || loc.getWorld() == null) continue;
-                            Block block = loc.getBlock();
-                            if (block.getType() == e.getValue()) continue;
-                            if (!Protection.blockEdit(caster, loc)) continue;
-                            block.setType(e.getValue(), false);
-                        }
+                        restore(originals, caster);
                         cancel();
                     }
                 }
@@ -561,19 +525,30 @@ public class EarthenWall extends AttackSpell implements Listener {
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    for (Map.Entry<Location, Material> e : originals.entrySet()) {
-                        // WAS: e.getKey().getBlock().setType(e.getValue(), false);
-                        // restoreAll re-checks Protection PER BLOCK.
-                        Location loc = e.getKey();
-                        if (loc == null || loc.getWorld() == null) continue;
-                        Block block = loc.getBlock();
-                        if (block.getType() == e.getValue()) continue;
-                        if (!Protection.blockEdit(caster, loc)) continue;
-                        block.setType(e.getValue(), false);
-                    }
+                    restore(originals, caster);
                 }
             }.runTaskLater(Alkatraz.getInstance(), recoverTime * 20);
         }
+    }
+
+    @Override
+    public void cancelTasks() {
+        for (Map<Location, Material> originals : new ArrayList<>(pendingRestores)) {
+            restore(originals, null);
+        }
+    }
+
+    /** Puts tracked terrain back and stops tracking it. */
+    private void restore(Map<Location, Material> originals, LivingEntity caster) {
+        for (Map.Entry<Location, Material> e : originals.entrySet()) {
+            Location loc = e.getKey();
+            if (loc == null || loc.getWorld() == null) continue;
+            Block block = loc.getBlock();
+            if (block.getType() == e.getValue()) continue;
+            if (!Protection.blockEdit(caster, loc)) continue;
+            block.setType(e.getValue(), false);
+        }
+        pendingRestores.remove(originals);
     }
 
     /**

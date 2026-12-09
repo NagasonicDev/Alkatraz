@@ -92,7 +92,7 @@ public class Stonebridge extends Spell {
             cancelCast(p);
             return;
         }
-        Utils.safeNormalizeInPlace(dir);
+        dir = Utils.safeNormalize(dir);
         Vector side = new Vector(-dir.getZ(), 0, dir.getX());
 
         int length = (int) Math.round(getModifiedStat(p, "bridge_length", option(p, "length", 18)));
@@ -132,7 +132,7 @@ public class Stonebridge extends Spell {
         Vector dir = caster.getTarget().getLocation().toVector().subtract(feet.toVector());
         dir.setY(0);
         if (dir.lengthSquared() < 1.0E-6) return;
-        Utils.safeNormalizeInPlace(dir);
+        dir = Utils.safeNormalize(dir);
         int length = 12;
         int half = 1;
         TemporaryTerrain terrain = new TemporaryTerrain(caster, blockBudget);

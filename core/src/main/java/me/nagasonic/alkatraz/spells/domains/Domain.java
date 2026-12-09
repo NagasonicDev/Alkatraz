@@ -11,6 +11,7 @@ import org.bukkit.entity.LivingEntity;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -38,6 +39,8 @@ public final class Domain {
     private int ring = 0;
     private int phaseTick;
     private int tickCount;
+    private int expandRing = -1;
+    private Iterator<DomainGeometry.Tile> expandCursor;
 
     public Domain(Spell spell, ItemStack wand, UUID casterId, World world, Location origin,
                   int radius, DomainStyle style, List<Material> palette) {
@@ -166,17 +169,55 @@ public final class Domain {
         fire.remove(tile);
     }
 
-    /** Immediate, complete teardown used by upkeep failure, reload, disable, death, quit and world change. */
-    public void forceEnd() {
-        for (int i = tiles.size() - 1; i >= 0; i--) {
-            DomainTile tile = tiles.get(i);
+    /**
+     * Restores up to {@code budget} tiles, newest first, and returns how many
+     * are still pending. Lets the manager spread a large teardown over ticks
+     * instead of stalling the main thread with every block update at once.
+     */
+    public int restoreStep(int budget) {
+        int restored = 0;
+        while (restored < budget && !tiles.isEmpty()) {
+            DomainTile tile = tiles.remove(tiles.size() - 1);
             fire.remove(tile.coord());
+            claimed.remove(tile.coord());
+            tile.restore();
+            restored++;
+        }
+        if (tiles.isEmpty()) {
+            claimed.clear();
+            fire.clear();
+            phase = DomainPhase.END;
+        }
+        return tiles.size();
+    }
+
+    /**
+     * Restores every pending tile inside one chunk right now and returns how many
+     * are still pending. A chunk that unloads can never have its blocks touched
+     * again, so those tiles cannot wait for the sliced restore.
+     */
+    public int restoreChunk(int chunkX, int chunkZ) {
+        Iterator<DomainTile> iterator = tiles.iterator();
+        while (iterator.hasNext()) {
+            DomainTile tile = iterator.next();
+            DomainGeometry.Tile coord = tile.coord();
+            if ((coord.x() >> 4) != chunkX || (coord.z() >> 4) != chunkZ) continue;
+            iterator.remove();
+            fire.remove(coord);
+            claimed.remove(coord);
             tile.restore();
         }
-        tiles.clear();
-        claimed.clear();
-        fire.clear();
-        phase = DomainPhase.END;
+        if (tiles.isEmpty()) {
+            claimed.clear();
+            fire.clear();
+            phase = DomainPhase.END;
+        }
+        return tiles.size();
+    }
+
+    /** Immediate, complete teardown used by shutdown and by draining a sliced restore. */
+    public void forceEnd() {
+        restoreStep(Integer.MAX_VALUE);
     }
 
     /** Advances one main-thread tick; timing comes from the domain config. */
@@ -190,8 +231,8 @@ public final class Domain {
                     if (ring > radius) {
                         phase = DomainPhase.HOLDING;
                         phaseTick = 0;
-                    } else {
-                        manager.expand(this, ring++);
+                    } else if (manager.expand(this, ring)) {
+                        ring++;
                     }
                 }
             }
@@ -203,6 +244,15 @@ public final class Domain {
             }
         }
         style.tick(this, manager, tickCount);
+    }
+
+    /** Cursor over the tiles of one expansion ring, rebuilt when the ring changes. */
+    public Iterator<DomainGeometry.Tile> expandCursor(int ring) {
+        if (ring != expandRing) {
+            expandRing = ring;
+            expandCursor = DomainGeometry.ring(origin.x(), origin.y(), origin.z(), ring).iterator();
+        }
+        return expandCursor;
     }
 
     /** Convenience used by styles that add temporary blocks above a tile. */

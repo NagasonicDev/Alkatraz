@@ -40,9 +40,11 @@ public class SpellbookVillagerListener implements Listener {
         }
 
         int maxTrades = SpellbookConfig.getVillagerMaxTrades();
-        tradesToAdd = Math.min(tradesToAdd, maxTrades);
+        List<MerchantRecipe> existing = new ArrayList<>(villager.getRecipes());
+        // The cap is per villager, not per event: a profession change may fire again.
+        tradesToAdd = Math.min(tradesToAdd, maxTrades - existing.size());
 
-        if (tradesToAdd == 0) return;
+        if (tradesToAdd <= 0) return;
 
         List<MerchantRecipe> newTrades = new ArrayList<>();
         for (int i = 0; i < tradesToAdd; i++) {
@@ -53,7 +55,7 @@ public class SpellbookVillagerListener implements Listener {
             }
         }
 
-        if (newTrades.size() < maxTrades) {
+        if (existing.size() + newTrades.size() < maxTrades) {
             MerchantRecipe grimoireRecipe = createGrimoireTrade(rng);
             if (grimoireRecipe != null) {
                 newTrades.add(grimoireRecipe);
@@ -61,7 +63,6 @@ public class SpellbookVillagerListener implements Listener {
         }
 
         if (!newTrades.isEmpty()) {
-            List<MerchantRecipe> existing = new ArrayList<>(villager.getRecipes());
             existing.addAll(newTrades);
             villager.setRecipes(existing);
         }
@@ -79,6 +80,8 @@ public class SpellbookVillagerListener implements Listener {
             case 5 -> spellbook = SpellbookFactory.createRandomSpellBook(4, 5);
             default -> spellbook = SpellbookFactory.createRandomSpellBook(1);
         }
+
+        if (spellbook == null) return null;
 
         int emeraldCost = rng.nextInt(costs[0], costs[1] + 1);
         int magicStoneCost = rng.nextInt(costs[2], costs[3] + 1);

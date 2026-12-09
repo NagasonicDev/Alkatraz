@@ -4,6 +4,7 @@ import me.nagasonic.alkatraz.Alkatraz;
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.config.ConfigManager;
 import me.nagasonic.alkatraz.spells.Spell;
+import me.nagasonic.alkatraz.spells.configuration.OptionValue;
 import me.nagasonic.alkatraz.spells.configuration.SpellOption;
 import me.nagasonic.alkatraz.spells.configuration.requirement.implementation.NumberStatRequirement;
 import me.nagasonic.alkatraz.spells.types.AttackSpell;
@@ -45,14 +46,15 @@ public class StarfallCrucible extends AttackSpell {
     private static final int STRIKE_WINDOW_TICKS = 120;
     private static final double AIM_RANGE = 40.0;
     private static final double IMPACT_RADIUS = 3.5;
-    private static final double COMET_HEIGHT = 12.0;
+    private static final double COMET_ORIGIN_LIFT = 2.0;
+    private static final double COMET_ARC_LIFT = 10.0;
     private static final double FALLBACK_CENTER_DISTANCE = 18.0;
     private static final double DEFAULT_PVP_DAMAGE_CAP = 9.0;
 
     private final Random random = new Random();
     private final List<BukkitTask> tasks = new CopyOnWriteArrayList<>();
 
-    private int hitCount = 3;
+    private int hitCount = 15;
     private double pvpDamageCap = DEFAULT_PVP_DAMAGE_CAP;
 
     public StarfallCrucible(String type) {
@@ -66,7 +68,7 @@ public class StarfallCrucible extends AttackSpell {
         YamlConfiguration spellConfig = ConfigManager.getConfig("spells/starfall_crucible.yml").get();
         loadCommonConfig(spellConfig);
         loadOptions();
-        hitCount = Math.max(1, spellConfig.getInt("hit_count", 3));
+        hitCount = Math.max(1, spellConfig.getInt("hit_count", 15));
         pvpDamageCap = Math.max(0.0, ConfigManager.getConfig("spells/starfall_crucible_options.yml").get()
                 .getDouble("pvp_damage_cap", DEFAULT_PVP_DAMAGE_CAP));
     }
@@ -99,15 +101,15 @@ public class StarfallCrucible extends AttackSpell {
     }
 
     private void schedule(Player caster, World world, Location center, ItemStack wand) {
-        List<Location> strikePoints = strikePoints(world, center);
+        List<Location> strikePoints = strikePoints(caster, world, center);
         int comets = strikePoints.size();
         int stagger = comets <= 1 ? 0 : STRIKE_WINDOW_TICKS / (comets - 1);
+        Location origin = cometOrigin(caster);
         Map<UUID, Double> pvpDealt = new ConcurrentHashMap<>();
 
         for (int i = 0; i < comets; i++) {
             Location strike = strikePoints.get(i);
             int delay = i * stagger;
-            Location origin = strike.clone().add(0.0, COMET_HEIGHT, 0.0);
 
             BukkitRunnable strikeTask = new BukkitRunnable() {
                 @Override
@@ -115,6 +117,7 @@ public class StarfallCrucible extends AttackSpell {
                     tasks.removeIf(task -> task.isCancelled());
                     drawCometLanding(caster, strike);
                     impact(caster, world, strike, wand, pvpDealt);
+                    tasks.remove(this);
                 }
             };
             tasks.add(strikeTask.runTaskLater(Alkatraz.getInstance(), delay));
@@ -122,14 +125,14 @@ public class StarfallCrucible extends AttackSpell {
         }
     }
 
-    private List<Location> strikePoints(World world, Location center) {
-        int comets = Math.max(1, optionInt("comets", hitCount));
+    private List<Location> strikePoints(Player caster, World world, Location center) {
+        int comets = Math.max(1, optionInt(caster, "comets", hitCount));
         List<Location> points = new ArrayList<>(comets);
         points.add(groundAt(world, center.clone()));
 
         for (int i = 1; i < comets; i++) {
             double angle = random.nextDouble() * Math.PI * 2.0;
-            double distance = Math.sqrt(random.nextDouble()) * radius();
+            double distance = Math.sqrt(random.nextDouble()) * radius(caster);
             double x = center.getX() + Math.cos(angle) * distance;
             double z = center.getZ() + Math.sin(angle) * distance;
             points.add(groundAt(world, new Location(world, x, center.getY(), z)));
@@ -137,15 +140,16 @@ public class StarfallCrucible extends AttackSpell {
         return points;
     }
 
-    private double radius() {
-        return Math.max(0.0, optionInt("radius", 22));
+    private double radius(Player caster) {
+        return Math.max(0.0, optionInt(caster, "radius", 22));
     }
 
-    private int optionInt(String id, int fallback) {
+    private int optionInt(Player caster, String id, int fallback) {
         SpellOption option = getOption(id);
         if (option == null || option.getOptionValues().isEmpty()) return fallback;
-        int index = Math.max(0, Math.min(option.getDefIndex(), option.getOptionValues().size() - 1));
-        Object value = option.getOptionValues().get(index).getValue();
+        OptionValue<?> selected = option.getSelectedValue(caster);
+        if (selected == null) return fallback;
+        Object value = selected.getValue();
         if (value instanceof Number number) return number.intValue();
         try {
             return Integer.parseInt(value.toString());
@@ -156,10 +160,13 @@ public class StarfallCrucible extends AttackSpell {
 
     private void startCometTrail(Player caster, Location origin, Location strike, int delay) {
         if (delay <= 0) {
-            drawCometTrail(caster, origin, strike, 1.0);
+            for (double progress = 0.0; progress <= 1.0; progress += 0.25) {
+                drawCometTrail(caster, origin, strike, progress);
+            }
             return;
         }
 
+        drawCometTrail(caster, origin, strike, 0.0);
         BukkitRunnable trail = new BukkitRunnable() {
             int elapsed = 0;
 
@@ -177,19 +184,39 @@ public class StarfallCrucible extends AttackSpell {
         tasks.add(trail.runTaskTimer(Alkatraz.getInstance(), 1L, 2L));
     }
 
+    /** The comets launch from just above the caster's head. */
+    private Location cometOrigin(Player caster) {
+        return caster.getEyeLocation().add(0.0, COMET_ORIGIN_LIFT, 0.0);
+    }
+
+    /** Rise-then-fall arc: the straight origin-to-strike line lifted by a sine bump. */
+    private Location arcPoint(Location origin, Location strike, double progress) {
+        double p = Math.max(0.0, Math.min(1.0, progress));
+        double lift = Math.sin(Math.PI * p) * COMET_ARC_LIFT;
+        return new Location(
+                strike.getWorld(),
+                origin.getX() + (strike.getX() - origin.getX()) * p,
+                origin.getY() + (strike.getY() - origin.getY()) * p + lift,
+                origin.getZ() + (strike.getZ() - origin.getZ()) * p
+        );
+    }
+
+    /** Unit travel direction of the arc at {@code progress}, so the tail follows the path. */
+    private Vector arcDirection(Location origin, Location strike, double progress) {
+        double p = Math.max(0.0, Math.min(1.0, progress));
+        Vector direction = strike.toVector().subtract(origin.toVector())
+                .add(new Vector(0.0, COMET_ARC_LIFT * Math.PI * Math.cos(Math.PI * p), 0.0));
+        return direction.lengthSquared() > 1.0E-6 ? direction.normalize() : new Vector(0.0, -1.0, 0.0);
+    }
+
     private void drawCometTrail(Player caster, Location origin, Location strike, double progress) {
-        World world = origin.getWorld();
+        World world = strike.getWorld();
         if (world == null) return;
 
         double p = Math.max(0.0, Math.min(1.0, progress));
-        Location point = new Location(
-                world,
-                origin.getX() + (strike.getX() - origin.getX()) * p,
-                origin.getY() + (strike.getY() - origin.getY()) * p,
-                origin.getZ() + (strike.getZ() - origin.getZ()) * p
-        );
+        Location point = arcPoint(origin, strike, p);
         ElementPalette.Palette palette = ElementPalette.of(Element.FIRE);
-        SpellVfx.projectile(palette.core(), caster, point, new Vector(0.0, -1.0, 0.0), 0.35, 3, 4, 0.8);
+        SpellVfx.projectile(palette.core(), caster, point, arcDirection(origin, strike, p), 0.35, 3, 4, 0.8);
         ParticleCaster.spawn(caster, world, Utils.FLAME, point, 3);
         ParticleCaster.spawn(caster, world, Utils.LAVA, point, 1);
         ParticleCaster.spawn(caster, world, Utils.CLOUD, point.clone().add(0.0, 0.1, 0.0), 2, 0.03, 0.03, 0.03, 0.0);
@@ -221,7 +248,7 @@ public class StarfallCrucible extends AttackSpell {
     private void drawAimMarker(Player caster, Location center, ElementPalette.Palette palette) {
         SpellVfx.ring(palette.core(), caster, center, IMPACT_RADIUS, 24, 0.0, 0.08);
         SpellVfx.column(palette.accent(), caster, center, 3.0, 0.25, 3, 8, 0.2);
-        SpellVfx.ground(palette.core(), caster, center, radius(), radius(), 12, 3, caster.getLocation().getYaw(), 1.0);
+        SpellVfx.ground(palette.core(), caster, center, radius(caster), radius(caster), 12, 3, caster.getLocation().getYaw(), 1.0);
     }
 
     private void impact(Player caster, World world, Location strike, ItemStack wand, Map<UUID, Double> pvpDealt) {

@@ -23,6 +23,7 @@ import me.nagasonic.alkatraz.util.ParticleUtils;
 import me.nagasonic.alkatraz.spells.util.SpellDamageUtil;
 import me.nagasonic.alkatraz.hooks.Protection;
 import me.nagasonic.alkatraz.util.ParticleCaster;
+import me.nagasonic.alkatraz.util.PotionEffectCompat;
 import me.nagasonic.alkatraz.util.Utils;
 import org.bukkit.Color;
 import org.bukkit.*;
@@ -249,7 +250,7 @@ public class WaterSphere extends AttackSpell {
                     le.setVelocity(push.multiply(0.8));
 
                     EffectApplicator.applyPotion(caster, le, new org.bukkit.potion.PotionEffect(
-                            org.bukkit.potion.PotionEffectType.SLOW, 30, 0, false, true
+                            PotionEffectCompat.slowness(), 30, 0, false, true
                     ), WaterSphere.this);
                 }
 

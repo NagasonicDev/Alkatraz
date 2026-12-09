@@ -268,6 +268,12 @@ public class SpellComponentHandler implements Listener {
             snapRadius[count] = comp.getCollisionRadius();
             count++;
         }
+        // Drop references past the live count: the arrays keep their peak capacity,
+        // and otherwise pin components (and their casters) after a busy fight.
+        for (int i = count; i < snapComp.length; i++) {
+            snapComp[i] = null;
+            snapWorld[i] = null;
+        }
         return count;
     }
 
@@ -376,7 +382,9 @@ public class SpellComponentHandler implements Listener {
         } else if (comp instanceof SpellBlockComponent sbc) {
             Block block = sbc.getBlock();
             if (block != null) {
-                try { block.setType(Material.AIR); } catch (Exception ignored) {}
+                // Restore what was there: the component is a hit marker and never
+                // placed the block, so deleting it destroyed real terrain.
+                try { block.setType(sbc.getOriginalType(), false); } catch (Exception ignored) {}
             }
         }
     }

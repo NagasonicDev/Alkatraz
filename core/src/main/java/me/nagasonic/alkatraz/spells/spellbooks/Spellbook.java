@@ -249,10 +249,12 @@ public class Spellbook {
                 return false;
             }
         }
-        player.getInventory().getItemInMainHand().setAmount(player.getInventory().getItemInMainHand().getAmount() - 1);
-
         // All requirements met - begin discovery animation
         playDiscoveryAnimation(player, () -> {
+            // Consume the book only now, from the stack that was actually used (either
+            // hand), so a disconnect during the animation cannot eat it for nothing.
+            if (item.getAmount() > 0) item.setAmount(item.getAmount() - 1);
+
             // Discover the spell
             profile.setDiscoveredSpell(spell, true);
             UnlockManager.refresh(player);

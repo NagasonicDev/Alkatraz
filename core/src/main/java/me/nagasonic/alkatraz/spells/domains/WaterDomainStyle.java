@@ -2,9 +2,9 @@ package me.nagasonic.alkatraz.spells.domains;
 
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
+import me.nagasonic.alkatraz.util.PotionEffectCompat;
 import org.bukkit.Material;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.potion.PotionEffectType;
 
 import java.util.List;
 import java.util.Random;
@@ -28,7 +28,7 @@ public final class WaterDomainStyle implements DomainStyle {
     @Override
     public void affect(Domain domain, LivingEntity target, double factor) {
         target.setFireTicks(0);
-        DomainEffects.add(target, PotionEffectType.SLOW, (int) (60 * factor), 1);
+        DomainEffects.add(target, PotionEffectCompat.slowness(), (int) (60 * factor), 1);
         DomainEffects.pull(target, domain.center(), 0.24 * factor);
     }
 

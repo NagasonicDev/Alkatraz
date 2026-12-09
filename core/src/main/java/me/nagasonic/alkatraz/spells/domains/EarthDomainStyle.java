@@ -2,9 +2,9 @@ package me.nagasonic.alkatraz.spells.domains;
 
 import me.nagasonic.alkatraz.api.Element;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
+import me.nagasonic.alkatraz.util.PotionEffectCompat;
 import org.bukkit.Material;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.potion.PotionEffectType;
 
 import java.util.List;
 import java.util.Random;
@@ -39,6 +39,6 @@ public final class EarthDomainStyle implements DomainStyle {
 
     @Override
     public void affect(Domain domain, LivingEntity target, double factor) {
-        DomainEffects.add(target, PotionEffectType.SLOW, (int) (50 * factor), 0);
+        DomainEffects.add(target, PotionEffectCompat.slowness(), (int) (50 * factor), 0);
     }
 }

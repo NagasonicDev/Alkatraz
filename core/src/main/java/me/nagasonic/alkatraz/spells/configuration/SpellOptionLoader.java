@@ -109,8 +109,6 @@ public class SpellOptionLoader {
         }
 
         parsed.values().forEach(spell::addOption);
-
-        applyDefaultImpacts(Bukkit.getOnlinePlayers());
     }
 
     // =========================================================================
@@ -207,7 +205,15 @@ public class SpellOptionLoader {
         Material icon = parseMaterial(iconStr, filePath, valueKey + ".icon");
 
         Object rawValue   = section.get("value");
-        Object typedValue = coerceValue(rawValue, valueTypeStr, filePath, valueKey);
+        Object typedValue;
+        try {
+            typedValue = coerceValue(rawValue, valueTypeStr, filePath, valueKey);
+        } catch (RuntimeException e) {
+            // One bad value must not abort the whole reload half-way through.
+            warn(filePath, valueKey, "Invalid value '" + rawValue
+                    + "' for value_type '" + valueTypeStr + "': " + e.getMessage());
+            return null;
+        }
 
         @SuppressWarnings({"unchecked", "rawtypes"})
         OptionValue<?> optionValue =
@@ -343,17 +349,18 @@ public class SpellOptionLoader {
         Bukkit.getPluginManager().registerEvents(DEFAULT_IMPACT_LISTENER, Alkatraz.getInstance());
     }
 
-    private static void applyDefaultImpacts(Iterable<? extends Player> players) {
+    public static void applyDefaultImpacts(Iterable<? extends Player> players) {
         for (Player player : players) {
             applyDefaultImpacts(player);
         }
     }
 
     /**
-     * Default values are only selected lazily by SpellOption, so their impacts
-     * never reach a profile until a player opens the menu. Apply them at load
-     * for players who have not made a choice; a persisted choice is left alone
-     * so reload cannot overwrite or double-apply selected impacts.
+     * Applies the impacts of each option's effective selection: the player's
+     * persisted choice, or the default when they have none. Default values are
+     * only selected lazily by SpellOption, so their impacts never reach a
+     * profile until a player opens the menu or this runs. Called on join and
+     * once after a reload has rebuilt the registry and cleared modifiers.
      */
     private static void applyDefaultImpacts(Player player) {
         MagicProfile profile = ProfileManager.getProfile(player, MagicProfile.class);
@@ -363,7 +370,6 @@ public class SpellOptionLoader {
             for (SpellOption option : spell.getAllOptions().values()) {
                 if (option.getRole() != SpellOption.OptionRole.NORMAL
                         || option.getOptionValues().isEmpty()) continue;
-                if (profile.getSpellOption(spell.getId() + "." + option.getId()) != null) continue;
 
                 OptionValue<?> value = option.getSelectedValue(player);
                 if (value != null) value.applyImpacts(player);

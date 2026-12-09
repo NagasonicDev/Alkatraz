@@ -11,11 +11,11 @@ import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
+import me.nagasonic.alkatraz.util.AttributeCompat;
 import me.nagasonic.alkatraz.util.ParticleCaster;
 import me.nagasonic.alkatraz.util.Utils;
 import org.bukkit.Color;
 import org.bukkit.Location;
-import org.bukkit.attribute.Attribute;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Mob;
@@ -162,7 +162,8 @@ public class Swift extends Spell {
 
     @Override
     public boolean canMobCast(Mob m) {
-        double dif = m.getHealth() /  m.getAttribute(Attribute.GENERIC_MAX_HEALTH).getValue();
+        double maxHealth = AttributeCompat.maxHealth(m);
+        double dif = maxHealth <= 0 ? 1.0 : m.getHealth() / maxHealth;
         if (dif <= 0.3){
             return true;
         }

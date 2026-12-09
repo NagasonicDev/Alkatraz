@@ -11,12 +11,12 @@ import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
+import me.nagasonic.alkatraz.util.AttributeCompat;
 import me.nagasonic.alkatraz.util.ParticleCaster;
 import me.nagasonic.alkatraz.util.Utils;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.attribute.Attribute;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -133,8 +133,9 @@ public class LesserHeal extends Spell {
                 if (heal > maxHeal){
                     heal = maxHeal;
                 }
-                if (p.getAttribute(Attribute.GENERIC_MAX_HEALTH).getValue() < p.getHealth() + heal){
-                    p.setHealth(p.getAttribute(Attribute.GENERIC_MAX_HEALTH).getValue());
+                double maxHealth = AttributeCompat.maxHealth(p);
+                if (maxHealth < p.getHealth() + heal){
+                    p.setHealth(maxHealth);
                 }else p.setHealth(p.getHealth() + heal);
                 drawLesserColumn(p);
             }else{
@@ -146,8 +147,9 @@ public class LesserHeal extends Spell {
                 if (heal > maxHeal){
                     heal = maxHeal;
                 }
-                if (target.getAttribute(Attribute.GENERIC_MAX_HEALTH).getValue() < target.getHealth() + heal){
-                    target.setHealth(target.getAttribute(Attribute.GENERIC_MAX_HEALTH).getValue());
+                double maxHealth = AttributeCompat.maxHealth(target);
+                if (maxHealth < target.getHealth() + heal){
+                    target.setHealth(maxHealth);
                 }else target.setHealth(target.getHealth() + heal);
                 drawLesserColumn(target);
             }
@@ -161,8 +163,9 @@ public class LesserHeal extends Spell {
         if (heal > maxHeal){
             heal = maxHeal;
         }
-        if (caster.getAttribute(Attribute.GENERIC_MAX_HEALTH).getValue() < caster.getHealth() + heal){
-            caster.setHealth(caster.getAttribute(Attribute.GENERIC_MAX_HEALTH).getValue());
+        double maxHealth = AttributeCompat.maxHealth(caster);
+        if (maxHealth < caster.getHealth() + heal){
+            caster.setHealth(maxHealth);
         }else caster.setHealth(caster.getHealth() + heal);
         drawLesserColumn(caster);
     }
@@ -246,6 +249,6 @@ public class LesserHeal extends Spell {
 
     @Override
     public boolean canMobCast(Mob mob){
-        return mob.getHealth() < mob.getAttribute(Attribute.GENERIC_MAX_HEALTH).getValue();
+        return mob.getHealth() < AttributeCompat.maxHealth(mob);
     }
 }

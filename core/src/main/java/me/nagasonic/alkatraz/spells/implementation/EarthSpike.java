@@ -37,6 +37,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,6 +73,10 @@ public class EarthSpike extends AttackSpell implements Listener {
     private long selfDestructTicks;
     private boolean blockDamage;
     private long recoverTime;
+
+    /** Originals of spikes still standing; restored by cancelTasks() on reload/disable. */
+    private final java.util.Set<Map<Location, Material>> pendingRestores =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public EarthSpike(String type) {
         super(type);
@@ -132,6 +137,7 @@ public class EarthSpike extends AttackSpell implements Listener {
 
         Map<Location, Material> originals = new HashMap<>();
         int maxHeight = 0;
+        if (selfDestruct || recoverTime > 0) pendingRestores.add(originals);
 
         for (Map.Entry<BlockFace, Integer> entry : columns.entrySet()) {
             int h = Math.max(1, (int) Math.round(entry.getValue() * heightMultiplier));
@@ -225,31 +231,14 @@ public class EarthSpike extends AttackSpell implements Listener {
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    for (Map.Entry<Location, Material> e : originals.entrySet()) {
-                        // WAS: e.getKey().getBlock().setType(e.getValue(), false);
-                        // restoreAll re-checks Protection PER BLOCK.
-                        Location loc = e.getKey();
-                        if (loc == null || loc.getWorld() == null) continue;
-                        Block block = loc.getBlock();
-                        if (block.getType() == e.getValue()) continue;
-                        if (!Protection.blockEdit(player, loc)) continue;
-                        block.setType(e.getValue(), false);
-                    }
+                    restore(originals, player);
                 }
             }.runTaskLater(Alkatraz.getInstance(), maxHeight + selfDestructTicks);
         } else if (recoverTime > 0 && !originals.isEmpty()) {
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    for (Map.Entry<Location, Material> e : originals.entrySet()) {
-                        // restoreAll re-checks Protection PER BLOCK.
-                        Location loc = e.getKey();
-                        if (loc == null || loc.getWorld() == null) continue;
-                        Block block = loc.getBlock();
-                        if (block.getType() == e.getValue()) continue;
-                        if (!Protection.blockEdit(player, loc)) continue;
-                        block.setType(e.getValue(), false);
-                    }
+                    restore(originals, player);
                 }
             }.runTaskLater(Alkatraz.getInstance(), recoverTime * 20);
         }
@@ -283,6 +272,7 @@ public class EarthSpike extends AttackSpell implements Listener {
         boolean selfDestruct = false;
         Map<Location, Material> originals = new HashMap<>();
         int maxHeight = 7;
+        if (recoverTime > 0) pendingRestores.add(originals);
 
         drawSpikeCluster(props, caster, target.getLocation().add(0.5, 0.05, 0.5), maxHeight);
 
@@ -371,34 +361,37 @@ public class EarthSpike extends AttackSpell implements Listener {
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    for (Map.Entry<Location, Material> e : originals.entrySet()) {
-                        // WAS: e.getKey().getBlock().setType(e.getValue(), false);
-                        // restoreAll re-checks Protection PER BLOCK.
-                        Location loc = e.getKey();
-                        if (loc == null || loc.getWorld() == null) continue;
-                        Block block = loc.getBlock();
-                        if (block.getType() == e.getValue()) continue;
-                        if (!Protection.blockEdit(caster, loc)) continue;
-                        block.setType(e.getValue(), false);
-                    }
+                    restore(originals, caster);
                 }
             }.runTaskLater(Alkatraz.getInstance(), maxHeight + selfDestructTicks);
         } else if (recoverTime > 0 && !originals.isEmpty()) {
             new BukkitRunnable() {
                 @Override
                 public void run() {
-                    for (Map.Entry<Location, Material> e : originals.entrySet()) {
-                        // restoreAll re-checks Protection PER BLOCK.
-                        Location loc = e.getKey();
-                        if (loc == null || loc.getWorld() == null) continue;
-                        Block block = loc.getBlock();
-                        if (block.getType() == e.getValue()) continue;
-                        if (!Protection.blockEdit(caster, loc)) continue;
-                        block.setType(e.getValue(), false);
-                    }
+                    restore(originals, caster);
                 }
             }.runTaskLater(Alkatraz.getInstance(), recoverTime * 20);
         }
+    }
+
+    @Override
+    public void cancelTasks() {
+        for (Map<Location, Material> originals : new ArrayList<>(pendingRestores)) {
+            restore(originals, null);
+        }
+    }
+
+    /** Puts tracked terrain back and stops tracking it. */
+    private void restore(Map<Location, Material> originals, LivingEntity caster) {
+        for (Map.Entry<Location, Material> e : originals.entrySet()) {
+            Location loc = e.getKey();
+            if (loc == null || loc.getWorld() == null) continue;
+            Block block = loc.getBlock();
+            if (block.getType() == e.getValue()) continue;
+            if (!Protection.blockEdit(caster, loc)) continue;
+            block.setType(e.getValue(), false);
+        }
+        pendingRestores.remove(originals);
     }
 
     /**

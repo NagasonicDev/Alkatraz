@@ -11,10 +11,9 @@ import java.util.stream.Collectors;
  * A spell without the block keeps {@link #DEFAULT}; an empty {@code allowed_worlds}
  * list allows every world.
  */
-public record SpellLimits(int maxTargets, int maxActivePerCaster, int maxBlocksChanged,
-                          Set<String> allowedWorlds, boolean requireLineOfSight) {
+public record SpellLimits(Set<String> allowedWorlds) {
 
-    public static final SpellLimits DEFAULT = new SpellLimits(8, 1, 0, Set.of(), false);
+    public static final SpellLimits DEFAULT = new SpellLimits(Set.of());
 
     public SpellLimits {
         // World names are case-insensitive on both sides: lowercase once on parse.
@@ -27,12 +26,7 @@ public record SpellLimits(int maxTargets, int maxActivePerCaster, int maxBlocksC
 
     public static SpellLimits from(ConfigurationSection section) {
         if (section == null) return DEFAULT;
-        return new SpellLimits(
-                section.getInt("max_targets", DEFAULT.maxTargets),
-                section.getInt("max_active_per_caster", DEFAULT.maxActivePerCaster),
-                section.getInt("max_blocks_changed", DEFAULT.maxBlocksChanged),
-                Set.copyOf(section.getStringList("allowed_worlds")),
-                section.getBoolean("require_line_of_sight", DEFAULT.requireLineOfSight));
+        return new SpellLimits(Set.copyOf(section.getStringList("allowed_worlds")));
     }
 
     public boolean allowsWorld(String worldName) {

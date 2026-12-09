@@ -29,7 +29,7 @@ public abstract class DomainCastSpell extends Spell {
     @Override
     public void loadConfiguration() {
         // getId() is populated by loadCommonConfig() below, so derive the path from the
-        // constructor's type token (e.g. ATLAS_UNBOUND -> atlas_unbound) instead.
+        // constructor's type token (e.g. PRIMORDIAL_BASTION -> primordial_bastion) instead.
         String path = "spells/" + type.toLowerCase(Locale.ROOT);
         Alkatraz.getInstance().saveConfig(path + "_options.yml");
         Alkatraz.getInstance().save(path + ".yml");

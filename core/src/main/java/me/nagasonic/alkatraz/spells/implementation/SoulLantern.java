@@ -115,7 +115,7 @@ public class SoulLantern extends Spell {
                     double distanceSq = at.distanceSquared(feet);
                     if (distanceSq > pull * pull || distanceSq < 4.0) continue;
                     Vector toward = feet.toVector().subtract(at.toVector());
-                    Utils.safeNormalizeInPlace(toward);
+                    toward = Utils.safeNormalize(toward);
                     drop.setVelocity(toward.multiply(0.35));
                 }
             }

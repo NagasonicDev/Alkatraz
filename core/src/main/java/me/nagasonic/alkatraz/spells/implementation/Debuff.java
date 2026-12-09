@@ -12,6 +12,7 @@ import me.nagasonic.alkatraz.spells.spellbooks.Spellbook;
 import me.nagasonic.alkatraz.spells.vfx.CastCircle;
 import me.nagasonic.alkatraz.spells.vfx.ElementPalette;
 import me.nagasonic.alkatraz.spells.vfx.SpellVfx;
+import me.nagasonic.alkatraz.util.PotionEffectCompat;
 import me.nagasonic.alkatraz.util.Utils;
 import org.bukkit.Color;
 import org.bukkit.*;
@@ -120,7 +121,7 @@ public class Debuff extends Spell {
         if (target == null) return;
 
         int durationTicks = baseDuration * 20;
-        target.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, durationTicks, 1, false, true));
+        target.addPotionEffect(new PotionEffect(PotionEffectCompat.slowness(), durationTicks, 1, false, true));
         target.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, durationTicks, 0, false, true));
         // Same mark as the player path so the debuff is visible to players fighting the mob.
         SpellVfx.selfAura(CAST_COLOR, caster, target, TARGET_AURA_RADIUS, TARGET_AURA_POINTS, 0.0);

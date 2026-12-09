@@ -612,13 +612,14 @@ public final class SpellVfx {
         Location scratch = new Location(world, 0.0, 0.0, 0.0);
 
         List<Location> sector = sectorGeometry(center, radius, arcDegrees, startAngleDegrees, arcSteps, radialSteps);
-        int boundary = (clampPoints(arcSteps) + 1) * (clampPoints(radialSteps) + 1);
+        int columnSize = clampPoints(radialSteps) + 1;
         int index = 0;
         for (Location point : sector) {
             scratch.setX(point.getX());
             scratch.setY(point.getY());
             scratch.setZ(point.getZ());
-            boolean isRim = index >= boundary - (clampPoints(radialSteps) + 1);
+            // Every column ends at the rim, not just the last angular column.
+            boolean isRim = index % columnSize == columnSize - 1;
             ParticleCaster.spawn(caster, world, Utils.DUST, scratch, 0,
                     isRim ? palette.coreDust() : palette.deepDust());
             index++;

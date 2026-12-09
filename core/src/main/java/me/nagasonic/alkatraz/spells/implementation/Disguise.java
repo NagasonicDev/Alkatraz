@@ -301,8 +301,9 @@ public class Disguise extends Spell implements Listener {
     private void onInventoryClose(InventoryCloseEvent e) {
         if (!(e.getPlayer() instanceof Player closer)) return;
 
-        DisguiseProperties props = activeCasts.remove(closer.getUniqueId());
+        DisguiseProperties props = activeCasts.get(closer.getUniqueId());
         if (props == null || !e.getInventory().equals(props.gui)) return;
+        activeCasts.remove(closer.getUniqueId());
 
         if (!props.selected) {
             closer.sendMessage(format(lang().get("spells.disguise.no_player_chosen")));

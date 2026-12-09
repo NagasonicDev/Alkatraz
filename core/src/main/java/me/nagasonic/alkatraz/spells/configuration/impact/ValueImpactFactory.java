@@ -184,12 +184,9 @@ public final class ValueImpactFactory {
             }
             throw new IllegalArgumentException("Impact type '" + type + "' cannot be used as a spell value impact");
         }
-        if (builder == null) {
-            throw new IllegalArgumentException(
-                    "Unknown impact type '" + type + "'. " +
-                    "Registered types: " + REGISTRY.keySet());
-        }
-        return builder.build(spell, section);
+        throw new IllegalArgumentException(
+                "Unknown impact type '" + type + "'. " +
+                "Registered types: " + REGISTRY.keySet());
     }
 
     /** Returns true if a builder is registered for the given type string. */

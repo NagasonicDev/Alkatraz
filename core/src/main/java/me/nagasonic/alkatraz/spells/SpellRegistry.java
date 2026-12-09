@@ -17,24 +17,21 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 
 public class SpellRegistry {
-    /** Immutable snapshot of all four spell maps, published with a single volatile write. */
+    /** Immutable snapshot of all three spell maps, published with a single volatile write. */
     private static final class SpellMaps {
         final Map<Class<?>, Spell> allSpells;
         final Map<String, Spell> allSpellsByID;
-        final Map<String, Spell> allSpellsByIdFull;
         final Map<String, Spell> allSpellsByCode;
 
         SpellMaps(Map<Class<?>, Spell> allSpells, Map<String, Spell> allSpellsByID,
-                  Map<String, Spell> allSpellsByIdFull, Map<String, Spell> allSpellsByCode) {
+                  Map<String, Spell> allSpellsByCode) {
             this.allSpells = allSpells;
             this.allSpellsByID = allSpellsByID;
-            this.allSpellsByIdFull = allSpellsByIdFull;
             this.allSpellsByCode = allSpellsByCode;
         }
     }
 
     private static volatile SpellMaps maps = new SpellMaps(
-            Collections.unmodifiableMap(new HashMap<>()),
             Collections.unmodifiableMap(new HashMap<>()),
             Collections.unmodifiableMap(new HashMap<>()),
             Collections.unmodifiableMap(new HashMap<>()));
@@ -135,12 +132,12 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
         registerIfEnabled("eye_of_the_firmament", () -> new EyeOfTheFirmament("EYE_OF_THE_FIRMAMENT"));
         registerIfEnabled("tidal_reservoir", () -> new TidalReservoir("TIDAL_RESERVOIR"));
         registerIfEnabled("world_gate", () -> new WorldGate("WORLD_GATE"));
-        registerIfEnabled("atlas_unbound", () -> new AtlasUnbound("ATLAS_UNBOUND"));
-        registerIfEnabled("starfall_cataclysm", () -> new StarfallCataclysm("STARFALL_CATACLYSM"));
-        registerIfEnabled("covenant_of_the_first_dawn", () -> new CovenantOfTheFirstDawn("COVENANT_OF_THE_FIRST_DAWN"));
-        registerIfEnabled("hollow_kings_court", () -> new HollowKingsCourt("HOLLOW_KINGS_COURT"));
-        registerIfEnabled("empyrean_passage", () -> new EmpyreanPassage("EMPYREAN_PASSAGE"));
-        registerIfEnabled("leviathans_testament", () -> new LeviathansTestament("LEVIATHANS_TESTAMENT"));
+        registerIfEnabled("primordial_bastion", () -> new AtlasUnbound("PRIMORDIAL_BASTION"));
+        registerIfEnabled("infernal_sovereignty", () -> new StarfallCataclysm("INFERNAL_SOVEREIGNTY"));
+        registerIfEnabled("empyrean_ascendance", () -> new CovenantOfTheFirstDawn("EMPYREAN_ASCENDANCE"));
+        registerIfEnabled("umbral_oblivion", () -> new HollowKingsCourt("UMBRAL_OBLIVION"));
+        registerIfEnabled("celestial_expanse", () -> new EmpyreanPassage("CELESTIAL_EXPANSE"));
+        registerIfEnabled("abyssal_dominion", () -> new LeviathansTestament("ABYSSAL_DOMINION"));
     }
 
     /**
@@ -164,7 +161,6 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
 
     public static void registerSpells() {
         maps = new SpellMaps(Collections.unmodifiableMap(new HashMap<>()),
-                Collections.unmodifiableMap(new HashMap<>()),
                 Collections.unmodifiableMap(new HashMap<>()),
                 Collections.unmodifiableMap(new HashMap<>()));
         registeredCount.set(0);
@@ -219,23 +215,21 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
     public static void registerSpell(Spell spell){
         long start = System.nanoTime();
         spell.loadConfiguration();
-        if (!validateSpellCode(spell, maps.allSpellsByIdFull.values())) {
+        if (!validateSpellCode(spell, maps.allSpellsByID.values())) {
             return;
         }
-        // Build the replacement set first, then swap all four maps in one pass so
+        // Build the replacement set first, then swap all three maps in one pass so
         // concurrent readers cannot observe a spell present in some maps but not others.
         Map<Class<?>, Spell> spells = new HashMap<>(maps.allSpells);
         spells.put(spell.getClass(), spell);
         Map<String, Spell> byId = new HashMap<>(maps.allSpellsByID);
         byId.put(spell.getId().toLowerCase(java.util.Locale.ROOT), spell);
-        Map<String, Spell> byIdFull = new HashMap<>(maps.allSpellsByIdFull);
-        byIdFull.put(spell.getId().toLowerCase(java.util.Locale.ROOT), spell);
         Map<String, Spell> byCode = new HashMap<>(maps.allSpellsByCode);
         if (spell.getCode() != null && !spell.getCode().trim().isEmpty()) {
             byCode.put(spell.getCode().trim().toUpperCase(java.util.Locale.ROOT), spell);
         }
         maps = new SpellMaps(Collections.unmodifiableMap(spells), Collections.unmodifiableMap(byId),
-                Collections.unmodifiableMap(byIdFull), Collections.unmodifiableMap(byCode));
+                Collections.unmodifiableMap(byCode));
         Alkatraz.logHigh("Registered spell: " + spell.getId() + " (" + spell.getElement() + ") in "
                 + (System.nanoTime() - start) / 1_000_000 + "ms");
     }
@@ -256,14 +250,12 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
         }
         ApiSpellAdapter adapter = new ApiSpellAdapter(apiSpell);
         adapter.loadConfiguration();
-        if (!validateSpellCode(adapter, maps.allSpellsByIdFull.values())) {
+        if (!validateSpellCode(adapter, maps.allSpellsByID.values())) {
             return;
         }
         String id = adapter.getId().toLowerCase(java.util.Locale.ROOT);
         // Build all affected maps first, then swap them together so concurrent readers
         // cannot observe the spell in one lookup map but not another.
-        Map<String, Spell> combinedFull = new HashMap<>(maps.allSpellsByIdFull);
-        combinedFull.put(id, adapter);
         Map<String, Spell> byId = new HashMap<>(maps.allSpellsByID);
         byId.put(id, adapter);
         Map<String, Spell> byCode = new HashMap<>(maps.allSpellsByCode);
@@ -271,15 +263,11 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
             byCode.put(adapter.getCode().trim().toUpperCase(java.util.Locale.ROOT), adapter);
         }
         maps = new SpellMaps(maps.allSpells, Collections.unmodifiableMap(byId),
-                Collections.unmodifiableMap(combinedFull), Collections.unmodifiableMap(byCode));
+                Collections.unmodifiableMap(byCode));
         REGISTERED_API_SPELLS.add(apiSpell);
         Alkatraz.logHigh("Registered API spell: " + adapter.getId());
     }
 
-
-    public static Map<String, Spell> getAllSpellsByIdFull() {
-        return maps.allSpellsByIdFull;
-    }
 
     private static boolean validateSpellCode(Spell spell, java.util.Collection<Spell> existingSpells) {
         String code = spell.getCode();
@@ -314,13 +302,11 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
     private static boolean registerSpell(Spell spell,
             Map<Class<?>, Spell> spells,
             Map<String, Spell> byId,
-            Map<String, Spell> byIdFull,
             Map<String, Spell> byCode) {
         spell.loadConfiguration();
-        if (!validateSpellCode(spell, byIdFull.values())) return false;
+        if (!validateSpellCode(spell, byId.values())) return false;
         spells.put(spell.getClass(), spell);
         byId.put(spell.getId().toLowerCase(java.util.Locale.ROOT), spell);
-        byIdFull.put(spell.getId().toLowerCase(java.util.Locale.ROOT), spell);
         if (spell.getCode() != null && !spell.getCode().trim().isEmpty()) {
             byCode.put(spell.getCode().trim().toUpperCase(java.util.Locale.ROOT), spell);
         }
@@ -333,13 +319,11 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
     private static void registerApiSpell(me.nagasonic.alkatraz.api.spells.Spell apiSpell,
             Map<Class<?>, Spell> spells,
             Map<String, Spell> byId,
-            Map<String, Spell> byIdFull,
             Map<String, Spell> byCode) {
         ApiSpellAdapter adapter = new ApiSpellAdapter(apiSpell);
         adapter.loadConfiguration();
-        if (!validateSpellCode(adapter, byIdFull.values())) return;
+        if (!validateSpellCode(adapter, byId.values())) return;
         String id = adapter.getId().toLowerCase(java.util.Locale.ROOT);
-        byIdFull.put(id, adapter);
         byId.put(id, adapter);
         if (adapter.getCode() != null && !adapter.getCode().trim().isEmpty()) {
             byCode.put(adapter.getCode().trim().toUpperCase(java.util.Locale.ROOT), adapter);
@@ -351,7 +335,7 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
         // Stop any long-lived tasks owned by the outgoing spell instances before
         // they are replaced, so detached upkeep loops (Stealth, ...) cannot keep
         // charging mana/altering players across reloads.
-        for (Spell old : new java.util.ArrayList<>(maps.allSpellsByIdFull.values())) {
+        for (Spell old : new java.util.ArrayList<>(maps.allSpellsByID.values())) {
             try { old.cancelTasks(); } catch (Exception ignored) { }
             if (old instanceof Listener) {
                 HandlerList.unregisterAll((Listener) old);
@@ -379,10 +363,9 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
         }
 
         // Build the complete replacement maps first, so readers never observe a
-        // half-populated registry during reload. Swap all four in one pass.
+        // half-populated registry during reload. Swap all three in one pass.
         Map<Class<?>, Spell> newAllSpells = new HashMap<>();
         Map<String, Spell> newById = new HashMap<>();
-        Map<String, Spell> newByIdFull = new HashMap<>();
         Map<String, Spell> newByCode = new HashMap<>();
 
         REGISTERED_API_SPELLS.clear();
@@ -398,19 +381,22 @@ private static final List<me.nagasonic.alkatraz.api.spells.Spell> REGISTERED_API
                     me.nagasonic.alkatraz.config.ConfigManager.getConfig("spells/" + id + ".yml").get();
             if (!spellConfig.getBoolean("enabled")) continue;
             Spell spell = factory.get();
-            if (registerSpell(spell, newAllSpells, newById, newByIdFull, newByCode)) {
+            if (registerSpell(spell, newAllSpells, newById, newByCode)) {
                 registeredCount.incrementAndGet();
             }
         }
         for (me.nagasonic.alkatraz.api.spells.Spell apiSpell : apiSpells) {
-            registerApiSpell(apiSpell, newAllSpells, newById, newByIdFull, newByCode);
+            registerApiSpell(apiSpell, newAllSpells, newById, newByCode);
         }
 
         maps = new SpellMaps(Collections.unmodifiableMap(newAllSpells),
                 Collections.unmodifiableMap(newById),
-                Collections.unmodifiableMap(newByIdFull),
                 Collections.unmodifiableMap(newByCode));
         REGISTERED_API_SPELLS.addAll(apiSpells);
+        // Modifiers were cleared above: re-apply each player's effective option
+        // selection against the new registry, once for all spells.
+        me.nagasonic.alkatraz.spells.configuration.SpellOptionLoader
+                .applyDefaultImpacts(org.bukkit.Bukkit.getOnlinePlayers());
         Alkatraz.logInfo("Registered " + registeredCount.get() + " spells.");
     }
 }
