@@ -28,7 +28,9 @@ FIREBALL="${WORKDIR}/plugins/Alkatraz/spells/fireball.yml"
 if [ -f "$FIREBALL" ]; then
     cp "$FIREBALL" "${FIREBALL}.ci-bak"
 
-    sed -i -E "s/^id:.*/id: 'ci_bogus'/" "$FIREBALL"
+    # Not anchored at line start: shipped spell YAMLs may carry a UTF-8 BOM
+    # on line 1, which would defeat a ^id: match and leave the id unchanged.
+    sed -i -E "s/id: 'fireball'/id: 'ci_bogus'/" "$FIREBALL"
     MARKER=$(wc -l < "$LOG_FILE")
     send_command "alkatraz reload"
     wait_for_new_log_match $((MARKER + 1)) "Spell id mismatch: expected 'fireball'" "spell id mismatch reported on reload"

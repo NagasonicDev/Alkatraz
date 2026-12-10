@@ -63,6 +63,9 @@ boosters:
 
 # Recurring schedules (Agent D). Times are wall-clock based; missed runs during
 # downtime are skipped (no catch-up burst) and boost durations are not paused.
+# A schedule without first_run_at first fires one interval after the server
+# starts; set first_run_at (epoch seconds or milliseconds) to anchor the
+# schedule to a wall-clock time instead.
 schedules:
   weekend_progression:
     booster_id: swift_progression

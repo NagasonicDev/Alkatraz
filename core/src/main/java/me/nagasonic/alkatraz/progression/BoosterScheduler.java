@@ -357,7 +357,12 @@ public class BoosterScheduler {
         boolean enabled = sec.getBoolean("enabled", true);
         long endAt = sec.getLong("end_at", sec.getLong("until", 0L));
         long firstRun = sec.getLong("first_run_at", sec.getLong("start_at", 0L));
-        if (firstRun == 0) firstRun = now;
+        if (firstRun == 0) {
+            // No explicit start time: a recurring schedule first fires one
+            // interval after load instead of bursting at every server start.
+            // A one-shot schedule (no interval) still fires immediately.
+            firstRun = interval > 0 ? now + interval : now;
+        }
         if (firstRun > 0 && firstRun < 1_000_000_000_000L) firstRun = firstRun * 1000L;
         if (endAt > 0 && endAt < 1_000_000_000_000L) endAt = endAt * 1000L;
         return new Schedule(id, boosterId, scope, scopeKey, target, multiplier, duration, interval,
