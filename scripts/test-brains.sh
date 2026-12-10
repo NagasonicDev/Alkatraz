@@ -30,6 +30,7 @@ assert_window_contains() {
     else
         echo "  FAIL: $test_name (pattern not found after line $from_line: $pattern)"
         echo "RESULT:FAIL:$test_name"
+        record_failure "$test_name" "pattern not found after line $from_line: $pattern"
         FAIL_COUNT=$((FAIL_COUNT + 1))
     fi
 }
@@ -39,6 +40,7 @@ assert_window_not_contains() {
     if tail -n +"$from_line" "$LOG_FILE" | grep -qE "$pattern"; then
         echo "  FAIL: $test_name (unexpected pattern after line $from_line: $pattern)"
         echo "RESULT:FAIL:$test_name"
+        record_failure "$test_name" "unexpected pattern after line $from_line: $pattern"
         FAIL_COUNT=$((FAIL_COUNT + 1))
     else
         echo "  PASS: $test_name"
@@ -46,6 +48,7 @@ assert_window_not_contains() {
         PASS_COUNT=$((PASS_COUNT + 1))
     fi
 }
+
 
 # --- Section 1: Startup registration ---------------------------------------
 begin_test_section "Brain registration"
@@ -67,6 +70,11 @@ assert_log_contains "Registered brain 'summoned_knight' \(wand=null, melee-range
     "summoned_knight summon brain preloaded"
 assert_log_contains "Registered brain 'summoned_horse' \(wand=null, melee-range=2\.5\)" \
     "summoned_horse summon brain preloaded"
+
+# The other five magic-mob brains register under their MagicEntityType ids.
+for brain_id in cinderbound_hexer tideglass_acolyte runebound_warden galehook_marauder lanternless_penitent; do
+    assert_log_contains "Registered brain '${brain_id}'" "${brain_id} brain registered"
+done
 
 end_test_section
 

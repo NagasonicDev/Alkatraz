@@ -109,9 +109,10 @@ public final class MagicItemBootstrap {
         MagicItemRegistries.ENGRAVING_DEFINITIONS.clear();
         loadDefinitions();
         CraftingEventRouter.registerDefaultAdapters();
-        MagicItemRecipeManager.registerRecipes();
+        int registeredRecipes = MagicItemRecipeManager.registerRecipes();
         ImbueManager.initialize();
         MagicItemRecipeManager.registerImbuingRecipes();
+        Alkatraz.logInfo("Registered " + registeredRecipes + " recipes.");
     }
 
     /** Addon entry point: register a new component type at runtime. */

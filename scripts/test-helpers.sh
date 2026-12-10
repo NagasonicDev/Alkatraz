@@ -126,6 +126,36 @@ run_command_and_expect() {
     wait_for_new_log_match "$from_line" "$pattern" "$test_name"
 }
 
+# Windowed assertions: grep only log lines written at/after $from_line, so a
+# match from an earlier section cannot false-pass this one.
+assert_window_contains() {
+    local from_line="$1" pattern="$2" test_name="$3"
+    if tail -n +"$from_line" "$LOG_FILE" | grep -qE "$pattern" 2>/dev/null; then
+        echo "  PASS: $test_name"
+        echo "RESULT:PASS:$test_name"
+        PASS_COUNT=$((PASS_COUNT + 1))
+    else
+        echo "  FAIL: $test_name (pattern not found after line $from_line: $pattern)"
+        echo "RESULT:FAIL:$test_name"
+        record_failure "$test_name" "pattern not found after line $from_line: $pattern"
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+    fi
+}
+
+assert_window_not_contains() {
+    local from_line="$1" pattern="$2" test_name="$3"
+    if tail -n +"$from_line" "$LOG_FILE" | grep -qE "$pattern" 2>/dev/null; then
+        echo "  FAIL: $test_name (unexpected pattern after line $from_line: $pattern)"
+        echo "RESULT:FAIL:$test_name"
+        record_failure "$test_name" "unexpected pattern after line $from_line: $pattern"
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+    else
+        echo "  PASS: $test_name"
+        echo "RESULT:PASS:$test_name"
+        PASS_COUNT=$((PASS_COUNT + 1))
+    fi
+}
+
 begin_test_section() {
     CURRENT_SECTION="$1"
     echo ""

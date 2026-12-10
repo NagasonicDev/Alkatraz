@@ -32,6 +32,7 @@ assert_window_contains() {
     else
         echo "  FAIL: $test_name (pattern not found after line $from_line: $pattern)"
         echo "RESULT:FAIL:$test_name"
+        record_failure "$test_name" "pattern not found after line $from_line: $pattern"
         FAIL_COUNT=$((FAIL_COUNT + 1))
     fi
 }
@@ -41,6 +42,7 @@ assert_window_not_contains() {
     if tail -n +"$from_line" "$LOG_FILE" | grep -qE "$pattern"; then
         echo "  FAIL: $test_name (unexpected pattern after line $from_line: $pattern)"
         echo "RESULT:FAIL:$test_name"
+        record_failure "$test_name" "unexpected pattern after line $from_line: $pattern"
         FAIL_COUNT=$((FAIL_COUNT + 1))
     else
         echo "  PASS: $test_name"

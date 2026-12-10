@@ -149,6 +149,23 @@ if grep -qiE "Could not load '.*${PLUGIN_JAR##*/}'|Error occurred while enabling
     TOTAL_FAIL=$((TOTAL_FAIL + 1))
 fi
 
+# Check clean shutdown: stop the server now and grep the disable window for
+# cleanup failures (the EXIT trap would otherwise stop it after the results
+# file is written, so onDisable output was never asserted).
+DISABLE_MARKER=$(wc -l < "$LOG_FILE" 2>/dev/null || echo 0)
+if kill -0 "${SERVER_PID:-}" 2>/dev/null; then
+    echo "stop" >&3 2>/dev/null || true
+    for _ in $(seq 1 30); do
+        kill -0 "${SERVER_PID}" 2>/dev/null || break
+        sleep 1
+    done
+fi
+if tail -n +"$((DISABLE_MARKER + 1))" "$LOG_FILE" 2>/dev/null | grep -qE "Failed to shut down .* on disable|Failed to clean up spell .* on disable"; then
+    echo "::error::${LOADER} ${VERSION} - plugin cleanup failed on disable"
+    TOTAL_FAIL=$((TOTAL_FAIL + 1))
+    FAILED_ASSERTIONS="${FAILED_ASSERTIONS}run-server-test.sh: clean shutdown on disable (cleanup failure logged on disable)\n"
+fi
+
 # Write results file for CI artifact upload
 echo "LOADER=${LOADER}" > "$RESULTS_FILE"
 echo "VERSION=${VERSION}" >> "$RESULTS_FILE"

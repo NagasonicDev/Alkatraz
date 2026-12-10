@@ -13,26 +13,15 @@ source "${SCRIPT_DIR}/test-helpers.sh"
 begin_test_section "Mobs"
 
 assert_log_not_contains "Error.*magic.*mob|Error.*MobProfile|Error.*mob.*config" "Magic mob profiles loaded without errors"
+assert_log_contains "Loaded [0-9]+ magic mob type\(s\) into registry" "magic mob type count logged"
+assert_log_not_contains "No config found for magic mob" "every magic mob type has a config"
 
-send_command "alkatraz summon zombie_mage"
-sleep 1
-assert_log_contains "must specify a location or player|Spawned 1 zombie_mage" "zombie_mage spawn handled"
+for mob_type in zombie_mage zombie_fighter skeletal_mage cinderbound_hexer tideglass_acolyte runebound_warden galehook_marauder lanternless_penitent; do
+    assert_log_contains "Registered profile '${mob_type}'" "${mob_type} profile registered"
+done
 
-send_command "alkatraz summon zombie_fighter"
-sleep 1
-assert_log_contains "must specify a location or player|Spawned 1 zombie_fighter" "zombie_fighter spawn handled"
-
-send_command "alkatraz summon skeletal_mage"
-sleep 1
-assert_log_contains "must specify a location or player|Spawned 1 skeletal_mage" "skeletal_mage spawn handled"
-
-send_command "alkatraz summon zombie_mage 3 0,64,0"
-sleep 1
-assert_log_contains "Spawned 3 zombie_mage" "summon count and location works"
-
-send_command "alkatraz summon fake_mob"
-sleep 1
-assert_log_contains "Unknown magic mob" "invalid mob type rejected"
+run_command_and_expect "alkatraz summon zombie_mage 3 0,64,0" "Spawned 3 zombie_mage" "summon count and location works"
+run_command_and_expect "alkatraz summon fake_mob" "Unknown magic mob" "invalid mob type rejected"
 
 assert_no_exceptions "No exceptions from mob system"
 
