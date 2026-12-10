@@ -96,10 +96,10 @@ end_test_section
 # --- Section 3: Spawn integrity --------------------------------------------
 begin_test_section "Brain spawn"
 
-MARKER=$(wc -l < "$LOG_FILE")
-send_command "alkatraz summon zombie_mage 2 0,64,0"
-sleep 1
-assert_window_contains $((MARKER + 1)) "Spawned 2 zombie_mage" \
+# Poll instead of a fixed sleep: the section-2 wait returns at the brains-loaded
+# line, mid-reload, so the summon queues behind the rest of the reload on the
+# main thread and can take longer than a fixed sleep to be processed.
+run_command_and_expect "alkatraz summon zombie_mage 2 0,64,0" "Spawned 2 zombie_mage" \
     "summon after reload still spawns magic mobs"
 assert_no_exceptions "no exceptions during spawn"
 
