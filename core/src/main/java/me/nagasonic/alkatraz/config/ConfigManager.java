@@ -55,7 +55,11 @@ public class ConfigManager {
                 return fetched;
             } catch (FileNotFoundException e) {
                 fetchedConfigs.add(name);
-                Alkatraz.logSevere("Default config " + name + " was called, but doesn't exist in plugin!");
+                // Missing bundled default is normal for user-created configs
+                // (custom recipes/items/spells probed by `config validate all`
+                // and the spell focus fallback), and every caller null-checks
+                // the result - so this must not spam the console as an error.
+                Alkatraz.logVeryHigh("Default config " + name + " was called, but doesn't exist in plugin!");
                 return null;
             }
         }
